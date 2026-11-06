@@ -1,5 +1,6 @@
 /**
- * Phase 2 data contract. Shared by storage (src/main/db), the pure model
+ * Data contract (Phase 2, extended in Phase 2.75 for the SigmaOS interaction model).
+ * Phase 2. Shared by storage (src/main/db), the pure model
  * (src/main/model), main integration, and the renderer. Change only with
  * coordination: every layer depends on these shapes.
  */
@@ -16,8 +17,17 @@ export interface Space {
   createdAt: number
   /** Electron session partition, e.g. 'persist:space-<id>'. Cookies/logins are separate per Space. */
   partition: string
+  /**
+   * 'normal' Spaces are user Spaces. 'inbox' is the single built-in Inbox where links opened from
+   * other apps land; it is not listed with the Spaces, appears in the sidebar's bottom strip, and
+   * can't be deleted. (Phase 2.75)
+   */
+  kind?: 'normal' | 'inbox'
+  /** Private Space: in-memory partition (no 'persist:'), no history recorded. (Phase 2.75) */
+  private?: boolean
 }
 
+/** @deprecated Phase 2.75: folders are migrated to subpages (Tab.parentId). Kept for migration only. */
 export interface Folder {
   id: ID
   spaceId: ID
@@ -30,13 +40,27 @@ export interface Folder {
 export interface Tab {
   id: ID
   spaceId: ID
-  /** Unpinned tabs may live in a folder; pinned tabs never do. */
+  /** @deprecated Phase 2.75 — always null after the folder→subpage migration. */
   folderId: ID | null
+  /**
+   * Subpage parent (Phase 2.75). Unlocked tabs only; max depth 2 (a child's parent has no parent).
+   * Children are ordered among their siblings; collapsing is per parent (`collapsed`).
+   */
+  parentId: ID | null
+  /** Parent rows: children hidden in the sidebar. */
+  collapsed?: boolean
+  /** User rename (double-click). Displayed instead of `title` when set. */
+  customTitle?: string
   url: string
   title: string
   faviconUrl?: string
+  /**
+   * LOCKED (Phase 2.75: "pinned" and "locked" are one concept; the field keeps its old name).
+   * Locked tabs live in the top tile grid, can't be Done'd/closed or auto-archived, are never
+   * suspended, and remember their home URL.
+   */
   pinned: boolean
-  /** Pinned tabs remember their "home" URL. */
+  /** Locked tabs remember their "home" URL. */
   pinnedUrl?: string
   /** Order within its container: the pinned grid, the loose list, or a folder. Dense 0..n-1. */
   order: number
@@ -91,6 +115,62 @@ export interface WindowSession {
   sidebar: { width: number; collapsed: boolean }
   /** Epoch ms of the last clean shutdown or periodic heartbeat (for "count closed time" off). */
   lastSeenAt: number
+  /** Phase 2.75: per-side sidebar state. Width/mode also mirrored in settings defaults. */
+  edges?: { left: EdgeSideState; right: EdgeSideState }
+  /** Phase 2.75: split layout per Space. */
+  splits?: Record<ID, SplitLayout>
+  /** Phase 2.75: right panel. */
+  activePanelId?: ID | null
+}
+
+// ── Phase 2.75 additions ─────────────────────────────────────────────────────
+
+export type EdgeSide = 'left' | 'right'
+export type EdgeMode = 'auto' | 'pinned'
+
+/** One window edge's sidebar. 'auto' = hidden until the cursor reaches the edge; 'pinned' = docked. */
+export interface EdgeSideState {
+  mode: EdgeMode
+  width: number
+}
+
+/** What the renderer needs to draw an edge (snapshot). */
+export interface EdgeView extends EdgeSideState {
+  /** Currently on screen (always true when pinned; true while revealed when auto). */
+  visible: boolean
+  /** Revealed by hovering/peeking while in auto mode (floats over the page, no reflow). */
+  floating: boolean
+}
+
+/** Split screen: 2–4 tabs of one Space side by side, each its own page card. */
+export interface SplitLayout {
+  spaceId: ID
+  tabIds: ID[]
+  /** Fractions summing to 1, one per tab. */
+  sizes: number[]
+}
+
+export type MusicPreset = 'spotify' | 'youtube-music' | 'apple-music' | 'soundcloud' | 'custom'
+
+/** A right-panel web panel (one shown at a time). Shared across all Spaces. */
+export interface PanelDef {
+  id: ID
+  title: string
+  url: string
+  faviconUrl?: string
+  order: number
+  /** The built-in Music panel follows settings.panels.musicPreset. */
+  kind: 'music' | 'web'
+}
+
+/** Media Session state reported by a tab or panel (metadata + playback state only). */
+export interface NowPlaying {
+  source: { kind: 'tab' | 'panel'; id: ID }
+  title: string
+  artist?: string
+  album?: string
+  artworkUrl?: string
+  playbackState: 'playing' | 'paused' | 'none'
 }
 
 export interface Toast {
@@ -113,6 +193,14 @@ export interface BrowserSnapshot {
   /** Active tab of the active Space, or null if the Space is empty. */
   activeTabId: ID | null
   toasts: Toast[]
+  // Phase 2.75
+  edges: { left: EdgeView; right: EdgeView }
+  panels: PanelDef[]
+  activePanelId: ID | null
+  nowPlaying: NowPlaying | null
+  /** Split of the active Space, if any. */
+  split: SplitLayout | null
+  focusMode: boolean
 }
 
 /** First-run seed. Colours are the agreed defaults; users can edit/delete. */

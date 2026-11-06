@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 1
+export const SETTINGS_VERSION = 2
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -42,6 +42,8 @@ export const SettingsSchema = z.object({
     .prefault({}),
   sidebar: z
     .object({
+      /** Phase 2.75: 'auto' = hidden until you move to the edge; 'pinned' = docked (page card shrinks). */
+      mode: z.enum(['auto', 'pinned']).default('auto'),
       side: z.enum(['left', 'right']).default('left'),
       width: z.number().min(180).max(480).default(248),
       collapsed: z.boolean().default(false),
@@ -49,8 +51,39 @@ export const SettingsSchema = z.object({
       showSpaceNames: z.boolean().default(true),
     })
     .prefault({}),
+  /** Phase 2.75: shared edge-reveal behaviour for both sides. */
+  edges: z
+    .object({
+      revealDelayMs: z.number().min(0).max(1000).default(120),
+      hideDelayMs: z.number().min(0).max(3000).default(300),
+      /** Width of the invisible trigger strip at each window edge. */
+      hotZonePx: z.number().min(1).max(24).default(6),
+      /** Thin glass sliver at a hidden edge so you know something's there. */
+      showHints: z.boolean().default(true),
+    })
+    .prefault({}),
+  rightPanel: z
+    .object({
+      mode: z.enum(['auto', 'pinned']).default('auto'),
+      width: z.number().min(280).max(520).default(360),
+    })
+    .prefault({}),
+  panels: z
+    .object({
+      musicPreset: z.enum(['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom']).default('spotify'),
+      musicCustomUrl: z.string().default(''),
+    })
+    .prefault({}),
+  nowPlaying: z
+    .object({
+      /** Floating pill near the right edge while audio plays and the right panel is hidden. */
+      pill: z.boolean().default(true),
+    })
+    .prefault({}),
   tabs: z
     .object({
+      /** ⌘W: 'done' moves the tab to the Archive (restorable); 'close' discards it. */
+      closeBehavior: z.enum(['done', 'close']).default('done'),
       newTabPosition: z.enum(['top', 'bottom']).default('top'),
       discardAfterMin: z.number().min(1).nullable().default(30),
       restoreOnLaunch: z.boolean().default(true),
@@ -93,7 +126,15 @@ export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
 
 /** Migrations from version N to N+1, keyed by N. */
-const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {}
+const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
+  // v1 → v2 (Phase 2.75): the old collapse flag becomes the edge mode; everything new takes defaults.
+  1: (s) => {
+    const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
+    if (sidebar.collapsed === true) sidebar.mode = 'auto'
+    else if (sidebar.collapsed === false && sidebar.mode === undefined) sidebar.mode = 'auto'
+    return { ...s, sidebar, version: 2 }
+  },
+}
 
 /**
  * Load untrusted stored settings: migrate forward, then validate. Invalid

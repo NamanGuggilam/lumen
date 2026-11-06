@@ -12,7 +12,7 @@ const space = (id: string, order = 0, extra: Partial<Space> = {}): Space => ({
 })
 const folder = (id: string, spaceId: string, order = 0): Folder => ({ id, spaceId, name: id, collapsed: true, order })
 const tab = (id: string, spaceId: string, extra: Partial<Tab> = {}): Tab => ({
-  id, spaceId, folderId: null, url: `https://e.com/${id}`, title: id, pinned: false, order: 0,
+  id, spaceId, folderId: null, parentId: null, url: `https://e.com/${id}`, title: id, pinned: false, order: 0,
   createdAt: 1, lastFocusedAt: 2, ...extra,
 })
 

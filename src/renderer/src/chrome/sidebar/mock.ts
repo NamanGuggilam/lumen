@@ -23,6 +23,7 @@ function tab(spaceId: string, title: string, url: string, over: Partial<TabView>
     id: `tab-${seq}`,
     spaceId,
     folderId: null,
+    parentId: null,
     url,
     title,
     faviconUrl: swatch(`hsl(${(seq * 47) % 360} 60% 55%)`),
@@ -85,4 +86,13 @@ export const MOCK_SNAPSHOT: BrowserSnapshot = {
   activeSpaceId: 'space-1',
   activeTabId: tabs.find((t) => t.loading)!.id,
   toasts: [{ id: 'toast-1', kind: 'archived', text: '3 tabs archived', archivedIds: ['a1', 'a2', 'a3'] }],
+  edges: {
+    left: { mode: 'pinned', width: 248, visible: true, floating: false },
+    right: { mode: 'auto', width: 360, visible: false, floating: false },
+  },
+  panels: [],
+  activePanelId: null,
+  nowPlaying: null,
+  split: null,
+  focusMode: false,
 }

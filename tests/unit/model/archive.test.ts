@@ -16,6 +16,7 @@ const tab = (id: string, lastFocusedAt: number, extra: Partial<Tab> = {}): Tab =
   id,
   spaceId: 's',
   folderId: null,
+  parentId: null,
   url: `https://${id}`,
   title: id,
   pinned: false,

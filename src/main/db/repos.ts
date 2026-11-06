@@ -163,6 +163,7 @@ export class TabsRepo {
         id: r.id,
         spaceId: r.space_id,
         folderId: r.folder_id,
+        parentId: null, // Phase 2.75: column added by the subpage migration
         url: r.url,
         title: r.title,
         pinned: bool(r.pinned),

@@ -391,6 +391,16 @@ export class BrowserWindowController {
       activeSpaceId: m.activeSpaceId ?? '',
       activeTabId: m.activeTabId,
       toasts: this.core.toasts,
+      // Phase 2.75 placeholders until the edge/panel/split modules are integrated
+      edges: {
+        left: { mode: 'pinned', width: this.sidebar.width, visible: !this.sidebar.collapsed, floating: false },
+        right: { mode: 'auto', width: this.core.settings.rightPanel.width, visible: false, floating: false },
+      },
+      panels: [],
+      activePanelId: null,
+      nowPlaying: null,
+      split: null,
+      focusMode: false,
     }
   }
 
