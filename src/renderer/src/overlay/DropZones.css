@@ -1,0 +1,27 @@
+.dropzones {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dropzone {
+  position: absolute;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--accent-soft);
+  backdrop-filter: blur(var(--blur));
+  opacity: 0;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.dropzone[data-side='left'] {
+  transform: translateX(calc(var(--nudge) * -1));
+}
+.dropzone[data-side='right'] {
+  transform: translateX(var(--nudge));
+}
+.dropzone[data-active='true'] {
+  opacity: 1;
+  transform: translateX(0);
+  border-color: var(--accent);
+}

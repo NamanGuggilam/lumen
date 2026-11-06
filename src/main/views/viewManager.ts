@@ -3,6 +3,17 @@ import type { ID, Tab } from '../../shared/model'
 import type { Rect } from '../../shared/ipc'
 import { LiveTab, type LiveTabCallbacks } from './liveTab'
 
+export type LiveTabFactory = (id: ID, tab: Tab, partition: string, cb: LiveTabCallbacks) => LiveTab
+
+/** Max time to wait for the page to report its scroll position before discarding anyway. */
+const SCROLL_CAPTURE_TIMEOUT_MS = 250
+
+interface SavedScroll {
+  url: string
+  x: number
+  y: number
+}
+
 /**
  * Owns tab WebContentsViews. Tabs are created lazily (`ensureLive`) and only
  * the shown ones are attached to the window, inserted just above the chrome
@@ -11,11 +22,32 @@ import { LiveTab, type LiveTabCallbacks } from './liveTab'
 export class ViewManager {
   private readonly live = new Map<ID, LiveTab>()
   private attached = new Set<ID>()
+  /** Scroll positions captured at suspension, restored once when the tab is live and loaded again. */
+  private readonly scroll = new Map<ID, SavedScroll>()
+  private readonly suspended = new Set<ID>()
 
   constructor(
     private readonly parent: View,
     private readonly cb: LiveTabCallbacks,
+    private readonly factory: LiveTabFactory = (id, tab, partition, c) => new LiveTab(id, tab, partition, c),
   ) {}
+
+  /** True from a `discard(id, { saveScroll: true })` until the tab is made live again. */
+  wasSuspended(id: ID): boolean {
+    return this.suspended.has(id)
+  }
+
+  /** Forget suspension state for a tab that is gone for good. */
+  forget(id: ID): void {
+    this.scroll.delete(id)
+    this.suspended.delete(id)
+  }
+
+  /** Move keyboard focus to a shown pane. */
+  focus(id: ID): void {
+    const lt = this.live.get(id)
+    if (lt && this.attached.has(id) && !lt.runtime.crashed && !lt.wc.isDestroyed()) lt.wc.focus()
+  }
 
   get(id: ID): LiveTab | undefined {
     return this.live.get(id)
@@ -32,8 +64,10 @@ export class ViewManager {
   ensureLive(tab: Tab, partition: string): LiveTab {
     let lt = this.live.get(tab.id)
     if (!lt) {
-      lt = new LiveTab(tab.id, tab, partition, this.cb)
+      lt = this.factory(tab.id, tab, partition, this.cb)
       this.live.set(tab.id, lt)
+      this.suspended.delete(tab.id)
+      this.armScrollRestore(tab.id, lt)
     }
     return lt
   }
@@ -58,9 +92,52 @@ export class ViewManager {
     this.attached = new Set([...want].filter((id) => this.live.has(id)))
   }
 
-  discard(id: ID): void {
+  /** After the next load finishes on the same URL, scroll back to where the page was suspended. One shot. */
+  private armScrollRestore(id: ID, lt: LiveTab): void {
+    const saved = this.scroll.get(id)
+    if (!saved) return
+    this.scroll.delete(id)
+    if (saved.x === 0 && saved.y === 0) return
+    lt.wc.once('did-finish-load', () => {
+      if (lt.wc.isDestroyed() || lt.wc.getURL() !== saved.url) return
+      void lt.wc.executeJavaScript(`window.scrollTo(${saved.x}, ${saved.y})`).catch(() => {})
+    })
+  }
+
+  private async captureScroll(lt: LiveTab): Promise<SavedScroll | null> {
+    try {
+      if (lt.wc.isDestroyed() || lt.runtime.crashed) return null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<null>((r) => {
+        timer = setTimeout(() => r(null), SCROLL_CAPTURE_TIMEOUT_MS)
+      })
+      const pos = (await Promise.race([lt.wc.executeJavaScript('[scrollX, scrollY]'), timeout]).finally(() =>
+        clearTimeout(timer),
+      )) as unknown
+      if (!Array.isArray(pos) || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) return null
+      return { url: lt.wc.getURL(), x: Math.round(pos[0]), y: Math.round(pos[1]) }
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Destroy a live tab. With `saveScroll`, first capture its scroll position (short timeout, failures
+   * ignored) and mark it suspended. If the tab is shown again while capturing, it is left alone.
+   * Without options this is synchronous work (the returned promise is already resolved).
+   */
+  async discard(id: ID, opts?: { saveScroll?: boolean }): Promise<void> {
     const lt = this.live.get(id)
     if (!lt) return
+    if (opts?.saveScroll) {
+      const saved = await this.captureScroll(lt)
+      if (this.live.get(id) !== lt || this.attached.has(id)) return
+      if (saved) this.scroll.set(id, saved)
+      else this.scroll.delete(id)
+      this.suspended.add(id)
+    } else {
+      this.forget(id)
+    }
     if (this.attached.has(id)) this.parent.removeChildView(lt.view)
     this.attached.delete(id)
     this.live.delete(id)
@@ -68,6 +145,6 @@ export class ViewManager {
   }
 
   destroyAll(): void {
-    for (const id of [...this.live.keys()]) this.discard(id)
+    for (const id of [...this.live.keys()]) void this.discard(id)
   }
 }
