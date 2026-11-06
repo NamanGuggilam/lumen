@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
 import { EdgeSection } from './sections/EdgeSection'
+import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
 import { SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
@@ -137,6 +138,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Right panel and Now Playing">
         <PanelSection />
+      </Section>
+
+      <Section title="Command palette (⌘T)">
+        <PaletteSection />
       </Section>
 
       <Section title="Settings controls">
