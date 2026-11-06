@@ -53,6 +53,38 @@ async function prepareWidevine(maxWaitMs = 3000): Promise<void> {
 
 let blocker: ContentBlocker | null = null
 
+// ── Links opened from other apps land in the Inbox (default-browser behaviour) ──
+// macOS sends 'open-url' (possibly before ready); Windows/Linux start a second instance with the URL in argv.
+const pendingExternal: string[] = []
+const isWebUrl = (u: string) => /^https?:\/\//i.test(u)
+function openExternal(url: string): void {
+  if (!isWebUrl(url)) return
+  if (!core || windows.size === 0) {
+    pendingExternal.push(url)
+    return
+  }
+  core.openExternal(url)
+  const w = focused()
+  if (w) {
+    if (w.win.isMinimized()) w.win.restore()
+    w.win.show()
+    w.win.focus()
+  }
+}
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  openExternal(url)
+})
+if (!process.env.LUMEN_TEST) {
+  if (!app.requestSingleInstanceLock()) app.quit()
+  else
+    app.on('second-instance', (_e, argv) => {
+      const url = argv.find(isWebUrl)
+      if (url) openExternal(url)
+      else focused()?.win.focus()
+    })
+}
+
 void app.whenReady().then(async () => {
   await prepareWidevine()
   // Ad & tracker blocking (network-level, per session; lists cached in userData, never blocks startup).
@@ -118,6 +150,8 @@ void app.whenReady().then(async () => {
   if (process.env.LUMEN_GALLERY) return openGallery()
   if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker }
   createWindow()
+  // Links that arrived during launch (or in this process's own argv on Windows/Linux).
+  for (const url of [...pendingExternal.splice(0), ...process.argv.slice(1).filter(isWebUrl)]) openExternal(url)
 
   app.on('activate', () => {
     if (windows.size === 0) createWindow()
