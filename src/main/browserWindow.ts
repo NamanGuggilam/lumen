@@ -6,6 +6,7 @@ import { searchTemplate, type Settings } from '../shared/settings'
 import { resolveInput } from '../shared/url'
 import { OverlayHost } from './overlayHost'
 import type { ShortcutDispatcher } from './shortcuts'
+import { getSession } from './sessions'
 import { Tab } from './tab'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
@@ -82,6 +83,7 @@ export class BrowserWindowController {
     this.chrome.setBackgroundColor('#00000000')
     this.win.contentView.addChildView(this.chrome)
 
+    getSession('persist:space-default') // apply permission policy before the tab's first request
     this.tab = new Tab({
       url: deps.startUrl,
       partition: 'persist:space-default',

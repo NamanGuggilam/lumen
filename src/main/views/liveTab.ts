@@ -1,0 +1,157 @@
+import { WebContentsView, type WebContents } from 'electron'
+import type { ID, Tab, TabRuntime } from '../../shared/model'
+
+export type TabMeta = Partial<Pick<Tab, 'url' | 'title' | 'faviconUrl' | 'navHistory'>>
+
+export interface LiveTabCallbacks {
+  onRuntime: (id: ID, patch: Partial<TabRuntime>) => void
+  onMeta: (id: ID, meta: TabMeta) => void
+  /** A committed main-frame navigation (for history). */
+  onVisit: (id: ID, url: string) => void
+  onTitle: (id: ID, url: string, title: string) => void
+  onOpenWindow: (openerId: ID, url: string, disposition: string) => void
+  attachInput: (wc: WebContents) => void
+}
+
+const MAX_NAV_ENTRIES = 50
+
+/** A tab that currently has a WebContentsView. Discarding destroys it; the model keeps the Tab. */
+export class LiveTab {
+  readonly view: WebContentsView
+  runtime: TabRuntime = {
+    live: true,
+    loading: false,
+    progress: 0,
+    audible: false,
+    muted: false,
+    canGoBack: false,
+    canGoForward: false,
+    crashed: false,
+  }
+
+  constructor(
+    readonly id: ID,
+    tab: Pick<Tab, 'url' | 'navHistory' | 'zoom'>,
+    partition: string,
+    private readonly cb: LiveTabCallbacks,
+  ) {
+    this.view = new WebContentsView({
+      webPreferences: {
+        partition,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        // no preload: web pages get no bridge into the browser
+      },
+    })
+    this.view.setBackgroundColor('#ffffff')
+    this.wire()
+    cb.attachInput(this.wc)
+    if (tab.zoom) this.wc.setZoomFactor(tab.zoom)
+
+    const nav = tab.navHistory
+    if (nav && nav.entries.length > 0) {
+      const index = Math.min(Math.max(0, nav.index), nav.entries.length - 1)
+      void this.wc.navigationHistory.restore({ entries: nav.entries, index }).catch(() => {})
+    } else {
+      void this.wc.loadURL(tab.url).catch(() => {})
+    }
+  }
+
+  get wc(): WebContents {
+    return this.view.webContents
+  }
+
+  private set(patch: Partial<TabRuntime>): void {
+    this.runtime = { ...this.runtime, ...patch }
+    this.cb.onRuntime(this.id, patch)
+  }
+
+  private navFlags(): Partial<TabRuntime> {
+    const h = this.wc.navigationHistory
+    return { canGoBack: h.canGoBack(), canGoForward: h.canGoForward() }
+  }
+
+  private captureNav(): TabMeta['navHistory'] {
+    const h = this.wc.navigationHistory
+    const all = h.getAllEntries()
+    let index = h.getActiveIndex()
+    let entries = all.map((e) => ({ url: e.url, title: e.title }))
+    if (entries.length > MAX_NAV_ENTRIES) {
+      const start = Math.max(0, Math.min(index - MAX_NAV_ENTRIES + 1, entries.length - MAX_NAV_ENTRIES))
+      entries = entries.slice(start, start + MAX_NAV_ENTRIES)
+      index -= start
+    }
+    return { entries, index }
+  }
+
+  private wire(): void {
+    const wc = this.wc
+    const id = this.id
+    wc.on('did-start-loading', () => this.set({ loading: true, progress: 0.1, crashed: false }))
+    wc.on('did-navigate', (_e, url) => {
+      this.set({ ...this.navFlags(), progress: Math.max(this.runtime.progress, 0.3) })
+      this.cb.onMeta(id, { url })
+      this.cb.onVisit(id, url)
+    })
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+      if (!isMainFrame) return
+      this.set(this.navFlags())
+      this.cb.onMeta(id, { url, navHistory: this.captureNav() })
+    })
+    wc.on('dom-ready', () => this.set({ progress: Math.max(this.runtime.progress, 0.7) }))
+    wc.on('did-stop-loading', () => {
+      this.set({ ...this.navFlags(), loading: false, progress: 1 })
+      this.cb.onMeta(id, { url: wc.getURL(), navHistory: this.captureNav() })
+    })
+    wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
+      // -3 = ABORTED (a newer navigation replaced this one); not an error.
+      if (isMainFrame && code !== -3) this.set({ loading: false, progress: 1 })
+    })
+    wc.on('page-title-updated', (_e, title) => {
+      this.cb.onMeta(id, { title })
+      this.cb.onTitle(id, wc.getURL(), title)
+    })
+    wc.on('page-favicon-updated', (_e, favicons) => {
+      if (favicons[0]) this.cb.onMeta(id, { faviconUrl: favicons[0] })
+    })
+    wc.on('audio-state-changed', (e) => this.set({ audible: e.audible }))
+    wc.on('render-process-gone', (_e, details) => {
+      if (details.reason !== 'clean-exit') this.set({ crashed: true, loading: false })
+    })
+    wc.setWindowOpenHandler(({ url, disposition }) => {
+      this.cb.onOpenWindow(id, url, disposition)
+      return { action: 'deny' }
+    })
+  }
+
+  navigate(url: string): void {
+    void this.wc.loadURL(url).catch(() => {})
+  }
+  back(): void {
+    if (this.wc.navigationHistory.canGoBack()) this.wc.navigationHistory.goBack()
+  }
+  forward(): void {
+    if (this.wc.navigationHistory.canGoForward()) this.wc.navigationHistory.goForward()
+  }
+  reload(hard = false, fallbackUrl?: string): void {
+    if (this.runtime.crashed) {
+      this.set({ crashed: false })
+      void this.wc.loadURL(fallbackUrl ?? this.wc.getURL()).catch(() => {})
+      return
+    }
+    if (hard) this.wc.reloadIgnoringCache()
+    else this.wc.reload()
+  }
+  stop(): void {
+    this.wc.stop()
+  }
+  setMuted(muted: boolean): void {
+    this.wc.setAudioMuted(muted)
+    this.set({ muted })
+  }
+  destroy(): void {
+    if (!this.wc.isDestroyed()) this.wc.close()
+  }
+}
