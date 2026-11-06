@@ -1,0 +1,92 @@
+import { Menu, WebContentsView, type BrowserWindow } from 'electron'
+import { webContentsTarget } from '../media/webContentsTarget'
+import { getSession } from '../sessions'
+import type { FrameHandle, PanelMenuItem, PanelViewCallbacks, PanelViewHandle } from './panelHost'
+import type { PanelDef } from '../../shared/model'
+import type { PanelUiState } from '../../shared/panels'
+
+export const PANELS_PARTITION = 'persist:panels'
+
+export interface ElectronViewDeps {
+  /** Absolute path of the built media preload (out/preload/media.js). */
+  mediaPreload: string
+  /** Absolute path of the built main preload (out/preload/index.js): gives the frame window.browserAPI. */
+  framePreload: string
+  /** Loads panel.html into the frame's webContents (dev server URL or file). */
+  loadFrame(wc: Electron.WebContents): void
+  /** Window used to anchor native context menus. */
+  getWindow(): BrowserWindow | null
+}
+
+/** Real WebContentsView factories for PanelHost. Not unit-tested (needs a window); see tests/e2e/panels.spec.ts. */
+export function createElectronPanelFactories(d: ElectronViewDeps) {
+  return {
+    createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle {
+      const view = new WebContentsView({
+        webPreferences: {
+          partition: PANELS_PARTITION, // shared across all Spaces
+          preload: d.mediaPreload,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          webSecurity: true,
+          backgroundThrottling: false, // music keeps playing when the panel is hidden
+          autoplayPolicy: 'no-user-gesture-required', // pill play/pause comes from another webContents
+          // plugins / EME are left at their defaults: Widevine (castLabs ECS) must stay available
+        },
+      })
+      getSession(PANELS_PARTITION) // apply Lumen's permission policy once
+      view.setBackgroundColor('#ffffff')
+      const wc = view.webContents
+      wc.on('page-title-updated', (_e, title) => cb.onTitle(title))
+      wc.on('page-favicon-updated', (_e, icons) => {
+        if (icons[0]) cb.onFavicon(icons[0])
+      })
+      // Sign-in popups and target=_blank links stay inside the panel.
+      wc.setWindowOpenHandler(({ url }) => {
+        if (/^https?:/i.test(url)) void wc.loadURL(url).catch(() => {})
+        return { action: 'deny' }
+      })
+      return {
+        view,
+        webContentsId: wc.id,
+        setBounds: (r) => view.setBounds(r),
+        setVisible: (v) => view.setVisible(v),
+        loadURL: (url) => void wc.loadURL(url).catch(() => {}),
+        getURL: () => wc.getURL(),
+        getTitle: () => wc.getTitle(),
+        target: webContentsTarget(wc),
+        destroy: () => {
+          if (!wc.isDestroyed()) wc.close()
+        },
+      }
+    },
+
+    createFrame(): FrameHandle {
+      const view = new WebContentsView({
+        webPreferences: { preload: d.framePreload, sandbox: true, contextIsolation: true, nodeIntegration: false },
+      })
+      view.setBackgroundColor('#00000000')
+      d.loadFrame(view.webContents)
+      return {
+        view,
+        webContentsId: view.webContents.id,
+        setBounds: (r) => view.setBounds(r),
+        setVisible: (v) => view.setVisible(v),
+        send: (state: PanelUiState) => {
+          if (!view.webContents.isDestroyed()) view.webContents.send('panel:state', state)
+        },
+        popupMenu: (items: PanelMenuItem[]) => {
+          const menu = Menu.buildFromTemplate(
+            items.map((i) =>
+              i.separator
+                ? { type: 'separator' as const }
+                : { label: i.label, enabled: i.enabled ?? true, click: () => i.run?.() },
+            ),
+          )
+          menu.popup({ window: d.getWindow() ?? undefined })
+        },
+      }
+    },
+  }
+}

@@ -1,0 +1,456 @@
+import type { View } from 'electron'
+import type { Rect } from '../../shared/ipc'
+import type { ID, MusicPreset, NowPlaying, PanelDef } from '../../shared/model'
+import {
+  MUSIC_PANEL_TITLE,
+  PANEL_PAYLOAD_SCHEMAS,
+  normalizePanelUrl,
+  musicUrl,
+  type MediaAction,
+  type PanelForm,
+  type PanelInvokeChannel,
+  type PanelUiState,
+  type PillAction,
+} from '../../shared/panels'
+import type { MediaTarget } from '../media/nextTrack'
+import { controlMedia } from '../media/nextTrack'
+
+export interface PanelStore {
+  load(): PanelDef[] | null
+  save(defs: PanelDef[]): void
+}
+
+/** One panel's web view. A WebContentsView in prod, a fake in tests. */
+export interface PanelViewHandle {
+  readonly view: View
+  readonly webContentsId: number
+  setBounds(r: Rect): void
+  setVisible(v: boolean): void
+  loadURL(url: string): void
+  getURL(): string
+  /** Page title as the view currently reports it. */
+  getTitle(): string
+  target: MediaTarget
+  destroy(): void
+}
+
+export interface PanelViewCallbacks {
+  onTitle(title: string): void
+  onFavicon(url: string): void
+}
+
+/** The panel's own UI view (switcher strip + pill). */
+export interface FrameHandle {
+  readonly view: View
+  readonly webContentsId: number
+  setBounds(r: Rect): void
+  setVisible(v: boolean): void
+  send(state: PanelUiState): void
+  popupMenu(items: PanelMenuItem[]): void
+}
+
+export interface PanelMenuItem {
+  label: string
+  enabled?: boolean
+  separator?: boolean
+  run?: () => void
+}
+
+export interface PanelSettings {
+  musicPreset: MusicPreset
+  musicCustomUrl: string
+}
+
+export interface PanelHostOptions {
+  store: PanelStore
+  createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle
+  createFrame(): FrameHandle
+  getSettings(): PanelSettings
+  platform?: string
+  uid?: () => string
+  /** Panel list / active panel changed (feed BrowserSnapshot.panels / activePanelId). */
+  onChange?: () => void
+  /** Resize handle: a width was requested (clamp, persist to settings.rightPanel.width, relayout). */
+  onResize?: (width: number) => void
+  /** Pill click: reveal the panel (source.kind 'panel': already selected) or jump to the tab. */
+  onReveal?: (source: NowPlaying['source']) => void
+  /** Play/pause/next for a *tab* source (panel sources are handled here). */
+  onControlTab?: (tabId: ID, action: MediaAction) => void
+  getNowPlaying?: () => NowPlaying | null
+}
+
+const FRAME_HIDDEN: Rect = { x: 0, y: 0, width: 0, height: 0 }
+
+export class PanelHost {
+  private defs: PanelDef[]
+  private active: ID | null
+  private readonly views = new Map<ID, PanelViewHandle>()
+  private readonly autoTitle = new Set<ID>()
+  private frame: FrameHandle | null = null
+  private parent: { addChildView(v: View, i?: number): void } | null = null
+  private insertIndex: number | undefined
+  private form: PanelForm = null
+  private mode: PanelUiState['mode'] = 'frame'
+  private visible = false
+  private webRect: Rect = FRAME_HIDDEN
+  private nowPlaying: NowPlaying | null = null
+  private readonly uid: () => string
+  private readonly platform: string
+
+  constructor(private readonly o: PanelHostOptions) {
+    this.uid = o.uid ?? (() => crypto.randomUUID())
+    this.platform = o.platform ?? process.platform
+    const loaded = o.store.load()
+    if (loaded === null) {
+      this.defs = [this.makeMusic(0)]
+      this.persist()
+    } else {
+      this.defs = [...loaded].sort((a, b) => a.order - b.order)
+      this.syncMusicUrl()
+    }
+    this.active = this.defs[0]?.id ?? null
+  }
+
+  // ── read ──────────────────────────────────────────────────────────────
+  list(): PanelDef[] {
+    return this.defs.map((d) => ({ ...d }))
+  }
+  get activeId(): ID | null {
+    return this.active
+  }
+  has(id: ID): boolean {
+    return this.defs.some((d) => d.id === id)
+  }
+
+  uiState(): PanelUiState {
+    return {
+      mode: this.mode,
+      panels: this.list(),
+      activeId: this.active,
+      form: this.form,
+      canAddMusic: !this.defs.some((d) => d.kind === 'music'),
+      nowPlaying: this.nowPlaying,
+    }
+  }
+
+  // ── CRUD ──────────────────────────────────────────────────────────────
+  add(url: string, title?: string): PanelDef | null {
+    const norm = normalizePanelUrl(url)
+    if (!norm) return null
+    const host = new URL(norm).hostname.replace(/^www\./, '')
+    const given = title?.trim()
+    const def: PanelDef = { id: this.uid(), title: given || host, url: norm, order: this.defs.length, kind: 'web' }
+    if (!given) this.autoTitle.add(def.id)
+    this.defs.push(def)
+    this.select(def.id)
+    this.afterChange()
+    return { ...def }
+  }
+
+  /** Re-add the built-in Music panel (no-op returning the existing one). */
+  addMusic(): PanelDef {
+    const existing = this.defs.find((d) => d.kind === 'music')
+    if (existing) return { ...existing }
+    const def = this.makeMusic(this.defs.length)
+    this.defs.push(def)
+    this.select(def.id)
+    this.afterChange()
+    return { ...def }
+  }
+
+  rename(id: ID, title: string): void {
+    const d = this.defs.find((x) => x.id === id)
+    const t = title.trim()
+    if (!d || !t) return
+    d.title = t
+    this.autoTitle.delete(id)
+    if (this.form?.kind === 'rename' && this.form.id === id) this.form = null
+    this.afterChange()
+    this.applyVisibility()
+  }
+
+  remove(id: ID): void {
+    const i = this.defs.findIndex((d) => d.id === id)
+    if (i < 0) return
+    this.defs.splice(i, 1)
+    this.autoTitle.delete(id)
+    const v = this.views.get(id)
+    if (v) {
+      v.destroy()
+      this.views.delete(id)
+    }
+    if (this.form?.kind === 'rename' && this.form.id === id) this.form = null
+    if (this.active === id) this.active = (this.defs[i] ?? this.defs[i - 1])?.id ?? null
+    this.renumber()
+    this.afterChange()
+    this.applyVisibility()
+  }
+
+  reorder(ids: ID[]): void {
+    const byId = new Map(this.defs.map((d) => [d.id, d]))
+    const next: PanelDef[] = []
+    for (const id of ids) {
+      const d = byId.get(id)
+      if (d) {
+        next.push(d)
+        byId.delete(id)
+      }
+    }
+    next.push(...byId.values()) // anything not mentioned keeps its relative order at the end
+    this.defs = next
+    this.renumber()
+    this.afterChange()
+  }
+
+  move(id: ID, delta: -1 | 1): void {
+    const ids = this.defs.map((d) => d.id)
+    const i = ids.indexOf(id)
+    const j = i + delta
+    if (i < 0 || j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
+    this.reorder(ids)
+  }
+
+  select(id: ID): void {
+    if (!this.has(id)) return
+    this.active = id
+    this.afterChange()
+    this.applyVisibility()
+  }
+
+  /** settings.panels changed: navigates the Music panel if its URL changed. */
+  syncSettings(): void {
+    if (this.syncMusicUrl()) {
+      const m = this.defs.find((d) => d.kind === 'music')
+      if (m) this.views.get(m.id)?.loadURL(m.url)
+      this.persist()
+      this.o.onChange?.()
+    }
+  }
+
+  // ── now playing ───────────────────────────────────────────────────────
+  setNowPlaying(np: NowPlaying | null): void {
+    this.nowPlaying = np
+    this.pushState()
+  }
+
+  /** Map a webContents id (from the media IPC) to a panel. */
+  panelIdForWebContents(wcId: number): ID | null {
+    for (const [id, v] of this.views) if (v.webContentsId === wcId) return id
+    return null
+  }
+  panelTitle(id: ID): string {
+    return this.defs.find((d) => d.id === id)?.title ?? ''
+  }
+
+  control(id: ID, action: MediaAction): void {
+    const v = this.views.get(id)
+    if (v) controlMedia(v.target, action, this.platform)
+  }
+
+  // ── layout (integrator supplies all geometry) ─────────────────────────
+  attach(parent: { addChildView(v: View, i?: number): void }, insertIndex?: number): void {
+    this.parent = parent
+    this.insertIndex = insertIndex
+    this.ensureFrame()
+    for (const v of this.views.values()) this.addToParent(v.view, true)
+  }
+
+  /** Full panel: `frame` hosts the strip, `web` is where the active page goes. */
+  layout(l: { frame: Rect; web: Rect; visible: boolean }): void {
+    this.mode = 'frame'
+    this.visible = l.visible
+    this.webRect = l.web
+    const f = this.ensureFrame()
+    f.setBounds(l.frame)
+    f.setVisible(l.visible)
+    this.applyVisibility()
+    this.pushState()
+  }
+
+  /** Right panel hidden: the frame view shrinks to the pill (or hides). Web views keep running. */
+  layoutPill(l: { frame: Rect; visible: boolean }): void {
+    this.mode = 'pill'
+    this.visible = false
+    const f = this.ensureFrame()
+    f.setBounds(l.frame)
+    f.setVisible(l.visible)
+    this.applyVisibility()
+    this.pushState()
+  }
+
+  /** Never destroys anything; hides everything (music keeps playing). */
+  setVisible(visible: boolean): void {
+    this.visible = visible && this.mode === 'frame'
+    this.frame?.setVisible(visible)
+    this.applyVisibility()
+  }
+
+  focusActive(): void {
+    // focus is requested through the view's webContents by the integrator if needed
+  }
+
+  // ── frame renderer requests (validated) ───────────────────────────────
+  handleInvoke(channel: PanelInvokeChannel, raw: unknown): unknown {
+    const schema = PANEL_PAYLOAD_SCHEMAS[channel]
+    const parsed = schema.safeParse(raw)
+    if (!parsed.success) return undefined
+    const p = parsed.data as never
+    switch (channel) {
+      case 'panel:state':
+        return this.uiState()
+      case 'panel:select':
+        return this.select((p as { id: ID }).id)
+      case 'panel:add': {
+        const a = p as { url: string; title?: string }
+        if (this.add(a.url, a.title)) this.closeForm()
+        return
+      }
+      case 'panel:addMusic':
+        this.addMusic()
+        return this.closeForm()
+      case 'panel:rename': {
+        const a = p as { id: ID; title: string }
+        return this.rename(a.id, a.title)
+      }
+      case 'panel:remove':
+        return this.remove((p as { id: ID }).id)
+      case 'panel:reorder':
+        return this.reorder((p as { ids: ID[] }).ids)
+      case 'panel:openForm':
+        return this.openForm({ kind: 'add' })
+      case 'panel:closeForm':
+        return this.closeForm()
+      case 'panel:contextMenu':
+        return this.frame?.popupMenu(this.contextMenu((p as { id: ID }).id))
+      case 'panel:resize':
+        return this.o.onResize?.((p as { width: number }).width)
+      case 'panel:pill':
+        return this.pill((p as { action: PillAction }).action)
+    }
+  }
+
+  /** Items for the strip's right-click menu (Rename / Remove / Move up / Move down). */
+  contextMenu(id: ID): PanelMenuItem[] {
+    const i = this.defs.findIndex((d) => d.id === id)
+    if (i < 0) return []
+    return [
+      { label: 'Rename', run: () => this.openForm({ kind: 'rename', id }) },
+      { label: 'Remove', run: () => this.remove(id) },
+      { label: '', separator: true },
+      { label: 'Move up', enabled: i > 0, run: () => this.move(id, -1) },
+      { label: 'Move down', enabled: i < this.defs.length - 1, run: () => this.move(id, 1) },
+    ]
+  }
+
+  private pill(action: PillAction): void {
+    const np = this.o.getNowPlaying?.() ?? this.nowPlaying
+    if (!np) return
+    if (action === 'reveal') {
+      if (np.source.kind === 'panel') this.select(np.source.id)
+      this.o.onReveal?.(np.source)
+      return
+    }
+    const a: MediaAction = action === 'next' ? 'next' : np.playbackState === 'playing' ? 'pause' : 'play'
+    if (np.source.kind === 'panel') this.control(np.source.id, a)
+    else this.o.onControlTab?.(np.source.id, a)
+  }
+
+  private openForm(form: Exclude<PanelForm, null>): void {
+    this.form = form
+    this.applyVisibility()
+    this.pushState()
+  }
+  private closeForm(): void {
+    if (!this.form) return
+    this.form = null
+    this.applyVisibility()
+    this.pushState()
+  }
+
+  // ── internals ─────────────────────────────────────────────────────────
+  private makeMusic(order: number): PanelDef {
+    const s = this.o.getSettings()
+    return { id: this.uid(), title: MUSIC_PANEL_TITLE, url: musicUrl(s.musicPreset, s.musicCustomUrl), order, kind: 'music' }
+  }
+
+  /** The Music panel always follows settings. Returns true if its URL changed. */
+  private syncMusicUrl(): boolean {
+    const m = this.defs.find((d) => d.kind === 'music')
+    if (!m) return false
+    const s = this.o.getSettings()
+    const url = musicUrl(s.musicPreset, s.musicCustomUrl)
+    if (m.url === url) return false
+    m.url = url
+    return true
+  }
+
+  private renumber(): void {
+    this.defs.forEach((d, i) => (d.order = i))
+  }
+  private persist(): void {
+    this.o.store.save(this.list())
+  }
+  private afterChange(): void {
+    this.persist()
+    this.o.onChange?.()
+    this.pushState()
+  }
+  private pushState(): void {
+    this.frame?.send(this.uiState())
+  }
+
+  private ensureFrame(): FrameHandle {
+    if (!this.frame) {
+      this.frame = this.o.createFrame()
+      this.addToParent(this.frame.view)
+    }
+    return this.frame
+  }
+
+  /** The frame goes at insertIndex; web views one above it (they cover the frame's web area). */
+  private addToParent(v: View, aboveFrame = false): void {
+    if (!this.parent) return
+    if (this.insertIndex === undefined) this.parent.addChildView(v)
+    else this.parent.addChildView(v, this.insertIndex + (aboveFrame ? 1 : 0))
+  }
+
+  /** Create lazily on first show; only the active panel is visible, and only in frame mode with no form open. */
+  private applyVisibility(): void {
+    const showActive = this.visible && this.mode === 'frame' && this.form === null
+    for (const d of this.defs) {
+      const isActive = d.id === this.active
+      let v = this.views.get(d.id)
+      if (!v && isActive && this.visible && this.mode === 'frame') {
+        v = this.o.createView(d, {
+          onTitle: (t) => this.onTitle(d.id, t),
+          onFavicon: (u) => this.onFavicon(d.id, u),
+        })
+        this.views.set(d.id, v)
+        this.addToParent(v.view, true)
+        v.loadURL(d.url)
+      }
+      if (!v) continue
+      if (isActive && showActive) {
+        v.setBounds(this.webRect)
+        v.setVisible(true)
+      } else {
+        v.setVisible(false)
+      }
+    }
+  }
+
+  private onTitle(id: ID, title: string): void {
+    const d = this.defs.find((x) => x.id === id)
+    if (!d || !title.trim() || !this.autoTitle.has(id)) return
+    this.autoTitle.delete(id)
+    d.title = title.trim().slice(0, 100)
+    this.afterChange()
+  }
+  private onFavicon(id: ID, url: string): void {
+    const d = this.defs.find((x) => x.id === id)
+    if (!d || d.faviconUrl === url) return
+    d.faviconUrl = url
+    this.afterChange()
+  }
+}

@@ -1,0 +1,152 @@
+/* Right-panel frame + Now Playing pill. Tokens only. */
+
+/* Frame: frosted glass behind the strip; the web view is laid over the area below it. */
+.pn-frame {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius-dialog);
+  background: var(--glass-bg);
+  box-shadow: 0 0 0 1px var(--hairline);
+  overflow: hidden;
+}
+.pn-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+}
+.pn-tab {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-row);
+  color: var(--text-secondary);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.pn-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pn-tab.active {
+  background: var(--active-row);
+  color: var(--text);
+  box-shadow: var(--shadow-row);
+}
+.pn-tab svg,
+.pn-fav {
+  width: var(--favicon);
+  height: var(--favicon);
+}
+.pn-fav {
+  border-radius: var(--radius-favicon);
+  object-fit: cover;
+}
+
+/* Left-edge drag handle. */
+.pn-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--space-1);
+  z-index: 1;
+  cursor: col-resize;
+}
+.pn-resize:hover {
+  background: var(--accent-soft);
+}
+
+/* Add / rename form (the web view is hidden while it is open). */
+.pn-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  animation: pn-in var(--dur) var(--ease);
+}
+.pn-form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pn-spacer {
+  flex: 1;
+}
+
+/* Now Playing pill. */
+.pn-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: rgb(from var(--surface) r g b / 0.86);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  animation: pn-in var(--dur) var(--ease);
+}
+.pn-pill-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+  border-radius: var(--radius-pill);
+}
+.pn-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--hover);
+  color: var(--text-tertiary);
+}
+.pn-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pn-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.pn-title,
+.pn-artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pn-title {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.pn-artist {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+@keyframes pn-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nudge));
+  }
+}

@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import type { ID, PanelDef } from '../../../shared/model'
+import { PANEL_STRIP_HEIGHT, type PanelForm } from '../../../shared/panels'
+import { IconAdd, IconMusic, IconSite } from './icons'
+
+export interface StripProps {
+  panels: PanelDef[]
+  activeId: ID | null
+  form: PanelForm
+  canAddMusic: boolean
+  onSelect(id: ID): void
+  onContextMenu(id: ID): void
+  onOpenAdd(): void
+  onCloseForm(): void
+  onAdd(url: string, title: string): void
+  onAddMusic(): void
+  onRename(id: ID, title: string): void
+  /** Drag on the left-edge handle; `width` is the requested panel width. */
+  onResize?(width: number): void
+  currentWidth?: number
+}
+
+function Favicon({ def }: { def: PanelDef }) {
+  const [failed, setFailed] = useState(false)
+  if (def.faviconUrl && !failed) {
+    return <img className="pn-fav" src={def.faviconUrl} alt="" onError={() => setFailed(true)} />
+  }
+  return def.kind === 'music' ? <IconMusic /> : <IconSite />
+}
+
+function UrlForm({ onSubmit, onCancel, canAddMusic, onAddMusic }: {
+  onSubmit(url: string, title: string): void
+  onCancel(): void
+  canAddMusic: boolean
+  onAddMusic(): void
+}) {
+  const [url, setUrl] = useState('')
+  const [title, setTitle] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => ref.current?.focus(), [])
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (url.trim()) onSubmit(url, title)
+  }
+  return (
+    <form className="pn-form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
+      <p className="caps">Add a site</p>
+      <input ref={ref} className="input" placeholder="Address" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input className="input" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <div className="pn-form-actions">
+        {canAddMusic && (
+          <button type="button" className="btn btn-ghost" onClick={onAddMusic}>
+            Add Music
+          </button>
+        )}
+        <span className="pn-spacer" />
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={!url.trim()}>
+          Add
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function RenameForm({ def, onSubmit, onCancel }: { def: PanelDef; onSubmit(title: string): void; onCancel(): void }) {
+  const [title, setTitle] = useState(def.title)
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => ref.current?.select(), [])
+  return (
+    <form
+      className="pn-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (title.trim()) onSubmit(title)
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+    >
+      <p className="caps">Rename</p>
+      <input ref={ref} className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+      <div className="pn-form-actions">
+        <span className="pn-spacer" />
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={!title.trim()}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** The panel frame: switcher strip on top, form area / web view area below. */
+export function PanelStrip(p: StripProps) {
+  const drag = useRef<{ x: number; w: number } | null>(null)
+  const renaming = p.form?.kind === 'rename' ? p.panels.find((d) => d.id === (p.form as { id: ID }).id) : undefined
+
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.screenX, w: p.currentWidth ?? window.innerWidth }
+  }
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (d) p.onResize?.(d.w + (d.x - e.screenX)) // handle is on the left edge: dragging left widens
+  }
+  const up = (e: PointerEvent<HTMLDivElement>) => {
+    drag.current = null
+    e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+
+  return (
+    <div className="pn-frame">
+      <div className="pn-resize no-drag" onPointerDown={down} onPointerMove={move} onPointerUp={up} role="separator" aria-orientation="vertical" />
+      <div className="pn-strip" style={{ height: PANEL_STRIP_HEIGHT }}>
+        {p.panels.map((d) => (
+          <button
+            key={d.id}
+            className={`pn-tab${d.id === p.activeId ? ' active' : ''}`}
+            title={d.title}
+            aria-label={d.title}
+            aria-pressed={d.id === p.activeId}
+            onClick={() => p.onSelect(d.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              p.onContextMenu(d.id)
+            }}
+          >
+            <Favicon def={d} />
+          </button>
+        ))}
+        <button className="icon-btn" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
+          <IconAdd />
+        </button>
+      </div>
+      {p.form?.kind === 'add' && (
+        <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />
+      )}
+      {renaming && <RenameForm def={renaming} onSubmit={(t) => p.onRename(renaming.id, t)} onCancel={p.onCloseForm} />}
+    </div>
+  )
+}

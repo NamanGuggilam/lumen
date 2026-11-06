@@ -1,0 +1,278 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PanelDef } from '../../../src/shared/model'
+import { PanelHost, type FrameHandle, type PanelViewHandle, type PanelViewCallbacks } from '../../../src/main/panels/panelHost'
+import type { PanelUiState } from '../../../src/shared/panels'
+
+const rect = (x = 0, y = 0, width = 360, height = 600) => ({ x, y, width, height })
+
+function setup(opts: { stored?: PanelDef[] | null; preset?: 'spotify' | 'youtube-music' | 'custom'; custom?: string } = {}) {
+  let stored: PanelDef[] | null = opts.stored ?? null
+  const settings = { musicPreset: opts.preset ?? ('spotify' as const), musicCustomUrl: opts.custom ?? '' }
+  const views: Array<PanelViewHandle & { cb: PanelViewCallbacks; visible: boolean; destroyed: boolean; loaded: string[] }> = []
+  const states: PanelUiState[] = []
+  const frame = {
+    view: {} as never,
+    webContentsId: 1,
+    setBounds: vi.fn(),
+    setVisible: vi.fn(),
+    send: vi.fn((s: PanelUiState) => states.push(s)),
+    popupMenu: vi.fn(),
+  } satisfies FrameHandle
+  let n = 0
+  const parent = { addChildView: vi.fn() }
+  const control = vi.fn()
+  const host = new PanelHost({
+    store: { load: () => stored, save: (d) => (stored = d.map((x) => ({ ...x }))) },
+    createView: (def, cb) => {
+      const v = {
+        view: {} as never,
+        webContentsId: 100 + views.length,
+        cb,
+        visible: false,
+        destroyed: false,
+        loaded: [] as string[],
+        setBounds: vi.fn(),
+        setVisible(b: boolean) {
+          v.visible = b
+        },
+        loadURL(u: string) {
+          v.loaded.push(u)
+        },
+        getURL: () => def.url,
+        getTitle: () => '',
+        target: { url: () => def.url, sendControl: control, sendKey: vi.fn() },
+        destroy() {
+          v.destroyed = true
+        },
+      }
+      views.push(v)
+      return v
+    },
+    createFrame: () => frame,
+    getSettings: () => settings,
+    platform: 'darwin',
+    uid: () => `id${++n}`,
+    getNowPlaying: () => null,
+  })
+  host.attach(parent, 3)
+  return { host, views, frame, parent, settings, states, control, saved: () => stored }
+}
+
+describe('PanelHost', () => {
+  it('seeds a Music panel (spotify by default) and persists it', () => {
+    const { host, saved } = setup()
+    expect(host.list()).toHaveLength(1)
+    expect(host.list()[0]).toMatchObject({ kind: 'music', title: 'Music', url: 'https://open.spotify.com/' })
+    expect(saved()).toHaveLength(1)
+    expect(host.activeId).toBe(host.list()[0]!.id)
+  })
+
+  it('does not reseed when the stored list is empty (Music was removed on purpose)', () => {
+    const { host } = setup({ stored: [] })
+    expect(host.list()).toEqual([])
+    expect(host.activeId).toBeNull()
+  })
+
+  it('creates views lazily on first show, never before', () => {
+    const { host, views } = setup()
+    expect(views).toHaveLength(0)
+    host.layout({ frame: rect(), web: rect(0, 40, 360, 560), visible: false })
+    expect(views).toHaveLength(0)
+    host.layout({ frame: rect(), web: rect(0, 40, 360, 560), visible: true })
+    expect(views).toHaveLength(1)
+    expect(views[0]!.loaded).toEqual(['https://open.spotify.com/'])
+    expect(views[0]!.visible).toBe(true)
+  })
+
+  it('hiding keeps views alive (music keeps playing)', () => {
+    const { host, views } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.layout({ frame: rect(), web: rect(), visible: false })
+    expect(views[0]!.visible).toBe(false)
+    expect(views[0]!.destroyed).toBe(false)
+    host.setVisible(true)
+    expect(views).toHaveLength(1)
+    expect(views[0]!.visible).toBe(true)
+  })
+
+  it('add: normalizes URL, titles by host, activates, persists; rejects non-http', () => {
+    const { host, saved } = setup()
+    expect(host.add('javascript:alert(1)')).toBeNull()
+    expect(host.add('file:///etc/passwd')).toBeNull()
+    const d = host.add('www.example.com/path')!
+    expect(d).toMatchObject({ url: 'https://www.example.com/path', title: 'example.com', kind: 'web' })
+    expect(host.activeId).toBe(d.id)
+    expect(saved()).toHaveLength(2)
+    expect(host.add('https://a.test', '  Custom ')!.title).toBe('Custom')
+  })
+
+  it('auto title follows the page once; renamed titles stick', () => {
+    const { host, views } = setup()
+    const d = host.add('https://a.test')!
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const v = views.at(-1)!
+    v.cb.onTitle('Page A')
+    expect(host.list().find((x) => x.id === d.id)!.title).toBe('Page A')
+    host.rename(d.id, 'Mine')
+    v.cb.onTitle('Page A again')
+    expect(host.list().find((x) => x.id === d.id)!.title).toBe('Mine')
+    v.cb.onFavicon('https://a.test/f.ico')
+    expect(host.list().find((x) => x.id === d.id)!.faviconUrl).toBe('https://a.test/f.ico')
+  })
+
+  it('rename ignores blank titles', () => {
+    const { host } = setup()
+    const id = host.list()[0]!.id
+    host.rename(id, '   ')
+    expect(host.list()[0]!.title).toBe('Music')
+  })
+
+  it('remove destroys the view, moves selection, and Music can be re-added', () => {
+    const { host, views } = setup()
+    const music = host.list()[0]!
+    const a = host.add('https://a.test')!
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.select(music.id)
+    host.remove(music.id)
+    expect(views.find((v) => v.getURL() === music.url)!.destroyed).toBe(true)
+    expect(host.list().map((d) => d.id)).toEqual([a.id])
+    expect(host.activeId).toBe(a.id)
+    expect(host.uiState().canAddMusic).toBe(true)
+    const back = host.addMusic()
+    expect(back.kind).toBe('music')
+    expect(host.addMusic().id).toBe(back.id) // idempotent
+    expect(host.uiState().canAddMusic).toBe(false)
+  })
+
+  it('removing the last panel leaves no active panel', () => {
+    const { host } = setup()
+    host.remove(host.list()[0]!.id)
+    expect(host.activeId).toBeNull()
+    expect(host.list()).toEqual([])
+  })
+
+  it('reorder / move renumber and persist; unknown ids ignored, omitted ids kept', () => {
+    const { host, saved } = setup()
+    const m = host.list()[0]!.id
+    const a = host.add('https://a.test')!.id
+    const b = host.add('https://b.test')!.id
+    host.reorder([b, 'ghost', m])
+    expect(host.list().map((d) => d.id)).toEqual([b, m, a])
+    expect(host.list().map((d) => d.order)).toEqual([0, 1, 2])
+    expect(saved()!.map((d) => d.id)).toEqual([b, m, a])
+    host.move(a, -1)
+    expect(host.list().map((d) => d.id)).toEqual([b, a, m])
+    host.move(b, -1) // already first
+    expect(host.list()[0]!.id).toBe(b)
+  })
+
+  it('persisted panels round-trip', () => {
+    const first = setup()
+    first.host.add('https://a.test', 'A')
+    const second = setup({ stored: first.saved() })
+    expect(second.host.list().map((d) => d.title)).toEqual(['Music', 'A'])
+  })
+
+  it('switching panels shows only the active view', () => {
+    const { host, views } = setup()
+    const music = host.list()[0]!.id
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.add('https://a.test')
+    expect(views).toHaveLength(2)
+    expect(views.map((v) => v.visible)).toEqual([false, true])
+    host.select(music)
+    expect(views.map((v) => v.visible)).toEqual([true, false])
+  })
+
+  it('preset switching navigates the Music panel (live and not yet created)', () => {
+    const { host, views, settings, saved } = setup()
+    settings.musicPreset = 'youtube-music'
+    host.syncSettings() // before the view exists
+    expect(host.list()[0]!.url).toBe('https://music.youtube.com/')
+    expect(saved()![0]!.url).toBe('https://music.youtube.com/')
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(views[0]!.loaded).toEqual(['https://music.youtube.com/'])
+    settings.musicPreset = 'custom'
+    settings.musicCustomUrl = 'radio.example.org'
+    host.syncSettings()
+    expect(views[0]!.loaded.at(-1)).toBe('https://radio.example.org/')
+    host.syncSettings() // unchanged: no extra navigation
+    expect(views[0]!.loaded).toHaveLength(2)
+  })
+
+  it('stored Music url is corrected to the current preset on load', () => {
+    const stored: PanelDef[] = [{ id: 'x', title: 'Music', url: 'https://old/', order: 0, kind: 'music' }]
+    const { host } = setup({ stored, preset: 'youtube-music' })
+    expect(host.list()[0]!.url).toBe('https://music.youtube.com/')
+  })
+
+  it('open form hides the web view; closing restores it', () => {
+    const { host, views } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    expect(views[0]!.visible).toBe(false)
+    expect(host.uiState().form).toEqual({ kind: 'add' })
+    host.handleInvoke('panel:closeForm', undefined)
+    expect(views[0]!.visible).toBe(true)
+  })
+
+  it('pill mode hides web views but destroys nothing, and pushes state to the frame', () => {
+    const { host, views, frame, states } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.layoutPill({ frame: rect(900, 500, 280, 48), visible: true })
+    expect(views[0]!.visible).toBe(false)
+    expect(views[0]!.destroyed).toBe(false)
+    expect(frame.setBounds).toHaveBeenLastCalledWith(rect(900, 500, 280, 48))
+    expect(states.at(-1)!.mode).toBe('pill')
+  })
+
+  it('attach adds frame at the index and web views above it', () => {
+    const { host, parent } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(parent.addChildView.mock.calls.map((c) => c[1])).toEqual([3, 4])
+    void host
+  })
+
+  it('invoke payloads are validated; junk is ignored', () => {
+    const { host } = setup()
+    host.handleInvoke('panel:remove', { nope: 1 })
+    host.handleInvoke('panel:add', { url: 5 })
+    expect(host.list()).toHaveLength(1)
+    host.handleInvoke('panel:add', { url: 'b.test', title: 'B' })
+    expect(host.list()).toHaveLength(2)
+  })
+
+  it('pill actions: toggle/next control a panel source; reveal selects it', () => {
+    const { host, control } = setup()
+    const music = host.list()[0]!.id
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.setNowPlaying({ source: { kind: 'panel', id: music }, title: 't', playbackState: 'playing' })
+    // getNowPlaying returned null in setup, so host falls back to its own copy
+    host.handleInvoke('panel:pill', { action: 'toggle' })
+    expect(control).toHaveBeenLastCalledWith('pause')
+    host.setNowPlaying({ source: { kind: 'panel', id: music }, title: 't', playbackState: 'paused' })
+    host.handleInvoke('panel:pill', { action: 'toggle' })
+    expect(control).toHaveBeenLastCalledWith('play')
+    host.handleInvoke('panel:pill', { action: 'next' })
+    // spotify has a site shortcut, so next goes via keys, not sendControl
+    expect(control).toHaveBeenCalledTimes(2)
+  })
+
+  it('maps webContents ids back to panels', () => {
+    const { host, views } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(host.panelIdForWebContents(views[0]!.webContentsId)).toBe(host.list()[0]!.id)
+    expect(host.panelIdForWebContents(9999)).toBeNull()
+  })
+
+  it('context menu: ends disable move items', () => {
+    const { host } = setup()
+    const a = host.add('https://a.test')!.id
+    const first = host.contextMenu(host.list()[0]!.id)
+    expect(first.find((i) => i.label === 'Move up')!.enabled).toBe(false)
+    const last = host.contextMenu(a)
+    expect(last.find((i) => i.label === 'Move down')!.enabled).toBe(false)
+    last.find((i) => i.label === 'Rename')!.run!()
+    expect(host.uiState().form).toEqual({ kind: 'rename', id: a })
+  })
+})
