@@ -150,7 +150,9 @@ select('search.engine', 'general', { label: 'Search engine', description: 'Used 
   custom: 'Custom…',
 })
 add('search.customTemplate', 'general', { label: 'Custom search address', description: 'Put %s where the search words go.', keywords: ['template', 'url', 'query'], visibleIf: (s) => s.search.engine === 'custom' }, { kind: 'text', placeholder: 'https://example.com/search?q=%s', mono: true })
-toggle('search.suggestions', 'general', { label: 'Search suggestions', description: 'Show suggestions while you type in the address bar.', keywords: ['autocomplete', 'omnibox'] })
+toggle('search.suggestions', 'general', { label: 'Search suggestions', description: 'Show web suggestions from your search engine while you type in ⌘T.', keywords: ['autocomplete', 'omnibox', 'palette'] })
+slider('palette.maxPerSection', 'general', { label: 'Results per section', description: 'How many tabs, history items, archived tabs and actions ⌘T shows in each group.', keywords: ['palette', 'command', 'new tab', 'results'] }, { step: 1, format: (v) => String(Math.round(v)) })
+toggle('palette.includeArchived', 'general', { label: 'Search archived tabs', description: 'Include tabs from the Archive in ⌘T results.', keywords: ['palette', 'done', 'archive', 'restore'] })
 add('downloads.directory', 'general', { label: 'Downloads folder', description: 'Where downloaded files are saved.', keywords: ['save', 'location', 'directory', 'path'] }, { kind: 'folder' })
 toggle('downloads.askWhereToSave', 'general', { label: 'Ask where to save each file', description: 'Choose a location every time you download something.', keywords: ['prompt', 'save as'] })
 add('startup.onboardingDone', 'general', { label: 'Welcome tour', description: 'Replay the first-run welcome the next time Lumen starts.', keywords: ['onboarding', 'intro', 'first run', 'show again'] }, { kind: 'onboarding' })

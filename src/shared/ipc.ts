@@ -1,6 +1,7 @@
 import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
+import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
   x: number
@@ -12,7 +13,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -92,6 +93,14 @@ export interface InvokeMap {
   'adblock:status': [void, { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }]
   /** Remembered per-site permission decisions (none until Phase 6 prompts; all requests are denied today). */
   'permissions:list': [void, { origin: string; permission: string; decision: 'allow' | 'deny' }[]]
+  // ── ⌘T palette (Phase 3) ──
+  'palette:index': [void, PaletteIndex]
+  /** Run the chosen result. Main closes the palette and returns focus to the page. */
+  'palette:execute': [{ action: PaletteAction }, void]
+  /** Web suggestions for the configured engine (cancellable by seq; [] when off/unavailable). */
+  'palette:suggest': [{ query: string; seq: number }, { seq: number; suggestions: string[] }]
+  /** Deep history (FTS) beyond the pushed top-N index. */
+  'palette:history': [{ query: string; seq: number }, { seq: number; entries: PaletteHistoryEntry[] }]
   'tab:back': [{ tabId?: string }, void]
   'tab:forward': [{ tabId?: string }, void]
   'tab:reload': [{ tabId?: string }, void]
@@ -115,6 +124,8 @@ export interface EventMap {
   'overlay:exit': { seq: number }
   /** Reverse an exit in progress (from wherever it is). */
   'overlay:enter': { seq: number }
+  /** Palette index changed (pushed to the overlay; the palette ranks locally). */
+  'palette:index': PaletteIndex
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -173,6 +184,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'panels:reorder',
   'adblock:status',
   'permissions:list',
+  'palette:index',
+  'palette:execute',
+  'palette:suggest',
+  'palette:history',
   'tab:back',
   'tab:forward',
   'tab:reload',
@@ -185,7 +200,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'window:control',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index']
 
 export interface BrowserAPI {
   platform: string

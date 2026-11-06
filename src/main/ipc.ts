@@ -72,6 +72,10 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'panels:reorder': z.object({ ids: z.array(id).max(100) }),
   'adblock:status': z.undefined(),
   'permissions:list': z.undefined(),
+  'palette:index': z.undefined(),
+  'palette:execute': z.object({ action: z.object({ kind: z.string() }).passthrough() }),
+  'palette:suggest': z.object({ query: z.string().max(500), seq: z.number().int() }),
+  'palette:history': z.object({ query: z.string().max(500), seq: z.number().int() }),
   'tab:back': tabRef,
   'tab:forward': tabRef,
   'tab:reload': tabRef,
@@ -168,6 +172,13 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'panels:reorder': ({ w }, p) => w.panels.reorder(p.ids),
   'adblock:status': ({ core }) => privacy?.adblockStatus() ?? { enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 },
   'permissions:list': () => privacy?.listPermissions() ?? [], // Phase 6 adds prompts; today every request is denied
+  // Phase 3 palette — wired during integration
+  'palette:index': () => {
+    throw new Error('palette not wired yet')
+  },
+  'palette:execute': () => {},
+  'palette:suggest': (_c, p) => ({ seq: p.seq, suggestions: [] }),
+  'palette:history': (_c, p) => ({ seq: p.seq, entries: [] }),
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
   'tab:forward': ({ w }, p) => w.liveOrActive(p?.tabId)?.forward(),
   'tab:reload': ({ w }, p) => w.reload(p?.tabId),

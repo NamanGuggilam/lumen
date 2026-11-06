@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 4
+export const SETTINGS_VERSION = 5
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -114,6 +114,14 @@ export const SettingsSchema = z.object({
       name: z.string().max(60).default(''),
     })
     .prefault({}),
+  palette: z
+    .object({
+      /** Results shown per section in the ⌘T palette. */
+      maxPerSection: z.number().int().min(1).max(20).default(5),
+      /** Include archived tabs in ⌘T results. */
+      includeArchived: z.boolean().default(true),
+    })
+    .prefault({}),
   privacy: z
     .object({
       /** Built-in ad & tracker blocking (all Spaces, panels, private Spaces). */
@@ -170,6 +178,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   2: (s) => ({ ...s, version: 3 }),
   // v3 → v4: adds privacy, downloads, developer, appearance.motionScale (defaults fill them in).
   3: (s) => ({ ...s, version: 4 }),
+  // v4 → v5: adds `palette` (defaults fill it in).
+  4: (s) => ({ ...s, version: 5 }),
 }
 
 /**
