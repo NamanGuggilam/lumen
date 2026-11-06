@@ -168,6 +168,11 @@ export const SettingsSchema = z.object({
        * Firefox (UA + no client hints) because Google blocks sign-in from embedded Chromium.
        */
       googleSignInCompat: z.boolean().default(true),
+      /**
+       * How compat mode presents on accounts.google.com: 'chrome' = exactly Google Chrome (headers,
+       * client hints and JS agree); 'firefox' = Firefox UA, no client hints, Chromium-only globals hidden.
+       */
+      googleSignInMode: z.enum(['chrome', 'firefox']).default('chrome'),
     })
     .prefault({}),
   startup: z
