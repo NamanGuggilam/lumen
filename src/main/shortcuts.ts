@@ -10,9 +10,21 @@ import { COMMAND_IDS, type CommandId } from '../shared/commands'
  * When before-input-event matches, it calls preventDefault(), which also suppresses the menu
  * accelerator, so a command fires once. A short dedupe window guards the rest.
  */
+/** Commands that act on press, auto-repeat AND release (edge peek while held). */
+const HOLD_COMMANDS = new Set<CommandId>(['sidebar.toggle', 'rightPanel.toggle'])
+
+export type HoldHandler = (id: CommandId, phase: 'down' | 'up', repeat: boolean) => void
+
 export class ShortcutDispatcher {
   private parsed: [CommandId, ParsedAccelerator][] = []
   private last: { id: CommandId; at: number } | null = null
+  private holdHandler: HoldHandler | null = null
+  /** Physical key code → held hold-command, so its key-up is routed even if modifiers were released first. */
+  private held = new Map<string, CommandId>()
+
+  setHoldHandler(h: HoldHandler): void {
+    this.holdHandler = h
+  }
 
   constructor(
     private readonly platform: string,
@@ -36,11 +48,25 @@ export class ShortcutDispatcher {
 
   attach(wc: WebContents): void {
     wc.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || input.isAutoRepeat) return
+      if (input.type === 'keyUp') {
+        const id = this.held.get(input.code)
+        if (id) {
+          this.held.delete(input.code)
+          event.preventDefault()
+          this.holdHandler?.(id, 'up', false)
+        }
+        return
+      }
+      if (input.type !== 'keyDown') return
       for (const [id, accel] of this.parsed) {
         if (matchesAccelerator(input, accel)) {
           event.preventDefault()
-          this.dispatch(id)
+          if (HOLD_COMMANDS.has(id) && this.holdHandler) {
+            this.held.set(input.code, id)
+            this.holdHandler(id, 'down', input.isAutoRepeat)
+          } else if (!input.isAutoRepeat) {
+            this.dispatch(id)
+          }
           return
         }
       }

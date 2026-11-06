@@ -23,18 +23,32 @@
 }
 
 /* ── content slot + page card ────────────────────────────────────────── */
+/* Must match contentRect in main: inset on outer edges, flush next to a docked sidebar/panel. */
 .content-slot {
   position: relative;
   flex: 1;
   min-width: 0;
-  /* Must match contentRect in main: inset on outer edges, flush next to the sidebar. */
-  padding: var(--page-inset) var(--page-inset) var(--page-inset) 0;
-}
-.side-right .content-slot {
-  padding: var(--page-inset) 0 var(--page-inset) var(--page-inset);
-}
-.collapsed .content-slot {
   padding: var(--page-inset);
+}
+.side-left.tabs-docked .content-slot,
+.side-right.panel-docked .content-slot {
+  padding-left: 0;
+}
+.side-left.panel-docked .content-slot,
+.side-right.tabs-docked .content-slot {
+  padding-right: 0;
+}
+.panel-slot {
+  flex: none;
+}
+/* Split view: one card frame per pane, positioned in window coordinates by main. */
+.split-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.split-layer > * {
+  pointer-events: auto;
 }
 
 .page-card {

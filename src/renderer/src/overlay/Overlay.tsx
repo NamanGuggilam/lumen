@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
+import { useEdgeHold } from '../edge/useEdgeHold'
+import { DropZones } from './DropZones'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy } from '../icons'
 import { useSidebarActions } from '../sidebarActions'
@@ -38,9 +40,12 @@ export function Overlay() {
 
   if (open.kind === 'toast') return <ToastLayer />
 
+  if (open.kind === 'dropzones')
+    return <DropZones active={open.dropzone ?? null} contentRect={open.contentRect} edgeFraction={open.edgeFraction} />
+
   if (open.kind === 'sidebar') {
     return (
-      <div className="sidebar-float" onMouseLeave={close}>
+      <div className="sidebar-float">
         {glass && snap?.seq === open.seq && <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />}
         <div className={`sidebar-float-glass ${glass ? '' : 'solid'}`} />
         <FloatingSidebar />
@@ -122,10 +127,18 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
 function FloatingSidebar() {
   const state = useUi((s) => s.state)
   const actions = useSidebarActions()
+  const root = useRef<HTMLDivElement>(null)
+  const side = state?.settings.sidebar.side ?? 'left'
+  // Auto-hide never hides while you type, rename, use a menu or drag; hover keeps it open.
+  useEdgeHold(
+    root,
+    (reason, on) => void api.invoke('edge:hold', { side, reason, on }),
+    (inside) => void api.invoke('edge:pointer', { side, inside }),
+  )
   if (!state) return null
   const space = state.spaces.find((x) => x.id === state.activeSpaceId)
   return (
-    <div className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
+    <div ref={root} className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
       <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} focused />
     </div>
   )

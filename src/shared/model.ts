@@ -198,8 +198,10 @@ export interface BrowserSnapshot {
   panels: PanelDef[]
   activePanelId: ID | null
   nowPlaying: NowPlaying | null
-  /** Split of the active Space, if any. */
+  /** Split of the active Space while one of its tabs is active, else null. */
   split: SplitLayout | null
+  /** Window-coordinate rects of the visible split panes (page views sit 1px inside the card frames). */
+  splitPanes?: { id: ID; rect: { x: number; y: number; width: number; height: number } }[]
   focusMode: boolean
 }
 

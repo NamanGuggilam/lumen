@@ -21,6 +21,7 @@ const focused = () => [...windows].find((w) => w.win.isFocused()) ?? [...windows
 
 let core: AppCore
 const shortcuts = new ShortcutDispatcher(process.platform, (id) => focused()?.run(id))
+shortcuts.setHoldHandler((id, phase, repeat) => focused()?.edgeKey(id, phase, repeat))
 
 function createWindow(): BrowserWindowController {
   const w = new BrowserWindowController({ core, shortcuts, onClosed: () => windows.delete(w) })

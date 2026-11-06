@@ -145,21 +145,56 @@ test('auto-archive: a tab unfocused for 13h is archived on next launch, with a t
   expect(after.toasts).toHaveLength(0)
 })
 
-test('collapsed sidebar: hover-reveal floats over only the sidebar strip, page stays interactive', async () => {
-  await ev('w => w.setSidebar({ collapsed: true })')
-  const width = await ev<number>('w => w.sidebar.width')
-  expect(await ev<number>('w => w.activeLive().view.getBounds().x')).toBe(await ev<number>('(w, core) => core.settings.appearance.pageInset + 1'))
+test('auto-hide sidebar: the floating panel covers only its strip, and a hold blocks hiding', async () => {
+  // Edge reveal only acts in the focused window.
+  await app.evaluate(({ app }) => app.focus({ steal: true }))
+  await ev('w => w.win.focus()')
+  const view = () => ev<any>('w => w.edges.view(w.tabsSide)')
+  await ev('w => { w.testCursor = { x: 900, y: 400 } }') // pointer over the page, away from the panel
+  await ev('w => w.edges.setMode(w.tabsSide, "auto")')
+  await ev('w => w.edges.toggle(w.tabsSide)') // keyboard peek
+  expect(await view()).toMatchObject({ visible: true, floating: true })
+  const width = (await view()).width
+  expect(await ev<any>('w => w.overlay.getBounds()')).toMatchObject({ x: 0, y: 0, width })
+  expect(await ev<number>('w => w.activeLive().view.getBounds().width')).toBeGreaterThan(width) // page untouched
 
-  // The cursor watcher calls this after 150ms on the edge; we can't move the OS cursor in CI.
-  await ev('w => w.openOverlay("sidebar")')
-  expect(await ev<boolean>('w => w.overlay.getVisible()')).toBe(true)
-  const ob = await ev<any>('w => w.overlay.getBounds()')
-  expect(ob).toMatchObject({ x: 0, y: 0, width })
-  expect(await ev<number>('w => w.activeLive().view.getBounds().width')).toBeGreaterThan(width) // page still full width
+  // Typing in the floating panel holds it open even after the pointer leaves.
+  await ev('w => { w.testCursor = { x: 120, y: 400 }; w.edgePointer(w.tabsSide, true); w.edgeHold(w.tabsSide, "typing", true) }')
+  await new Promise((r) => setTimeout(r, 100))
+  await ev('w => { w.testCursor = { x: 900, y: 400 }; w.edgePointer(w.tabsSide, false) }')
+  await new Promise((r) => setTimeout(r, 700))
+  expect((await view()).visible).toBe(true)
 
-  await ev('w => w.closeOverlay()')
-  expect(await ev<boolean>('w => w.overlay.getVisible()')).toBe(false)
-  const full = await ev<any>('w => w.win.getContentBounds()')
-  expect((await ev<any>('w => w.overlay.getBounds()')).width).toBe(full.width)
-  await ev('w => w.setSidebar({ collapsed: false })')
+  // Release the hold → hides after the hide delay; the overlay goes away and gets out of the way.
+  await ev('w => w.edgeHold(w.tabsSide, "typing", false)')
+  await expect.poll(async () => (await view()).visible, { timeout: 3000 }).toBe(false)
+  await expect.poll(() => ev<boolean>('w => w.overlay.getVisible()')).toBe(false)
+})
+
+test('edge reveal: brushing past the edge does nothing, a deliberate dwell reveals, leaving hides', async () => {
+  await app.evaluate(({ app }) => app.focus({ steal: true }))
+  await ev('w => w.win.focus()')
+  const view = () => ev<any>('w => w.edges.view(w.tabsSide)')
+  await ev('w => { w.edges.setMode(w.tabsSide, "auto"); w.testCursor = { x: 900, y: 400 } }')
+  await expect.poll(async () => (await view()).visible).toBe(false)
+
+  // Brush: 40ms at the edge, then away — under the 120ms reveal delay.
+  await ev('w => { w.testCursor = { x: 2, y: 400 } }')
+  await new Promise((r) => setTimeout(r, 40))
+  await ev('w => { w.testCursor = { x: 900, y: 400 } }')
+  await new Promise((r) => setTimeout(r, 250))
+  expect((await view()).visible).toBe(false)
+
+  // Deliberate: dwell at the edge.
+  await ev('w => { w.testCursor = { x: 2, y: 400 } }')
+  await expect.poll(async () => (await view()).visible, { timeout: 2000 }).toBe(true)
+  expect(await ev<string | null>('w => w.overlayHost.kind')).toBe('sidebar')
+
+  // Move into the panel, then onto the page → hides after the hide delay.
+  await ev('w => { w.testCursor = { x: 120, y: 400 } }')
+  await new Promise((r) => setTimeout(r, 400))
+  expect((await view()).visible).toBe(true)
+  await ev('w => { w.testCursor = { x: 900, y: 400 } }')
+  await expect.poll(async () => (await view()).visible, { timeout: 2000 }).toBe(false)
+  await ev('w => { w.testCursor = undefined }')
 })

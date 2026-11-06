@@ -119,14 +119,29 @@ test('overlay opens in under 100ms (open → painted, median of 7)', async () =>
   expect(median).toBeLessThan(100)
 })
 
-test('sidebar toggle gives the page the full width', async () => {
-  const before = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
-  await w('w => w.run("sidebar.toggle")')
-  const after = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
-  // Page card: collapsed → only the outer inset (+1px hairline) remains on the left.
-  expect(after).toEqual(await w('w => w.contentRect'))
-  expect(after.x).toBe(await w<number>('w => w.core.settings.appearance.pageInset + 1'))
-  expect(after.width).toBeGreaterThan(before.width)
-  await w('w => w.run("sidebar.toggle")')
-  expect((await w<{ x: number }>('w => w.activeLive().view.getBounds()')).x).toBe(before.x)
+test('⌘S cycles the tab sidebar: hidden (full width) → peek (floats, no reflow) → pinned (page shrinks) → hidden', async () => {
+  const inset = await w<number>('w => w.core.settings.appearance.pageInset')
+  const page = () => w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
+  const left = () => w<{ mode: string; visible: boolean; floating: boolean }>('w => w.edges.view(w.tabsSide)')
+
+  // Default: auto-hide, page gets the window (only the card inset + hairline).
+  expect(await left()).toMatchObject({ mode: 'auto', visible: false })
+  const full = await page()
+  expect(full.x).toBe(inset + 1)
+
+  await w('w => w.run("sidebar.toggle")') // peek: floats over the page
+  expect(await left()).toMatchObject({ mode: 'auto', visible: true, floating: true })
+  expect(await page()).toEqual(full) // no reflow
+  expect(await w<string | null>('w => w.overlayHost.kind')).toBe('sidebar')
+
+  await w('w => w.run("sidebar.toggle")') // pin: docked, page card shrinks
+  expect(await left()).toMatchObject({ mode: 'pinned', visible: true, floating: false })
+  const docked = await page()
+  expect(docked.x).toBeGreaterThan(full.x)
+  expect(docked.width).toBeLessThan(full.width)
+  expect(await w<boolean>('w => w.overlay.getVisible()')).toBe(false)
+
+  await w('w => w.run("sidebar.toggle")') // back to auto-hide
+  expect(await left()).toMatchObject({ mode: 'auto', visible: false })
+  expect(await page()).toEqual(full)
 })

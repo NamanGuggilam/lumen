@@ -2,11 +2,13 @@ import { BaseWindow, clipboard, nativeTheme, screen, WebContentsView, type BaseW
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
-import type { EdgeSide, EdgeView, ID, Tab, TabRuntime } from '../shared/model'
+import type { EdgeSide, EdgeView, ID, SplitLayout, Tab, TabRuntime } from '../shared/model'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
+import { addPane, edgeDropTarget, paneRects, removePane, resize as resizeSplit, sanitize, swap as swapSplit, EDGE_FRACTION } from './split/layout'
+import { selectTabsToSuspend } from './views/suspend'
 import { OverlayHost } from './overlayHost'
 import { getSession } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -76,6 +78,8 @@ export class BrowserWindowController {
   private discardTimer: NodeJS.Timeout
   readonly edges: EdgeController
   focusMode = false
+  /** LUMEN_TEST only: overrides the OS cursor for the edge controller (undefined = real cursor). */
+  testCursor: { x: number; y: number } | null | undefined = undefined
 
   readonly metrics = { lastOpenToPaintMs: -1, lastSnapshotMs: -1 }
   private pendingOpen: { seq: number; t0: number } | null = null
@@ -146,6 +150,13 @@ export class BrowserWindowController {
         const opener = core.model.getTab(openerId)
         core.model.createTab({ spaceId: opener?.spaceId, url, activate: disposition !== 'background-tab' })
       },
+      // ⇧+click a link → open it beside the current page.
+      onOpenInSplit: (openerId, url) => {
+        const opener = core.model.getTab(openerId)
+        if (!opener) return
+        const tab = core.model.createTab({ spaceId: opener.spaceId, url, activate: false })
+        this.openSplit(opener.id, tab.id, 'right')
+      },
       attachInput: (wc) => deps.shortcuts.attach(wc),
     })
 
@@ -189,6 +200,8 @@ export class BrowserWindowController {
         now: () => Date.now(),
         cursor: () => {
           if (this.win.isDestroyed()) return null
+          // Test seam (LUMEN_TEST only): e2e tests can't move the OS cursor.
+          if (this.testCursor !== undefined) return this.testCursor
           const p = screen.getCursorScreenPoint()
           const b = this.win.getContentBounds()
           const x = p.x - b.x
@@ -292,7 +305,7 @@ export class BrowserWindowController {
   }
 
   focusedTabIds(): ID[] {
-    return this.shownTabId ? [this.shownTabId] : []
+    return this.shownPaneIds()
   }
 
   audibleTabIds(): ID[] {
@@ -332,16 +345,18 @@ export class BrowserWindowController {
     }
 
     const active = this.activeTab()
-    if (active) {
-      const partition = model.getSpace(active.spaceId)!.partition
-      if (!this.views.isLive(active.id)) {
+    for (const id of this.shownPaneIds()) {
+      const tab = model.getTab(id)
+      if (!tab) continue
+      const partition = model.getSpace(tab.spaceId)!.partition
+      if (!this.views.isLive(id)) {
         getSession(partition)
         // Record bookkeeping BEFORE creating the view: loadURL can emit events synchronously.
-        this.livePartition.set(active.id, partition)
-        this.runtime.set(active.id, { ...IDLE_RUNTIME, live: true })
-        this.views.ensureLive(active, partition)
+        this.livePartition.set(id, partition)
+        this.runtime.set(id, { ...IDLE_RUNTIME, live: true })
+        this.views.ensureLive(tab, partition)
       }
-      this.lastShownAt.set(active.id, Date.now())
+      this.lastShownAt.set(id, Date.now())
     }
     const changed = (active?.id ?? null) !== this.shownTabId
     this.shownTabId = active?.id ?? null
@@ -376,22 +391,159 @@ export class BrowserWindowController {
   }
 
   private dropView(id: ID): void {
-    this.views.discard(id)
+    void this.views.discard(id)
+    if (!this.core.model.getTab(id)) this.views.forget(id)
     this.runtime.delete(id)
     this.livePartition.delete(id)
     this.lastShownAt.delete(id)
   }
 
-  /** Free memory: discard background tabs not shown for `tabs.discardAfterMin` (never audible ones). */
-  private discardIdle(): void {
-    const mins = this.core.settings.tabs.discardAfterMin
-    if (mins == null) return
-    const cutoff = Date.now() - mins * 60_000
-    for (const id of this.views.liveIds()) {
-      if (id === this.shownTabId || this.runtime.get(id)?.audible) continue
-      if ((this.lastShownAt.get(id) ?? 0) < cutoff) this.dropView(id)
+  /**
+   * Suspend background tabs not shown for `tabs.discardAfterMin` minutes, remembering their
+   * scroll position. Never: shown panes, locked tabs, audible tabs (panels live outside ViewManager).
+   */
+  private async discardIdle(): Promise<void> {
+    const ids = selectTabsToSuspend({
+      liveIds: this.views.liveIds(),
+      shownIds: this.shownPaneIds(),
+      lastShownAt: this.lastShownAt,
+      now: Date.now(),
+      afterMin: this.core.settings.tabs.discardAfterMin,
+      exempt: {
+        locked: new Set(this.core.model.tabs.filter((t) => t.pinned).map((t) => t.id)),
+        audible: new Set(this.audibleTabIds()),
+        panelIds: new Set(),
+      },
+    })
+    for (const id of ids) {
+      await this.views.discard(id, { saveScroll: true })
+      this.runtime.delete(id)
+      this.livePartition.delete(id)
+      this.lastShownAt.delete(id)
     }
-    this.broadcastState()
+    if (ids.length) this.broadcastState()
+  }
+
+  // ── split view ─────────────────────────────────────────────────────────────
+
+  /** The active Space's split, cleaned against existing tabs. */
+  get split(): SplitLayout | null {
+    const spaceId = this.core.model.activeSpaceId
+    if (!spaceId) return null
+    const raw = this.core.session.splits?.[spaceId]
+    if (!raw) return null
+    const ids = new Set(this.core.model.tabs.filter((t) => t.spaceId === spaceId && !t.pinned).map((t) => t.id))
+    for (const t of this.core.model.tabs) if (t.spaceId === spaceId) ids.add(t.id)
+    return sanitize(raw, [...ids])
+  }
+
+  private setSplit(spaceId: ID, split: SplitLayout | null): void {
+    const splits = { ...(this.core.session.splits ?? {}) }
+    if (split) splits[spaceId] = split
+    else delete splits[spaceId]
+    this.core.updateSession({ splits })
+    this.sync()
+  }
+
+  /** Split is shown only while one of its tabs is the active tab. */
+  private shownSplit(): SplitLayout | null {
+    const split = this.split
+    const active = this.core.model.activeTabId
+    return split && active && split.tabIds.includes(active) ? split : null
+  }
+
+  /** Tab ids currently on screen, left to right. */
+  shownPaneIds(): ID[] {
+    const split = this.shownSplit()
+    if (split) return split.tabIds.slice(0, this.paneLayout().length)
+    const id = this.core.model.activeTabId
+    return id ? [id] : []
+  }
+
+  /** Pane rects (window coords) for what's on screen. */
+  paneLayout(): { id: ID; rect: Rect }[] {
+    const split = this.shownSplit()
+    if (split) {
+      const rects = paneRects(this.contentRect, split)
+      return rects.map((rect, i) => ({ id: split.tabIds[i]!, rect }))
+    }
+    const id = this.core.model.activeTabId
+    return id ? [{ id, rect: this.contentRect }] : []
+  }
+
+  openSplit(anchorId: ID, otherId: ID, at: 'left' | 'right'): void {
+    const anchor = this.core.model.getTab(anchorId)
+    if (!anchor || anchorId === otherId) return
+    const s = anchor.spaceId
+    const base = this.split ?? addPane(null, anchorId, 'left', s)
+    const next = addPane(base.tabIds.includes(anchorId) ? base : addPane(base, anchorId, 'left', s), otherId, at, s)
+    if (next.tabIds.length === base.tabIds.length && !base.tabIds.includes(otherId)) {
+      this.core.pushToast({ id: `split-full-${Date.now()}`, kind: 'archived', text: 'Split view holds up to 4 tabs', archivedIds: [] })
+      return
+    }
+    this.setSplit(s, next)
+    if (this.core.model.activeTabId !== anchorId) this.core.model.activateTab(anchorId)
+  }
+
+  /** ⇧⌘= / "Open in split view": pair a tab with the most recently used other tab in its Space. */
+  openInSplit(tabId?: ID): void {
+    const m = this.core.model
+    const id = tabId ?? m.activeTabId
+    const tab = id ? m.getTab(id) : undefined
+    if (!tab) return
+    const active = m.activeTabId
+    if (active && active !== tab.id) return this.openSplit(active, tab.id, 'right')
+    const other = m.tabs
+      .filter((t) => t.spaceId === tab.spaceId && t.id !== tab.id && !t.pinned)
+      .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0]
+    if (other) this.openSplit(tab.id, other.id, 'right')
+  }
+
+  splitResize(gutter: number, deltaPx: number): void {
+    const split = this.split
+    if (!split) return
+    this.setSplit(split.spaceId, resizeSplit(split, gutter, deltaPx, this.contentRect.width))
+  }
+
+  /** Swap two panes (default: the first two). */
+  splitSwap(a?: ID, b?: ID): void {
+    const split = this.split
+    if (!split) return
+    this.setSplit(split.spaceId, swapSplit(split, a ?? split.tabIds[0]!, b ?? split.tabIds[1]!))
+  }
+
+  closeSplit(tabId?: ID): void {
+    const split = this.split
+    if (!split) return
+    this.setSplit(split.spaceId, tabId ? removePane(split, tabId) : null)
+  }
+
+  // drag a sidebar tab over the page: show edge drop zones, drop to split
+  private dropZone: 'left' | 'right' | null = null
+
+  dragOverPage(p: { tabId: ID; x: number; y: number } | null): void {
+    const zone = p ? edgeDropTarget({ x: p.x, y: p.y }, this.contentRect) : null
+    if (zone === this.dropZone && (zone !== null) === (this.overlayHost.kind === 'dropzones')) return
+    this.dropZone = zone
+    if (!p) {
+      if (this.overlayHost.kind === 'dropzones') this.closeOverlay()
+      return
+    }
+    const seq = this.overlayHost.kind === 'dropzones' ? this.overlayHost.currentSeq : this.overlayHost.open('dropzones', { focus: false })
+    this.layout()
+    this.send(this.overlay, 'overlay:show', {
+      kind: 'dropzones', seq, mode: 'navigate', url: '', contentRect: this.contentRect, style: 'solid', dropzone: zone, edgeFraction: EDGE_FRACTION,
+    })
+  }
+
+  dropOnPage(p: { tabId: ID; x: number; y: number }): void {
+    const zone = edgeDropTarget({ x: p.x, y: p.y }, this.contentRect)
+    this.dragOverPage(null)
+    const active = this.core.model.activeTabId
+    if (!zone || !active || active === p.tabId) return
+    const tab = this.core.model.getTab(p.tabId)
+    if (!tab || tab.spaceId !== this.core.model.getTab(active)?.spaceId) return
+    this.openSplit(active, p.tabId, zone)
   }
 
   private focusPage(): void {
@@ -438,7 +590,7 @@ export class BrowserWindowController {
     this.overlay.setBounds(k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : full)
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
-    this.views.show(this.shownTabId ? [{ id: this.shownTabId, rect: this.contentRect }] : [], this.pageRadius)
+    this.views.show(this.paneLayout(), this.pageRadius)
   }
 
   setSidebar(patch: { width?: number; collapsed?: boolean }): void {
@@ -464,10 +616,11 @@ export class BrowserWindowController {
       toasts: this.core.toasts,
       // Phase 2.75 placeholders until the edge/panel/split modules are integrated
       edges: { left: this.edges.view('left'), right: this.edges.view('right') },
+      split: this.shownSplit(),
+      splitPanes: this.shownSplit() ? this.paneLayout() : undefined,
       panels: [],
       activePanelId: null,
       nowPlaying: null,
-      split: null,
       focusMode: this.focusMode,
     }
   }
@@ -504,6 +657,13 @@ export class BrowserWindowController {
   edgePointer(side: EdgeSide, inside: boolean): void {
     this.edges.pointerInside(side, inside)
   }
+  /** ⌘S / ⌥⌘S from before-input-event: press cycles auto→peek→pinned; holding peeks until release. */
+  edgeKey(id: CommandId, phase: 'down' | 'up', repeat: boolean): void {
+    const side = id === 'sidebar.toggle' ? this.tabsSide : this.panelSide
+    if (phase === 'down') this.edges.keyDown(side, repeat)
+    else this.edges.keyUp(side)
+  }
+
   edgeView(side: EdgeSide): EdgeView {
     return this.edges.view(side)
   }
@@ -648,6 +808,10 @@ export class BrowserWindowController {
         return this.edges.toggle(this.panelSide)
       case 'focus.toggle':
         return this.toggleFocusMode()
+      case 'split.open':
+        return this.openInSplit()
+      case 'split.close':
+        return this.closeSplit()
       case 'space.next':
       case 'space.prev': {
         // nextSpace() arrives with the tabs-as-tasks model branch

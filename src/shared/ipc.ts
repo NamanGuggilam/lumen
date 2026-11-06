@@ -11,7 +11,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -22,6 +22,9 @@ export interface OverlayShowPayload {
   /** Where the page sits in window coordinates, so the overlay can align to it. */
   contentRect: Rect
   style: 'glass' | 'solid'
+  /** dropzones kind: which page edge is targeted while dragging a tab. */
+  dropzone?: 'left' | 'right' | null
+  edgeFraction?: number
 }
 
 export interface OverlaySnapshot {
@@ -56,6 +59,15 @@ export interface InvokeMap {
   'space:reorder': [{ spaceIds: ID[] }, void]
   'archive:restore': [{ ids: ID[] }, void]
   'toast:dismiss': [{ id: string }, void]
+  'edge:hold': [{ side: 'left' | 'right'; reason: string; on: boolean }, void]
+  'edge:pointer': [{ side: 'left' | 'right'; inside: boolean }, void]
+  'edge:setWidth': [{ side: 'left' | 'right'; width: number }, void]
+  'split:open': [{ tabId?: ID }, void]
+  'split:swap': [{ a?: ID; b?: ID }, void]
+  'split:close': [{ tabId?: ID }, void]
+  'split:resize': [{ gutter: number; delta: number }, void]
+  'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
+  'drag:drop': [{ tabId: ID; x: number; y: number }, void]
   'tab:back': [{ tabId?: string }, void]
   'tab:forward': [{ tabId?: string }, void]
   'tab:reload': [{ tabId?: string }, void]
@@ -103,6 +115,15 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'space:reorder',
   'archive:restore',
   'toast:dismiss',
+  'edge:hold',
+  'edge:pointer',
+  'edge:setWidth',
+  'split:open',
+  'split:swap',
+  'split:close',
+  'split:resize',
+  'drag:page',
+  'drag:drop',
   'tab:back',
   'tab:forward',
   'tab:reload',
