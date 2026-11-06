@@ -30,19 +30,19 @@ test.afterAll(async () => {
 // ── helpers: read main-process state through the LUMEN_TEST hook ────────────
 const w = <T>(fn: string) =>
   app.evaluate((_e, src) => {
-    const win = (globalThis as any).__lumen.focused()
+    const win = (globalThis as any).__lumen?.focused()
     return new Function('w', `return (${src})(w)`)(win)
   }, fn) as Promise<T>
 
-const tabTitle = () => w<string>('w => w?.tab?.state.title ?? ""')
+const tabTitle = () => w<string>('w => w?.activeTab()?.title ?? ""')
 const overlayVisible = () => w<boolean>('w => w.overlay.getVisible()')
 const overlayOnTop = () => w<boolean>('w => w.win.contentView.children.at(-1) === w.overlay')
-const pageFocused = () => w<boolean>('w => w.tab.wc.isFocused()')
+const pageFocused = () => w<boolean>('w => w.activeLive()?.wc.isFocused() ?? false')
 const overlayFocused = () => w<boolean>('w => w.overlay.webContents.isFocused()')
 const lastPaint = () => w<number>('w => w.metrics.lastOpenToPaintMs')
 const key = (target: 'tab' | 'overlay', keyCode: string, modifiers: string[] = []) =>
   w<void>(`w => {
-    const wc = ${target === 'tab' ? 'w.tab.wc' : 'w.overlay.webContents'};
+    const wc = ${target === 'tab' ? 'w.activeLive().wc' : 'w.overlay.webContents'};
     wc.sendInputEvent({ type: 'keyDown', keyCode: ${JSON.stringify(keyCode)}, modifiers: ${JSON.stringify(modifiers)} });
     ${keyCode === 'Return' ? "wc.sendInputEvent({ type: 'char', keyCode: '\\r' });" : ''}
     wc.sendInputEvent({ type: 'keyUp', keyCode: ${JSON.stringify(keyCode)}, modifiers: ${JSON.stringify(modifiers)} });
@@ -93,7 +93,7 @@ test('URL bar navigates on Enter', async () => {
   await expect.poll(tabTitle, { timeout: 10_000 }).toBe('Second')
   await expect.poll(overlayVisible).toBe(false)
   await expect.poll(pageFocused).toBe(true)
-  expect(await w<boolean>('w => w.tab.state.canGoBack')).toBe(true)
+  await expect.poll(() => w<boolean>('w => w.snapshot().tabs.find(t => t.id === w.snapshot().activeTabId).canGoBack')).toBe(true)
 })
 
 test('overlay opens in under 100ms (open → painted, median of 7)', async () => {
@@ -114,11 +114,11 @@ test('overlay opens in under 100ms (open → painted, median of 7)', async () =>
 })
 
 test('sidebar toggle gives the page the full width', async () => {
-  const before = await w<{ x: number; width: number }>('w => w.tab.view.getBounds()')
+  const before = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
   await w('w => w.run("sidebar.toggle")')
-  const after = await w<{ x: number; width: number }>('w => w.tab.view.getBounds()')
+  const after = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
   expect(after.x).toBe(0)
   expect(after.width).toBeGreaterThan(before.width)
   await w('w => w.run("sidebar.toggle")')
-  expect((await w<{ x: number }>('w => w.tab.view.getBounds()')).x).toBe(before.x)
+  expect((await w<{ x: number }>('w => w.activeLive().view.getBounds()')).x).toBe(before.x)
 })

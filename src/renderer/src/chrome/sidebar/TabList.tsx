@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
 import { IconChevron, IconClose, IconFolder, IconFolderPlus, IconPlus, IconReturn, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar } from './context'
-import { CLICK_DELAY_MS, isAwayFromHome, tabLabel, type SpaceView } from './model'
+import { CLICK_DELAY_MS, isAwayFromHome, tabLabel, type SpaceView, faviconFor } from './model'
 import { Favicon } from './parts'
 
 function TabRow({ tab, index, folderId }: { tab: TabView; index: number; folderId: string | null }) {
@@ -53,7 +53,7 @@ function TabRow({ tab, index, folderId }: { tab: TabView; index: number; folderI
         ])
       }
     >
-      <Favicon url={tab.faviconUrl} />
+      <Favicon url={faviconFor(tab)} />
       {display !== 'favicon-only' && <span className="sb-title">{label}</span>}
       {/* Row action slot: leave room for future actions (e.g. Done). */}
       <span className="sb-actions">

@@ -44,8 +44,21 @@ export function isAwayFromHome(tab: Pick<Tab, 'pinned' | 'url' | 'pinnedUrl'>): 
   return homeKey(tab.url) !== homeKey(tab.pinnedUrl)
 }
 
+/** Title, or a readable host/path while the tab hasn't loaded (its title is still the raw URL). */
 export function tabLabel(tab: Pick<Tab, 'title' | 'url'>): string {
-  return tab.title || displayUrl(tab.url) || 'New Tab'
+  const title = tab.title && tab.title !== tab.url ? tab.title : ''
+  return title || displayUrl(tab.url) || 'New Tab'
+}
+
+/** Known favicon, else the site's conventional /favicon.ico (unloaded tabs), else none. */
+export function faviconFor(tab: Pick<Tab, 'faviconUrl' | 'url'>): string | undefined {
+  if (tab.faviconUrl) return tab.faviconUrl
+  try {
+    const u = new URL(tab.url)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? `${u.origin}/favicon.ico` : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function spaceDirection(spaces: Pick<Space, 'id'>[], fromId: string, toId: string): 'next' | 'prev' {

@@ -60,6 +60,9 @@
   font-size: calc(var(--font-size) + 3px);
   user-select: text;
 }
+.urlbar-input::placeholder {
+  color: var(--fg-faint);
+}
 .urlbar-input::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
@@ -73,5 +76,38 @@
   from {
     opacity: 0;
     transform: translateX(-50%) translateY(-6px) scale(0.98);
+  }
+}
+
+/* ── floating sidebar (hover-reveal while collapsed) ────────────────── */
+.sidebar-float {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  box-shadow: var(--shadow-overlay);
+  animation: slide-in var(--dur) var(--ease);
+}
+.snapshot.strong {
+  filter: blur(var(--blur)) saturate(1.6);
+  transform: scale(1.1);
+}
+.sidebar-float-glass {
+  position: absolute;
+  inset: 0;
+  background: var(--glass-bg);
+}
+.sidebar-float-glass.solid {
+  background: var(--glass-solid);
+}
+.sidebar-float-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
   }
 }

@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import type { TabView } from '../../../../shared/model'
 import { IconReturn, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar } from './context'
-import { isAwayFromHome, pinnedColumns, tabLabel } from './model'
+import { isAwayFromHome, pinnedColumns, tabLabel, faviconFor } from './model'
 import { Favicon } from './parts'
 
 export function PinnedGrid({ tabs }: { tabs: TabView[] }) {
@@ -58,7 +58,7 @@ export function PinnedGrid({ tabs }: { tabs: TabView[] }) {
               ])
             }
           >
-            <Favicon url={tab.faviconUrl} />
+            <Favicon url={faviconFor(tab)} />
             {away && <span className="sb-away-dot" aria-label="Away from pinned URL" />}
             {(tab.audible || tab.muted) && (
               <button

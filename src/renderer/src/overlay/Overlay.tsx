@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
+import { Sidebar } from '../chrome/sidebar'
 import { IconCheck, IconCopy } from '../icons'
+import { useSidebarActions } from '../sidebarActions'
+import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
 
 const api = window.browserAPI
@@ -31,6 +34,16 @@ export function Overlay() {
   const r = open.contentRect
   const close = () => api.invoke('overlay:close')
   const glass = open.style === 'glass'
+
+  if (open.kind === 'sidebar') {
+    return (
+      <div className="sidebar-float" onMouseLeave={close}>
+        {glass && snap?.seq === open.seq && <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />}
+        <div className={`sidebar-float-glass ${glass ? '' : 'solid'}`} />
+        <FloatingSidebar />
+      </div>
+    )
+  }
 
   return (
     <div className="overlay-root" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -73,7 +86,7 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
       onSubmit={(e) => {
         e.preventDefault()
         const v = value.trim()
-        if (v) void api.invoke('tab:navigate', { input: v })
+        if (v) void api.invoke('tab:navigate', { input: v, newTab: payload.mode === 'newTab' })
         onClose()
       }}
     >
@@ -84,6 +97,7 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
         spellCheck={false}
         autoComplete="off"
         aria-label="Address"
+        placeholder={payload.mode === 'newTab' ? 'Search or enter address' : undefined}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -92,9 +106,24 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
           }
         }}
       />
-      <button type="button" className="icon-btn" title="Copy URL" onClick={copy}>
-        {copied ? <IconCheck /> : <IconCopy />}
-      </button>
+      {payload.mode === 'navigate' && (
+        <button type="button" className="icon-btn" title="Copy URL" onClick={copy}>
+          {copied ? <IconCheck /> : <IconCopy />}
+        </button>
+      )}
     </form>
+  )
+}
+
+/** The real sidebar, rendered in the overlay layer while the docked one is collapsed. */
+function FloatingSidebar() {
+  const state = useUi((s) => s.state)
+  const actions = useSidebarActions()
+  if (!state) return null
+  const space = state.spaces.find((x) => x.id === state.activeSpaceId)
+  return (
+    <div className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
+      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} focused />
+    </div>
   )
 }

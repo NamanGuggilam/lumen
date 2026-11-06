@@ -28,7 +28,7 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
           } satisfies MenuItemConstructorOptions,
         ]
       : []),
-    { label: 'File', submenu: [...inMenu('File'), { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'File', submenu: [...inMenu('File'), { type: 'separator' }, { label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W', role: 'close' }, ...(isMac ? [] : [{ role: 'quit' } as const])] },
     {
       label: 'Edit',
       submenu: [

@@ -115,7 +115,7 @@ body.sb-dragging * {
 }
 .sb-tile {
   position: relative;
-  aspect-ratio: 1;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: var(--radius);
