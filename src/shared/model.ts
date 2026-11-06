@@ -51,6 +51,11 @@ export interface Tab {
   collapsed?: boolean
   /** User rename (double-click). Displayed instead of `title` when set. */
   customTitle?: string
+  /**
+   * Snoozed until this epoch ms (Phase 4). Snoozed tabs are hidden from the sidebar tree, never
+   * auto-archived or loaded, and come back at the top of their Space when the time passes.
+   */
+  snoozedUntil?: number
   url: string
   title: string
   faviconUrl?: string
@@ -95,6 +100,8 @@ export interface ArchivedTab {
   faviconUrl?: string
   archivedAt: number
   reason: 'auto' | 'manual'
+  /** Phase 4: parent at archive time, so restoring puts a subpage back under it (if it still exists). */
+  parentId?: ID | null
 }
 
 export interface HistoryEntry {
@@ -175,8 +182,8 @@ export interface NowPlaying {
 
 export interface Toast {
   id: string
-  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'info' → no action. */
-  kind: 'archived' | 'locked' | 'info'
+  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId); 'info' → no action. */
+  kind: 'archived' | 'locked' | 'snoozed' | 'info'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
@@ -203,6 +210,8 @@ export interface BrowserSnapshot {
   nowPlaying: NowPlaying | null
   /** Split of the active Space while one of its tabs is active, else null. */
   split: SplitLayout | null
+  /** Phase 4: a link preview floating over the page (null when closed). */
+  peek?: { url: string; title: string; openerTabId: ID } | null
   /** Window-coordinate rects of the visible split panes (page views sit 1px inside the card frames). */
   splitPanes?: { id: ID; rect: { x: number; y: number; width: number; height: number } }[]
   focusMode: boolean

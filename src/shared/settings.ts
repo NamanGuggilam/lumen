@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 5
+export const SETTINGS_VERSION = 6
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -114,6 +114,14 @@ export const SettingsSchema = z.object({
       name: z.string().max(60).default(''),
     })
     .prefault({}),
+  peek: z
+    .object({
+      /** Links from Locked tabs that lead to another site open in Peek instead of navigating the Locked tab. */
+      fromLockedTabs: z.boolean().default(true),
+      /** ⌘⇧+click a link to Peek it (instead of opening a foreground tab). */
+      modifierClick: z.boolean().default(true),
+    })
+    .prefault({}),
   palette: z
     .object({
       /** Results shown per section in the ⌘T palette. */
@@ -180,6 +188,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   3: (s) => ({ ...s, version: 4 }),
   // v4 → v5: adds `palette` (defaults fill it in).
   4: (s) => ({ ...s, version: 5 }),
+  // v5 → v6: adds `peek` (defaults fill it in).
+  5: (s) => ({ ...s, version: 6 }),
 }
 
 /**

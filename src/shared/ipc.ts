@@ -13,7 +13,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -101,6 +101,15 @@ export interface InvokeMap {
   'palette:suggest': [{ query: string; seq: number }, { seq: number; suggestions: string[] }]
   /** Deep history (FTS) beyond the pushed top-N index. */
   'palette:history': [{ query: string; seq: number }, { seq: number; entries: PaletteHistoryEntry[] }]
+  // ── Phase 4 ──
+  /** Snooze until an epoch ms (the UI resolves "Later today", "Tomorrow"… with shared/snooze.ts). */
+  'tab:snooze': [{ tabId: ID; until: number }, void]
+  'tab:unsnooze': [{ tabId: ID }, void]
+  'snoozed:list': [void, { id: ID; title: string; url: string; faviconUrl?: string; spaceId: ID; snoozedUntil: number }[]]
+  'peek:open': [{ url: string; openerTabId?: ID }, void]
+  'peek:close': [void, void]
+  /** Promote the Peek page into a real tab (same WebContents, no reload). */
+  'peek:expand': [{ target: 'tab' | 'split' }, void]
   'tab:back': [{ tabId?: string }, void]
   'tab:forward': [{ tabId?: string }, void]
   'tab:reload': [{ tabId?: string }, void]
@@ -188,6 +197,12 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'palette:execute',
   'palette:suggest',
   'palette:history',
+  'tab:snooze',
+  'tab:unsnooze',
+  'snoozed:list',
+  'peek:open',
+  'peek:close',
+  'peek:expand',
   'tab:back',
   'tab:forward',
   'tab:reload',

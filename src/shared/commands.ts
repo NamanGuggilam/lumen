@@ -27,6 +27,8 @@ export const COMMANDS = {
   'space.moveUp': { label: 'Move Space Up', menu: 'Window', accelerator: 'Alt+Shift+CmdOrCtrl+Up' },
   'tab.moveToSpace': { label: 'Move Tab to Space…', menu: 'File', accelerator: 'Shift+CmdOrCtrl+M' },
   'tab.lock': { label: 'Lock / Unlock Tab', menu: 'File', accelerator: 'Alt+CmdOrCtrl+L' },
+  'tab.snooze': { label: 'Snooze Tab…', menu: 'File', accelerator: 'Alt+CmdOrCtrl+H' },
+  'peek.expand': { label: 'Open Peek as Tab', menu: 'View', accelerator: 'CmdOrCtrl+Enter' },
   'tab.indent': { label: 'Make Subpage', menu: 'File', accelerator: 'Alt+CmdOrCtrl+Right' },
   'tab.outdent': { label: 'Move Out of Subpage', menu: 'File', accelerator: 'Alt+CmdOrCtrl+Left' },
   'zoom.in': { label: 'Zoom In', menu: 'View', accelerator: 'CmdOrCtrl+=' },
