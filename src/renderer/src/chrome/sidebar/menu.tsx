@@ -128,7 +128,8 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
               <div className={'sb-menu sb-submenu' + (flip ? ' flip' : '')} role="menu">
                 {it.submenu.map((s) => (
                   <button key={s.label} role="menuitem" disabled={s.disabled} onClick={() => pick(s)}>
-                    {s.label}
+                    <span>{s.label}</span>
+                    {s.secondary && <span className="sb-menu-secondary">{s.secondary}</span>}
                   </button>
                 ))}
               </div>

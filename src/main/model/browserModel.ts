@@ -113,6 +113,17 @@ export class BrowserModel {
   get tabs(): readonly Tab[] {
     return [...this._tabs.values()]
   }
+  /** Tabs that are open (not snoozed). Snoozed tabs live in `snoozedTabs`. */
+  get openTabs(): Tab[] {
+    return [...this._tabs.values()].filter((t) => t.snoozedUntil === undefined)
+  }
+  /** Snoozed tabs, soonest wake first (copies). */
+  get snoozedTabs(): Tab[] {
+    return [...this._tabs.values()]
+      .filter((t) => t.snoozedUntil !== undefined)
+      .sort((a, b) => a.snoozedUntil! - b.snoozedUntil! || (a.id < b.id ? -1 : 1))
+      .map((t) => clone(t))
+  }
   get activeSpaceId(): ID | null {
     return this._activeSpaceId
   }
@@ -420,7 +431,11 @@ export class BrowserModel {
 
   /** Switches Space if needed. Stamps lastFocusedAt on the tab losing focus and the one gaining it. */
   activateTab(id: ID): void {
-    this.needTab(id)
+    const t = this.needTab(id)
+    if (t.snoozedUntil !== undefined) {
+      this.unsnoozeTab(id, { activate: true })
+      return
+    }
     this.doActivateTab(id)
     this.emit()
   }
@@ -458,6 +473,58 @@ export class BrowserModel {
     }
     this.emit()
     return next
+  }
+
+  /**
+   * Snooze: hide the tab until `until` (epoch ms). Locked tabs throw ModelError('locked'). Children
+   * are promoted like on close. If it was active, the next tab becomes active (returned, as closeTab).
+   */
+  snoozeTab(id: ID, until: number): ID | null {
+    const tab = this.needTab(id)
+    if (tab.pinned) throw new ModelError('locked', 'Tab is locked')
+    if (!Number.isFinite(until)) throw new ModelError('invalid_argument', 'until must be a number')
+    if (tab.snoozedUntil !== undefined) {
+      tab.snoozedUntil = until
+      this.markT(tab)
+      this.emit()
+      return this._activeTabBySpace[tab.spaceId] ?? null
+    }
+    const wasActive = this._activeTabBySpace[tab.spaceId] === id
+    const next = wasActive ? this.neighborOf(tab) : (this._activeTabBySpace[tab.spaceId] ?? null)
+    if (this.hasChildren(id)) this.promoteChildren(tab)
+    const source = this.containerOf(tab)
+    tab.snoozedUntil = until
+    tab.parentId = null
+    delete tab.collapsed
+    this.markT(tab)
+    this.renumberContainer(source)
+    if (wasActive) {
+      if (next) {
+        this._activeTabBySpace[tab.spaceId] = next
+        const n = this._tabs.get(next)
+        if (n) this.stamp(n, this.deps.now())
+      } else delete this._activeTabBySpace[tab.spaceId]
+    }
+    this.emit()
+    return next
+  }
+
+  /** Wake a snoozed tab: top of its Space's top level, fresh focus stamp; optionally activate. No-op if not snoozed. */
+  unsnoozeTab(id: ID, opts: { activate?: boolean } = {}): Tab {
+    const tab = this.needTab(id)
+    if (tab.snoozedUntil !== undefined) {
+      delete tab.snoozedUntil
+      tab.lastFocusedAt = this.deps.now()
+      this.placeTab(tab, { kind: 'top', spaceId: tab.spaceId }, 0)
+    }
+    if (opts.activate) this.doActivateTab(id)
+    this.emit()
+    return clone(tab)
+  }
+
+  /** Ids of snoozed tabs whose wake time is <= now, soonest first. */
+  dueSnoozed(now: number = this.deps.now()): ID[] {
+    return this.snoozedTabs.filter((t) => t.snoozedUntil! <= now).map((t) => t.id)
   }
 
   /** Re-creates the most recently closed tab (same id), activates it, returns it; null if none. Restores its parent when that still exists. */
@@ -671,7 +738,7 @@ export class BrowserModel {
   }
 
   /** Brings an archived tab back (same id) at the top of its Space's top level, as freshly focused. Not activated. */
-  restoreArchived(a: { id: ID; spaceId: ID; url: string; title: string; faviconUrl?: string }): Tab {
+  restoreArchived(a: { id: ID; spaceId: ID; url: string; title: string; faviconUrl?: string; parentId?: ID | null }): Tab {
     if (this._tabs.has(a.id)) throw new ModelError('invalid_argument', 'Tab already exists')
     const spaceId = this._spaces.has(a.spaceId) ? a.spaceId : this._activeSpaceId
     if (!spaceId) throw new ModelError('no_spaces', 'No Space to restore into')
@@ -689,6 +756,14 @@ export class BrowserModel {
       lastFocusedAt: now,
     }
     if (a.faviconUrl !== undefined) tab.faviconUrl = a.faviconUrl
+    // Back under the old parent (as its last child) when it still exists here, unlocked and top-level.
+    const parent = a.parentId ? this._tabs.get(a.parentId) : undefined
+    if (parent && parent.spaceId === spaceId && !parent.pinned && !parent.parentId && parent.snoozedUntil === undefined) {
+      tab.parentId = parent.id
+      this.placeTab(tab, { kind: 'children', parentId: parent.id }, Number.MAX_SAFE_INTEGER)
+      this.emit()
+      return clone(tab)
+    }
     this.placeTab(tab, { kind: 'top', spaceId }, 0)
     this.emit()
     return clone(tab)
@@ -747,7 +822,7 @@ export class BrowserModel {
   }
 
   private hasChildren(id: ID): boolean {
-    for (const t of this._tabs.values()) if (t.parentId === id) return true
+    for (const t of this._tabs.values()) if (t.parentId === id && t.snoozedUntil === undefined) return true
     return false
   }
 
@@ -761,6 +836,7 @@ export class BrowserModel {
   private tabItems(c: Container): Tab[] {
     const out: Tab[] = []
     for (const t of this._tabs.values()) {
+      if (t.snoozedUntil !== undefined) continue // snoozed tabs are in no container
       const inC =
         c.kind === 'pinned'
           ? t.pinned && t.spaceId === c.spaceId

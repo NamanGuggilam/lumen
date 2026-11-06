@@ -2,6 +2,16 @@ import type { ArchivedTab, ID, Space } from '../../../../shared/model'
 
 type Maybe<T> = T | Promise<T>
 
+/** A snoozed tab as listed in the Archive popover (`snoozed:list`). */
+export interface SnoozedItem {
+  id: ID
+  title: string
+  url: string
+  faviconUrl?: string
+  spaceId: ID
+  snoozedUntil: number
+}
+
 /** Where a tab lands. `index` is the final position among the destination siblings
  *  (the Locked grid, the top level, or one parent's subpages) after the tab was removed from its source. */
 export interface MoveTabTarget {
@@ -53,6 +63,12 @@ export interface SidebarActions {
   setCollapsed(id: ID, collapsed: boolean): Maybe<void>
   /** Move to the end of another Space (unlocked, top level). */
   moveToSpace(id: ID, spaceId: ID): Maybe<void>
+  /** Hide the tab until `until` (epoch ms); it comes back at the top of its Space. Not for locked tabs. */
+  snoozeTab(id: ID, until: number): Maybe<void>
+  /** Wake a snoozed tab now (it returns to the top of its Space). */
+  unsnoozeTab(id: ID): Maybe<void>
+  /** Snoozed tabs, soonest wake first. */
+  listSnoozed(): Promise<SnoozedItem[]>
 
   activateSpace(id: ID): Maybe<void>
   createSpace(input: CreateSpaceInput): Maybe<void>

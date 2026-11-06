@@ -3,6 +3,7 @@
  * (text-secondary/tertiary via the parent). No filled or multicolour icons.
  */
 import {
+  AlarmClock,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -42,6 +43,7 @@ const make = (Icon: LucideIcon) => {
   return C
 }
 
+export const IconSnooze = make(AlarmClock)
 export const IconBack = make(ArrowLeft)
 export const IconForward = make(ArrowRight)
 export const IconReload = make(RotateCw)

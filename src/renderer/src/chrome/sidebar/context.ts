@@ -10,6 +10,8 @@ export interface MenuItem {
   submenu?: MenuItem[]
   danger?: boolean
   disabled?: boolean
+  /** Dimmer text on the right (e.g. the resolved snooze time). */
+  secondary?: string
 }
 
 export interface DragState {
@@ -26,6 +28,8 @@ export interface SidebarCtxValue {
   drag: DragState | null
   beginDrag: (e: React.PointerEvent, tab: TabView) => void
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void
+  /** Open the snooze date & time popover for a tab, anchored near (x, y). */
+  openSnoozePicker: (tabId: string, x: number, y: number) => void
 }
 
 export const SidebarCtx = createContext<SidebarCtxValue | null>(null)

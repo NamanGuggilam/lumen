@@ -10,6 +10,7 @@ import {
   buildArchiveToast,
   selectTabsToArchive,
 } from './model'
+import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
 
 const ARCHIVE_CHECK_MS = 5 * 60_000
 const HEARTBEAT_MS = 60_000
@@ -35,6 +36,8 @@ export class AppCore {
   private readonly listeners = new Set<() => void>()
   private persistQueued = false
   private timers: NodeJS.Timeout[] = []
+  /** Phase 4: wakes snoozed tabs (checks on launch and every 30s). */
+  private snoozer: SnoozeScheduler | null = null
   private settingsListeners = new Set<(s: Settings, prev: Settings) => void>()
 
   constructor(private readonly opts: CoreOptions) {
@@ -82,6 +85,13 @@ export class AppCore {
     this.purgeArchive()
     this.flush()
 
+    // Phase 4: wake snoozed tabs (also those that expired while the app was closed).
+    this.snoozer = new SnoozeScheduler({
+      due: (t) => this.model.dueSnoozed(t),
+      onDue: (ids) => this.wakeSnoozed(ids),
+    })
+    this.snoozer.start()
+
     this.timers.push(
       setInterval(() => {
         const info = this.opts.liveInfo?.() ?? { activeTabIds: [], audibleTabIds: [] }
@@ -90,6 +100,45 @@ export class AppCore {
       setInterval(() => this.heartbeat(), HEARTBEAT_MS),
       setInterval(() => this.purgeArchive(), 6 * 60 * 60_000),
     )
+  }
+
+  /** Snooze a tab until `until` (epoch ms). Throws ModelError('locked') for locked tabs. Returns the newly active tab, if it changed. */
+  snoozeTab(id: ID, until: number): ID | null {
+    const next = this.model.snoozeTab(id, until)
+    this.flush()
+    return next
+  }
+
+  /** Wake a snoozed tab now (top of its Space); optionally activate it. */
+  unsnoozeTab(id: ID, activate = false): void {
+    this.model.unsnoozeTab(id, { activate })
+    this.flush()
+  }
+
+  /** Snoozed tabs for the Archive popover (`snoozed:list`), soonest first. */
+  listSnoozed() {
+    return this.model.snoozedTabs.map((t) => ({
+      id: t.id,
+      title: t.customTitle ?? t.title,
+      url: t.url,
+      ...(t.faviconUrl !== undefined ? { faviconUrl: t.faviconUrl } : {}),
+      spaceId: t.spaceId,
+      snoozedUntil: t.snoozedUntil!,
+    }))
+  }
+
+  /** Unsnooze a due batch and push ONE toast ("“Title” is back" / "3 snoozed tabs are back"). */
+  private wakeSnoozed(ids: ID[]): void {
+    const titles: string[] = []
+    for (const id of ids) {
+      const t = this.model.getTab(id)
+      if (!t) continue
+      titles.push(t.customTitle ?? t.title)
+      this.model.unsnoozeTab(id)
+    }
+    this.flush()
+    const toast = buildWakeToast(ids, titles, Date.now())
+    if (toast) this.pushToast(toast)
   }
 
   /** Archive eligible tabs now; shows the "N tabs archived · Restore" toast if any. */
@@ -156,7 +205,7 @@ export class AppCore {
     const rows = this.db.archived.list({ limit: 10_000 }).filter((a) => wanted.has(a.id))
     for (const a of rows) {
       if (!this.model.getSpace(a.spaceId)) continue
-      this.model.restoreArchived(a)
+      this.model.restoreArchived(a) // a.parentId (if any) puts it back as the last child of its old parent
     }
     this.db.archived.remove(rows.map((r) => r.id))
     this.toasts = this.toasts.filter((t) => !t.archivedIds.some((id) => wanted.has(id)))
@@ -298,6 +347,7 @@ export class AppCore {
     this.model.applyLastFocused(focusedTabIds.filter((id) => this.model.getTab(id)).map((id) => ({ id, lastFocusedAt: now })))
     this.session.lastSeenAt = now
     this.flush()
+    this.snoozer?.stop()
     for (const t of this.timers) clearInterval(t)
     this.db.close()
   }

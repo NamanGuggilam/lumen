@@ -21,6 +21,7 @@ export function selectTabsToArchive(args: {
     .filter(
       (t) =>
         !t.pinned &&
+        t.snoozedUntil === undefined && // snoozed tabs are parked, not stale
         !active.has(t.id) &&
         !(archive.exemptAudible && audible.has(t.id)) &&
         now - t.lastFocusedAt >= threshold,
@@ -47,6 +48,7 @@ export function archiveTabs(model: BrowserModel, ids: ID[], reason: ArchivedTab[
   const archivedAt = model.now()
   return model.removeTabs(ids).map((t) => {
     const a: ArchivedTab = { id: t.id, spaceId: t.spaceId, url: t.url, title: t.title, archivedAt, reason }
+    if (t.parentId) a.parentId = t.parentId
     if (t.faviconUrl !== undefined) a.faviconUrl = t.faviconUrl
     return a
   })

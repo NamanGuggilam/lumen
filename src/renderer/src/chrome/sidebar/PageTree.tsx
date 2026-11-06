@@ -4,7 +4,7 @@ import { IconChevron, IconDone, IconLock, IconSplit, IconPlus, IconVolume, IconV
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
 import { canIndent, displayTitle, faviconFor, type SpaceView } from './model'
-import { Favicon, RenameInput, moveToSpaceItem } from './parts'
+import { Favicon, RenameInput, moveToSpaceItem, snoozeItem } from './parts'
 
 interface RowProps {
   tab: TabView
@@ -18,7 +18,7 @@ interface RowProps {
 }
 
 function TabRow({ tab, view, index, parent, childCount = 0, lastChildId = null, collapsed = false }: RowProps) {
-  const { snapshot, actions, drag, beginDrag, openMenu } = useSidebar()
+  const { snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker } = useSidebar()
   const [renaming, setRenaming] = useState(false)
   useHold('rename', renaming)
   const active = tab.id === snapshot.activeTabId
@@ -38,13 +38,14 @@ function TabRow({ tab, view, index, parent, childCount = 0, lastChildId = null, 
     void actions.renameTab(tab.id, next === '' || next === tab.title ? null : next)
   }
 
-  const menu = (): MenuItem[] => [
+  const menu = (at: { x: number; y: number }): MenuItem[] => [
     { label: 'Lock', onSelect: () => actions.lockTab(tab.id) },
     { label: 'Rename', onSelect: startRename },
     parent
       ? { label: 'Move out of subpage', onSelect: () => actions.outdentTab(tab.id) }
       : { label: 'Make subpage', disabled: !canIndent(view, tab.id), onSelect: () => actions.indentTab(tab.id) },
     moveToSpaceItem(snapshot, tab, actions),
+    snoozeItem(tab, actions, openSnoozePicker, at),
     { label: tab.muted ? 'Unmute' : 'Mute', disabled: !tab.audible && !tab.muted, onSelect: () => actions.toggleMute(tab.id) },
     ...(inSplit
       ? [
@@ -103,7 +104,7 @@ function TabRow({ tab, view, index, parent, childCount = 0, lastChildId = null, 
       onPointerDown={(e) => {
         if (!renaming) beginDrag(e, tab)
       }}
-      onContextMenu={(e) => openMenu(e, menu())}
+      onContextMenu={(e) => openMenu(e, menu({ x: e.clientX, y: e.clientY }))}
     >
       {active && <span className="sb-marker" aria-hidden />}
       {isParent && (

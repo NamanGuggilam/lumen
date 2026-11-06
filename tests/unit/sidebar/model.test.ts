@@ -94,3 +94,43 @@ describe('unloaded tab labels', () => {
     expect(tabLabel({ title: '', url: 'https://news.ycombinator.com/' })).toBe('news.ycombinator.com')
   })
 })
+
+import { snoozeChoices, wakeLabel, whenLabel, fromLocalInput, toLocalInput } from '../../../src/renderer/src/chrome/sidebar/snooze'
+
+describe('snooze (sidebar)', () => {
+  // Wednesday 2026-11-04 10:30 local
+  const now = new Date(2026, 10, 4, 10, 30)
+  it('menu entries pair preset labels with resolved times', () => {
+    const c = snoozeChoices(now)
+    expect(c.map((x) => x.label)).toEqual(['Later today', 'This evening', 'Tomorrow', 'This weekend', 'Next week'])
+    expect(c.find((x) => x.preset === 'tomorrow')!.when).toBe('Tomorrow · 9:00 AM')
+    expect(c.find((x) => x.preset === 'laterToday')!.when).toBe('Today · 1:30 PM')
+    expect(c.find((x) => x.preset === 'thisEvening')!.when).toBe('Today · 6:00 PM')
+    expect(c.find((x) => x.preset === 'thisWeekend')!.when).toBe('Saturday · 9:00 AM')
+    expect(c.find((x) => x.preset === 'nextWeek')!.when).toBe('Monday · 9:00 AM')
+  })
+  it('evening is hidden after 5pm', () => {
+    expect(snoozeChoices(new Date(2026, 10, 4, 17, 30)).map((x) => x.preset)).not.toContain('thisEvening')
+  })
+  it('wake label', () => {
+    const t = new Date(2026, 10, 5, 9, 0).getTime()
+    expect(wakeLabel(t, now.getTime())).toBe('Back tomorrow at 9:00 AM')
+    expect(wakeLabel(new Date(2026, 10, 4, 15, 5).getTime(), now.getTime())).toBe('Back today at 3:05 PM')
+    expect(wakeLabel(new Date(2026, 10, 20, 0, 0).getTime(), now.getTime())).toBe('Back Nov 20 at 12:00 AM')
+    expect(whenLabel(t, now.getTime())).toBe('Tomorrow · 9:00 AM')
+  })
+  it('datetime-local round trip', () => {
+    const t = new Date(2026, 10, 5, 9, 7).getTime()
+    expect(toLocalInput(t)).toBe('2026-11-05T09:07')
+    expect(fromLocalInput('2026-11-05T09:07')).toBe(t)
+    expect(fromLocalInput('')).toBeNull()
+  })
+  it('buildSpaceView ignores snoozed tabs', () => {
+    const tabs = MOCK_SNAPSHOT.tabs.filter((t) => t.spaceId === 'space-1')
+    const victim = tabs.find((t) => !t.pinned && !t.parentId)!
+    const snap = { tabs: MOCK_SNAPSHOT.tabs.map((t) => (t.id === victim.id ? { ...t, snoozedUntil: 1 } : t)) }
+    const view = buildSpaceView(snap, 'space-1')
+    expect(view.tree.some((n) => n.tab.id === victim.id)).toBe(false)
+    expect(buildSpaceView(MOCK_SNAPSHOT, 'space-1').tree.some((n) => n.tab.id === victim.id)).toBe(true)
+  })
+})

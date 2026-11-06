@@ -4,6 +4,7 @@ import type { BrowserSnapshot, TabView } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
+import { snoozeChoices } from './snooze'
 
 export function Favicon({ url }: { url?: string }) {
   const [failed, setFailed] = useState(false)
@@ -126,6 +127,28 @@ export function RenameInput({
       }}
     />
   )
+}
+
+/** "Snooze ▸" menu entry: presets with their resolved time, plus "Pick a date & time…". Not for locked tabs. */
+export function snoozeItem(
+  tab: TabView,
+  actions: SidebarActions,
+  openPicker: (tabId: string, x: number, y: number) => void,
+  at: { x: number; y: number },
+  now: Date = new Date(),
+): MenuItem {
+  return {
+    label: 'Snooze',
+    onSelect: () => {},
+    submenu: [
+      ...snoozeChoices(now).map((c) => ({
+        label: c.label,
+        secondary: c.when,
+        onSelect: () => actions.snoozeTab(tab.id, c.until),
+      })),
+      { label: 'Pick a date & time…', onSelect: () => openPicker(tab.id, at.x, at.y) },
+    ],
+  }
 }
 
 /** "Move to Space ▸" menu entry listing every other Space (and the Inbox). */
