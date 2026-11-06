@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react'
+import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
+import { IconCheck, IconCopy } from '../icons'
+import { useTheme } from '../theme'
+
+const api = window.browserAPI
+
+export function Overlay() {
+  useTheme()
+  const [open, setOpen] = useState<OverlayShowPayload | null>(null)
+  const [snap, setSnap] = useState<OverlaySnapshot | null>(null)
+
+  useEffect(() => {
+    const offs = [
+      api.on('overlay:show', (p) => {
+        setSnap(null)
+        setOpen(p)
+        // Two frames: the first commits React's DOM, the second runs after it has painted.
+        requestAnimationFrame(() => requestAnimationFrame(() => api.invoke('overlay:painted', { seq: p.seq })))
+      }),
+      api.on('overlay:snapshot', (s) => setSnap(s)),
+      api.on('overlay:hide', () => {
+        setOpen(null)
+        setSnap(null)
+      }),
+    ]
+    return () => offs.forEach((off) => off())
+  }, [])
+
+  if (!open) return null
+  const r = open.contentRect
+  const close = () => api.invoke('overlay:close')
+  const glass = open.style === 'glass'
+
+  return (
+    <div className="overlay-root" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="page-backdrop" style={{ left: r.x, top: r.y, width: r.width, height: r.height }}>
+        {glass && snap?.seq === open.seq && <img className="snapshot" src={snap.dataUrl} alt="" draggable={false} />}
+        <div className="scrim" onMouseDown={close} />
+      </div>
+      {open.kind === 'url' && <UrlBar key={open.seq} payload={open} glass={glass} onClose={close} />}
+    </div>
+  )
+}
+
+function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glass: boolean; onClose: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState(() => {
+    try {
+      return decodeURI(payload.url)
+    } catch {
+      return payload.url
+    }
+  })
+  const [copied, setCopied] = useState(false)
+  const r = payload.contentRect
+
+  useEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+
+  const copy = async () => {
+    await api.invoke('clipboard:writeText', { text: payload.url })
+    setCopied(true)
+    setTimeout(onClose, 450)
+  }
+
+  return (
+    <form
+      className={`urlbar card ${glass ? 'glass' : 'solid'}`}
+      style={{ left: r.x + r.width / 2, top: r.y + Math.min(96, r.height * 0.12), width: Math.min(680, r.width - 48) }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const v = value.trim()
+        if (v) void api.invoke('tab:navigate', { input: v })
+        onClose()
+      }}
+    >
+      <input
+        ref={input}
+        className="urlbar-input"
+        value={value}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label="Address"
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onClose()
+          }
+        }}
+      />
+      <button type="button" className="icon-btn" title="Copy URL" onClick={copy}>
+        {copied ? <IconCheck /> : <IconCopy />}
+      </button>
+    </form>
+  )
+}

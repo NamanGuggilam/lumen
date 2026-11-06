@@ -1,0 +1,51 @@
+import { Menu, type MenuItemConstructorOptions } from 'electron'
+import { BRAND } from '../shared/brand'
+import { COMMAND_IDS, COMMANDS, type CommandId } from '../shared/commands'
+
+export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: CommandId) => void): void {
+  const isMac = process.platform === 'darwin'
+  const item = (id: CommandId): MenuItemConstructorOptions => ({
+    label: COMMANDS[id].label,
+    accelerator: bindings[id] || undefined,
+    click: () => dispatch(id),
+  })
+  const inMenu = (menu: string) => COMMAND_IDS.filter((id) => COMMANDS[id].menu === menu).map(item)
+
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac
+      ? [
+          {
+            label: BRAND.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
+    { label: 'File', submenu: [...inMenu('File'), { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' }] },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+        { type: 'separator' },
+        ...inMenu('Edit'),
+      ],
+    },
+    { label: 'View', submenu: [...inMenu('View'), { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { label: 'History', submenu: inMenu('History') },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ role: 'front' } as const] : [])] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}

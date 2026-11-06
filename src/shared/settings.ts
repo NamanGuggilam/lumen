@@ -1,0 +1,141 @@
+import { z } from 'zod'
+import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
+
+export const SETTINGS_VERSION = 1
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+
+const shortcutsShape = Object.fromEntries(
+  COMMAND_IDS.map((id) => [id, z.string().default(DEFAULT_SHORTCUTS[id])]),
+) as Record<CommandId, z.ZodDefault<z.ZodString>>
+
+export const SettingsSchema = z.object({
+  version: z.literal(SETTINGS_VERSION).default(SETTINGS_VERSION),
+  appearance: z
+    .object({
+      theme: z.enum(['system', 'light', 'dark']).default('system'),
+      accent: hex.default('#7c6cff'),
+      font: z
+        .object({ ui: z.string().default('system-ui'), size: z.number().min(10).max(20).default(13) })
+        .prefault({}),
+      radius: z.number().min(0).max(24).default(10),
+      density: z.enum(['compact', 'comfortable']).default('comfortable'),
+      glass: z
+        .object({
+          blur: z.number().min(0).max(40).default(24),
+          tintOpacity: z.number().min(0).max(1).default(0.14),
+          macVibrancy: z.enum(['sidebar', 'under-window']).default('sidebar'),
+          winMaterial: z.enum(['mica', 'acrylic']).default('acrylic'),
+          /** 'glass' = blurred page snapshot behind overlays, 'solid' = opaque card. */
+          overlayStyle: z.enum(['glass', 'solid']).default('glass'),
+          /** Page snapshot is downscaled by this factor before blurring (speed). */
+          snapshotScale: z.number().min(0.05).max(1).default(0.125),
+        })
+        .prefault({}),
+      reduceMotion: z.enum(['system', 'on', 'off']).default('system'),
+      customCSS: z.string().default(''),
+    })
+    .prefault({}),
+  sidebar: z
+    .object({
+      side: z.enum(['left', 'right']).default('left'),
+      width: z.number().min(180).max(480).default(248),
+      collapsed: z.boolean().default(false),
+      titleDisplay: z.enum(['full', 'truncate', 'favicon-only']).default('truncate'),
+      showSpaceNames: z.boolean().default(false),
+    })
+    .prefault({}),
+  tabs: z
+    .object({
+      newTabPosition: z.enum(['top', 'bottom']).default('top'),
+      discardAfterMin: z.number().min(1).nullable().default(30),
+      restoreOnLaunch: z.boolean().default(true),
+    })
+    .prefault({}),
+  archive: z
+    .object({
+      enabled: z.boolean().default(true),
+      afterHours: z.number().min(0.25).max(24 * 30).default(12),
+      exemptAudible: z.boolean().default(true),
+      /** Count wall-clock time while the browser is closed toward the archive timer. */
+      countClosedTime: z.boolean().default(true),
+      keepDays: z.number().min(1).nullable().default(30),
+    })
+    .prefault({}),
+  search: z
+    .object({
+      engine: z.enum(['google', 'duckduckgo', 'kagi', 'bing', 'brave', 'custom']).default('google'),
+      customTemplate: z.string().default('https://www.google.com/search?q=%s'),
+      suggestions: z.boolean().default(true),
+    })
+    .prefault({}),
+  startup: z
+    .object({
+      homeUrl: z.string().default('https://www.google.com'),
+      onboardingDone: z.boolean().default(false),
+    })
+    .prefault({}),
+  shortcuts: z.object(shortcutsShape).prefault({}),
+})
+
+export type Settings = z.infer<typeof SettingsSchema>
+
+export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
+
+/** Migrations from version N to N+1, keyed by N. */
+const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {}
+
+/**
+ * Load untrusted stored settings: migrate forward, then validate. Invalid
+ * sections fall back to their defaults instead of discarding everything.
+ */
+export function loadSettings(raw: unknown): Settings {
+  let data: Record<string, unknown> =
+    raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {}
+  let v = typeof data.version === 'number' ? data.version : SETTINGS_VERSION
+  if (v > SETTINGS_VERSION) data = {} // from a newer build; don't guess
+  while (v < SETTINGS_VERSION) {
+    const m = migrations[v]
+    if (m) data = m(data)
+    v++
+  }
+  data.version = SETTINGS_VERSION
+
+  const full = SettingsSchema.safeParse(data)
+  if (full.success) return full.data
+
+  const repaired: Record<string, unknown> = { version: SETTINGS_VERSION }
+  for (const [key, section] of Object.entries(SettingsSchema.shape)) {
+    if (key === 'version') continue
+    const r = (section as z.ZodType).safeParse(data[key])
+    repaired[key] = r.success ? r.data : undefined
+  }
+  return SettingsSchema.parse(repaired)
+}
+
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
+
+export function mergeSettings(base: Settings, patch: DeepPartial<Settings>): Settings {
+  const merge = (a: unknown, b: unknown): unknown => {
+    if (b === undefined) return a
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      const out: Record<string, unknown> = { ...(a as Record<string, unknown>) }
+      for (const [k, v] of Object.entries(b)) out[k] = merge(out[k], v)
+      return out
+    }
+    return b
+  }
+  return SettingsSchema.parse(merge(base, patch))
+}
+
+export const SEARCH_TEMPLATES: Record<Exclude<Settings['search']['engine'], 'custom'>, string> = {
+  google: 'https://www.google.com/search?q=%s',
+  duckduckgo: 'https://duckduckgo.com/?q=%s',
+  kagi: 'https://kagi.com/search?q=%s',
+  bing: 'https://www.bing.com/search?q=%s',
+  brave: 'https://search.brave.com/search?q=%s',
+}
+
+export function searchTemplate(s: Settings): string {
+  return s.search.engine === 'custom' ? s.search.customTemplate : SEARCH_TEMPLATES[s.search.engine]
+}

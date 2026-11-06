@@ -1,0 +1,77 @@
+.overlay-root {
+  position: fixed;
+  inset: 0;
+}
+
+/* Frozen, downscaled copy of the page under the overlay, so glass has something real to blur. */
+.page-backdrop {
+  position: absolute;
+  overflow: hidden;
+}
+.snapshot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  filter: blur(calc(var(--blur) * 0.25));
+  transform: scale(1.02);
+  animation: fade-in var(--dur) var(--ease);
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+.card {
+  position: absolute;
+  transform: translateX(-50%);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+  border: 0.5px solid var(--glass-border);
+  animation: pop-in var(--dur) var(--ease);
+}
+.card.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--blur)) saturate(1.7);
+}
+.card.solid {
+  background: var(--glass-solid);
+}
+
+.urlbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 52px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+.urlbar-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: calc(var(--font-size) + 3px);
+  user-select: text;
+}
+.urlbar-input::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px) scale(0.98);
+  }
+}

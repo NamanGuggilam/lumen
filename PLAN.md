@@ -292,3 +292,15 @@ After every phase: run it, fix errors, write a summary in `CHANGELOG.md`, commit
 6. **Extensions**: partial at best. See Phase 7.
 7. **Memory**: mitigated by lazy restore + background discard.
 8. **better-sqlite3 + Electron 45 ABI**: rebuilt via `electron-builder install-app-deps` on postinstall. If prebuilds lag behind Electron 45, it compiles from source with your Command Line Tools (fine on your Mac).
+
+---
+
+## 11. Decisions after review (2026-11-05)
+
+1. **Overlay layer is `setVisible(false)` whenever nothing is open.** It never swallows clicks, scroll or focus. Closing returns focus to the page. Covered by `tests/unit/overlayHost.test.ts` + `tests/e2e/smoke.spec.ts`.
+2. **Glass snapshot is downscaled** (`appearance.glass.snapshotScale`, default 0.125) before blurring. The overlay paints first and the snapshot fades in. Measured: open→paint median ~33ms, capture+downscale ~24ms. The `overlayStyle: 'solid'` setting skips the snapshot. To try later: `View.setBackgroundBlur()` (new in Electron) may allow live blur over the page.
+3. **Shortcuts on Windows/Linux**: `autoHideMenuBar: true` keeps menu accelerators alive. `before-input-event` on every WebContents we own is the second dispatch path. It calls `preventDefault()`, which also suppresses the menu accelerator, so each command fires once.
+4. **Auto-archive**: `archive.countClosedTime` (default on). On launch, if tabs were archived, show the toast "N tabs archived · Restore".
+5. **Lazy restore**: only the active tab of the current Space loads on launch. Everything else loads on click.
+6. **Single-pane layout is computed in main** from the sidebar width (no renderer→main rect round-trip, so resize never lags a frame). `layout:setContentRect` is reserved for split view.
+7. **DRM**: the future path is castLabs' Electron fork (Widevine). Not now.

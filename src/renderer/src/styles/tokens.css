@@ -1,0 +1,99 @@
+/* Design tokens. Every visual value lives here; user settings override the --user-* inputs live. */
+:root {
+  /* 4px spacing scale */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius: var(--user-radius, 10px);
+  --radius-lg: calc(var(--radius) * 1.4);
+
+  --blur: var(--user-blur, 24px);
+  --tint-opacity: var(--user-tint, 0.14);
+  --space-tint: var(--accent);
+
+  --font-ui: var(--user-font, system-ui), -apple-system, 'Segoe UI', sans-serif;
+  --font-size: var(--user-font-size, 13px);
+  --font-size-sm: calc(var(--font-size) - 1px);
+  --row-height: 32px;
+
+  --dur: 180ms;
+  --dur-fast: 120ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --sidebar-top: 52px;
+
+  /* light */
+  --accent: #7c6cff;
+  --fg: rgb(20 20 28 / 0.92);
+  --fg-muted: rgb(20 20 28 / 0.55);
+  --fg-faint: rgb(20 20 28 / 0.32);
+  --hover: rgb(20 20 28 / 0.06);
+  --active: rgb(255 255 255 / 0.62);
+  --border: rgb(20 20 28 / 0.08);
+  --glass-bg: rgb(250 250 252 / 0.62);
+  --glass-solid: rgb(250 250 252 / 0.98);
+  --glass-border: rgb(255 255 255 / 0.55);
+  --scrim: rgb(10 10 20 / 0.14);
+  --danger: #e5484d;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.06);
+  --shadow-overlay: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 12px 40px rgb(0 0 0 / 0.22), 0 2px 8px rgb(0 0 0 / 0.08);
+  --fallback-bg: rgb(238 239 243 / 0.96);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --fg: rgb(244 244 250 / 0.92);
+    --fg-muted: rgb(244 244 250 / 0.56);
+    --fg-faint: rgb(244 244 250 / 0.3);
+    --hover: rgb(255 255 255 / 0.07);
+    --active: rgb(255 255 255 / 0.12);
+    --border: rgb(255 255 255 / 0.08);
+    --glass-bg: rgb(30 30 38 / 0.6);
+    --glass-solid: rgb(30 30 38 / 0.98);
+    --glass-border: rgb(255 255 255 / 0.1);
+    --scrim: rgb(0 0 0 / 0.28);
+    --shadow-overlay: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+    --fallback-bg: rgb(28 28 34 / 0.97);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --fg: rgb(244 244 250 / 0.92);
+  --fg-muted: rgb(244 244 250 / 0.56);
+  --fg-faint: rgb(244 244 250 / 0.3);
+  --hover: rgb(255 255 255 / 0.07);
+  --active: rgb(255 255 255 / 0.12);
+  --border: rgb(255 255 255 / 0.08);
+  --glass-bg: rgb(30 30 38 / 0.6);
+  --glass-solid: rgb(30 30 38 / 0.98);
+  --glass-border: rgb(255 255 255 / 0.1);
+  --scrim: rgb(0 0 0 / 0.28);
+  --shadow-overlay: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+  --fallback-bg: rgb(28 28 34 / 0.97);
+  color-scheme: dark;
+}
+
+:root[data-density='compact'] {
+  --row-height: 28px;
+}
+
+:root[data-reduce-motion='true'] {
+  --dur: 0ms;
+  --dur-fast: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion='false']) {
+    --dur: 0ms;
+    --dur-fast: 0ms;
+  }
+}

@@ -1,0 +1,167 @@
+.shell {
+  display: flex;
+  height: 100%;
+}
+.shell.side-right {
+  flex-direction: row-reverse;
+}
+
+/* ── sidebar ─────────────────────────────────────────────────────────── */
+.sidebar {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  -webkit-app-region: drag;
+}
+.sidebar-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--space-tint);
+  opacity: var(--tint-opacity);
+  pointer-events: none;
+  transition: background var(--dur) var(--ease);
+}
+.sidebar > *:not(.sidebar-tint) {
+  position: relative;
+}
+
+.sidebar-top {
+  height: var(--sidebar-top);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-2) 0 var(--space-3);
+}
+.traffic-space {
+  width: 68px;
+}
+.nav {
+  display: flex;
+  gap: var(--space-1);
+}
+.win-controls {
+  display: flex;
+  gap: var(--space-1);
+}
+.win-controls .close:hover {
+  background: var(--danger);
+  color: white;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-1) var(--space-2) var(--space-3);
+  -webkit-app-region: no-drag;
+}
+
+/* ── tab rows ────────────────────────────────────────────────────────── */
+.tab-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--row-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  transition: background var(--dur-fast) var(--ease);
+}
+.tab-row:hover {
+  background: var(--hover);
+}
+.tab-row.active {
+  background: var(--active);
+  box-shadow: var(--shadow-1);
+}
+.favicon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-muted);
+}
+.favicon img,
+.favicon svg {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+.tab-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Thin loading line on the active row (there is no top bar to show it). */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  border-radius: 1px;
+  transition:
+    transform 400ms var(--ease),
+    opacity var(--dur) var(--ease) 150ms;
+}
+.progress.done {
+  opacity: 0;
+}
+.progress.loading {
+  opacity: 1;
+}
+
+.resize-handle {
+  position: absolute !important;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+.side-right .resize-handle {
+  right: auto;
+  left: -3px;
+}
+
+/* ── content slot (page lives in a native view on top of this) ───────── */
+.content-slot {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  background: var(--fallback-bg);
+}
+.crash {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.crash-title {
+  font-size: calc(var(--font-size) + 4px);
+  font-weight: 600;
+}
+.crash-sub {
+  color: var(--fg-muted);
+}
+.pill {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: 999px;
+  background: var(--accent);
+  color: white;
+  font-weight: 500;
+}

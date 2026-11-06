@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_SHORTCUTS } from '../../src/shared/commands'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, SETTINGS_VERSION } from '../../src/shared/settings'
+
+describe('settings schema', () => {
+  it('has the agreed defaults', () => {
+    expect(DEFAULT_SETTINGS.version).toBe(SETTINGS_VERSION)
+    expect(DEFAULT_SETTINGS.archive).toMatchObject({ enabled: true, afterHours: 12, countClosedTime: true, exemptAudible: true })
+    expect(DEFAULT_SETTINGS.appearance.glass.overlayStyle).toBe('glass')
+    expect(DEFAULT_SETTINGS.shortcuts).toEqual(DEFAULT_SHORTCUTS)
+    expect(DEFAULT_SETTINGS.shortcuts['sidebar.toggle']).toBe('CmdOrCtrl+S')
+  })
+
+  it('loads garbage as defaults', () => {
+    expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings('nope')).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings([1, 2])).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('fills missing fields with defaults but keeps valid user values', () => {
+    const s = loadSettings({ version: 1, archive: { afterHours: 6 } })
+    expect(s.archive.afterHours).toBe(6)
+    expect(s.archive.enabled).toBe(true)
+  })
+
+  it('repairs an invalid section without discarding the valid ones', () => {
+    const s = loadSettings({ version: 1, archive: { afterHours: 'soon' }, sidebar: { width: 300 } })
+    expect(s.archive).toEqual(DEFAULT_SETTINGS.archive)
+    expect(s.sidebar.width).toBe(300)
+  })
+
+  it('ignores settings from a newer version', () => {
+    expect(loadSettings({ version: 999, sidebar: { width: 300 } })).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('merges partial patches and validates', () => {
+    const s = mergeSettings(DEFAULT_SETTINGS, { appearance: { glass: { blur: 10 } } })
+    expect(s.appearance.glass.blur).toBe(10)
+    expect(s.appearance.glass.tintOpacity).toBe(DEFAULT_SETTINGS.appearance.glass.tintOpacity)
+    expect(() => mergeSettings(DEFAULT_SETTINGS, { appearance: { glass: { blur: 500 } } })).toThrow()
+  })
+})
