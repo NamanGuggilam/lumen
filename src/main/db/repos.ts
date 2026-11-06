@@ -1,0 +1,445 @@
+import type { Database, Statement } from 'better-sqlite3'
+import type { ArchivedTab, Folder, HistoryEntry, ID, Space, Tab, WindowSession } from '../../shared/model'
+import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../../shared/settings'
+import { FRECENCY_SAMPLE_SIZE, frecencyScore } from '../../shared/frecency'
+
+/** Cache prepared statements per repo, keyed by SQL text. */
+class Stmts {
+  private cache = new Map<string, Statement>()
+  constructor(private db: Database) {}
+  get(sql: string): Statement {
+    let s = this.cache.get(sql)
+    if (!s) {
+      s = this.db.prepare(sql)
+      this.cache.set(sql, s)
+    }
+    return s
+  }
+}
+
+const bool = (n: unknown): boolean => n === 1
+const num = (b: boolean): number => (b ? 1 : 0)
+
+// ---------- Spaces ----------
+
+interface SpaceRow {
+  id: string
+  name: string
+  color: string
+  icon: string | null
+  sort_order: number
+  created_at: number
+  partition: string
+}
+
+export class SpacesRepo {
+  private q: Stmts
+  constructor(db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  all(): Space[] {
+    const rows = this.q.get('SELECT * FROM spaces ORDER BY sort_order, created_at').all() as SpaceRow[]
+    return rows.map((r) => {
+      const s: Space = {
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        order: r.sort_order,
+        createdAt: r.created_at,
+        partition: r.partition,
+      }
+      if (r.icon !== null) s.icon = r.icon
+      return s
+    })
+  }
+
+  upsert(s: Space): void {
+    this.q
+      .get(
+        `INSERT INTO spaces (id, name, color, icon, sort_order, created_at, partition)
+      VALUES (@id, @name, @color, @icon, @order, @createdAt, @partition)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color, icon=excluded.icon,
+        sort_order=excluded.sort_order, created_at=excluded.created_at, partition=excluded.partition`,
+      )
+      .run({
+        id: s.id,
+        name: s.name,
+        color: s.color,
+        icon: s.icon ?? null,
+        order: s.order,
+        createdAt: s.createdAt,
+        partition: s.partition,
+      })
+  }
+
+  delete(id: ID): void {
+    this.q.get('DELETE FROM spaces WHERE id = ?').run(id)
+  }
+}
+
+// ---------- Folders ----------
+
+interface FolderRow {
+  id: string
+  space_id: string
+  name: string
+  collapsed: number
+  sort_order: number
+}
+
+export class FoldersRepo {
+  private q: Stmts
+  constructor(db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  all(): Folder[] {
+    const rows = this.q.get('SELECT * FROM folders ORDER BY space_id, sort_order').all() as FolderRow[]
+    return rows.map((r) => ({
+      id: r.id,
+      spaceId: r.space_id,
+      name: r.name,
+      collapsed: bool(r.collapsed),
+      order: r.sort_order,
+    }))
+  }
+
+  upsert(f: Folder): void {
+    this.q
+      .get(
+        `INSERT INTO folders (id, space_id, name, collapsed, sort_order)
+      VALUES (@id, @spaceId, @name, @collapsed, @order)
+      ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, name=excluded.name,
+        collapsed=excluded.collapsed, sort_order=excluded.sort_order`,
+      )
+      .run({ id: f.id, spaceId: f.spaceId, name: f.name, collapsed: num(f.collapsed), order: f.order })
+  }
+
+  delete(id: ID): void {
+    this.q.get('DELETE FROM folders WHERE id = ?').run(id)
+  }
+}
+
+// ---------- Tabs ----------
+
+interface TabRow {
+  id: string
+  space_id: string
+  folder_id: string | null
+  url: string
+  title: string
+  favicon_url: string | null
+  pinned: number
+  pinned_url: string | null
+  sort_order: number
+  created_at: number
+  last_focused_at: number
+  zoom: number | null
+  nav_history: string | null
+}
+
+export interface ChangeBatch {
+  upsert?: { spaces?: Space[]; folders?: Folder[]; tabs?: Tab[] }
+  delete?: { spaces?: ID[]; folders?: ID[]; tabs?: ID[] }
+}
+
+export class TabsRepo {
+  private q: Stmts
+  constructor(
+    private db: Database,
+    private spaces: SpacesRepo,
+    private folders: FoldersRepo,
+  ) {
+    this.q = new Stmts(db)
+  }
+
+  all(): Tab[] {
+    const rows = this.q
+      .get('SELECT * FROM tabs ORDER BY space_id, pinned DESC, folder_id, sort_order')
+      .all() as TabRow[]
+    return rows.map((r) => {
+      const t: Tab = {
+        id: r.id,
+        spaceId: r.space_id,
+        folderId: r.folder_id,
+        url: r.url,
+        title: r.title,
+        pinned: bool(r.pinned),
+        order: r.sort_order,
+        createdAt: r.created_at,
+        lastFocusedAt: r.last_focused_at,
+      }
+      if (r.favicon_url !== null) t.faviconUrl = r.favicon_url
+      if (r.pinned_url !== null) t.pinnedUrl = r.pinned_url
+      if (r.zoom !== null) t.zoom = r.zoom
+      if (r.nav_history !== null) {
+        try {
+          t.navHistory = JSON.parse(r.nav_history)
+        } catch {
+          /* drop corrupt nav history */
+        }
+      }
+      return t
+    })
+  }
+
+  upsert(t: Tab): void {
+    this.q
+      .get(
+        `INSERT INTO tabs (id, space_id, folder_id, url, title, favicon_url, pinned, pinned_url,
+        sort_order, created_at, last_focused_at, zoom, nav_history)
+      VALUES (@id, @spaceId, @folderId, @url, @title, @faviconUrl, @pinned, @pinnedUrl,
+        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory)
+      ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, folder_id=excluded.folder_id, url=excluded.url,
+        title=excluded.title, favicon_url=excluded.favicon_url, pinned=excluded.pinned,
+        pinned_url=excluded.pinned_url, sort_order=excluded.sort_order, created_at=excluded.created_at,
+        last_focused_at=excluded.last_focused_at, zoom=excluded.zoom, nav_history=excluded.nav_history`,
+      )
+      .run({
+        id: t.id,
+        spaceId: t.spaceId,
+        folderId: t.folderId ?? null,
+        url: t.url,
+        title: t.title,
+        faviconUrl: t.faviconUrl ?? null,
+        pinned: num(t.pinned),
+        pinnedUrl: t.pinnedUrl ?? null,
+        order: t.order,
+        createdAt: t.createdAt,
+        lastFocusedAt: t.lastFocusedAt,
+        zoom: t.zoom ?? null,
+        navHistory: t.navHistory ? JSON.stringify(t.navHistory) : null,
+      })
+  }
+
+  delete(id: ID): void {
+    this.q.get('DELETE FROM tabs WHERE id = ?').run(id)
+  }
+
+  /**
+   * Apply a batch in one transaction (rolled back wholesale on any error).
+   * Upserts run spaces -> folders -> tabs, then deletes run tabs -> folders -> spaces,
+   * so a tab pointing at a folder deleted in the same batch ends up with folder_id NULL.
+   */
+  applyChanges(batch: ChangeBatch): void {
+    this.db.transaction(() => {
+      for (const s of batch.upsert?.spaces ?? []) this.spaces.upsert(s)
+      for (const f of batch.upsert?.folders ?? []) this.folders.upsert(f)
+      for (const t of batch.upsert?.tabs ?? []) this.upsert(t)
+      for (const id of batch.delete?.tabs ?? []) this.delete(id)
+      for (const id of batch.delete?.folders ?? []) this.folders.delete(id)
+      for (const id of batch.delete?.spaces ?? []) this.spaces.delete(id)
+    })()
+  }
+}
+
+// ---------- Archived tabs ----------
+
+interface ArchivedRow {
+  id: string
+  space_id: string
+  url: string
+  title: string
+  favicon_url: string | null
+  archived_at: number
+  reason: 'auto' | 'manual'
+}
+
+export class ArchivedRepo {
+  private q: Stmts
+  constructor(private db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  add(tabs: ArchivedTab[]): void {
+    this.db.transaction(() => {
+      const st = this.q.get(`INSERT INTO archived_tabs (id, space_id, url, title, favicon_url, archived_at, reason)
+        VALUES (@id, @spaceId, @url, @title, @faviconUrl, @archivedAt, @reason)
+        ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, url=excluded.url, title=excluded.title,
+          favicon_url=excluded.favicon_url, archived_at=excluded.archived_at, reason=excluded.reason`)
+      for (const t of tabs) {
+        st.run({
+          id: t.id,
+          spaceId: t.spaceId,
+          url: t.url,
+          title: t.title,
+          faviconUrl: t.faviconUrl ?? null,
+          archivedAt: t.archivedAt,
+          reason: t.reason,
+        })
+      }
+    })()
+  }
+
+  /** Newest first. */
+  list({ limit = 100, offset = 0 }: { limit?: number; offset?: number } = {}): ArchivedTab[] {
+    const rows = this.q
+      .get('SELECT * FROM archived_tabs ORDER BY archived_at DESC, id LIMIT ? OFFSET ?')
+      .all(limit, offset) as ArchivedRow[]
+    return rows.map((r) => {
+      const t: ArchivedTab = {
+        id: r.id,
+        spaceId: r.space_id,
+        url: r.url,
+        title: r.title,
+        archivedAt: r.archived_at,
+        reason: r.reason,
+      }
+      if (r.favicon_url !== null) t.faviconUrl = r.favicon_url
+      return t
+    })
+  }
+
+  remove(ids: ID[]): void {
+    this.db.transaction(() => {
+      const st = this.q.get('DELETE FROM archived_tabs WHERE id = ?')
+      for (const id of ids) st.run(id)
+    })()
+  }
+
+  /** Delete archived tabs with archivedAt < ts. Returns the number removed. */
+  purgeOlderThan(ts: number): number {
+    return this.q.get('DELETE FROM archived_tabs WHERE archived_at < ?').run(ts).changes
+  }
+}
+
+// ---------- History ----------
+
+interface HistoryRow {
+  id: number
+  url: string
+  title: string
+  visit_count: number
+  typed_count: number
+  last_visit_at: number
+  frecency: number
+}
+
+const toEntry = (r: HistoryRow): HistoryEntry => ({
+  id: r.id,
+  url: r.url,
+  title: r.title,
+  visitCount: r.visit_count,
+  typedCount: r.typed_count,
+  lastVisitAt: r.last_visit_at,
+  frecency: r.frecency,
+})
+
+/** Turn free text into a safe FTS5 MATCH expression: AND of quoted prefix tokens. */
+export function toFtsQuery(query: string): string | null {
+  const tokens = query.match(/[\p{L}\p{N}]+/gu)
+  if (!tokens) return null
+  return tokens.map((t) => `"${t}"*`).join(' ')
+}
+
+export class HistoryRepo {
+  private q: Stmts
+  constructor(private db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  recordVisit({ url, title, typed, at }: { url: string; title: string; typed: boolean; at: number }): HistoryEntry {
+    return this.db.transaction(() => {
+      this.q
+        .get(
+          `INSERT INTO history (url, title, visit_count, typed_count, last_visit_at)
+        VALUES (@url, @title, 1, @typed, @at)
+        ON CONFLICT(url) DO UPDATE SET
+          title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE history.title END,
+          visit_count = history.visit_count + 1,
+          typed_count = history.typed_count + excluded.typed_count,
+          last_visit_at = MAX(history.last_visit_at, excluded.last_visit_at)`,
+        )
+        .run({ url, title, typed: num(typed), at })
+      const row = this.q.get('SELECT * FROM history WHERE url = ?').get(url) as HistoryRow
+      this.q.get('INSERT INTO visits (history_id, visited_at, typed) VALUES (?, ?, ?)').run(row.id, at, num(typed))
+      const recent = (
+        this.q
+          .get('SELECT visited_at, typed FROM visits WHERE history_id = ? ORDER BY visited_at DESC LIMIT ?')
+          .all(row.id, FRECENCY_SAMPLE_SIZE) as { visited_at: number; typed: number }[]
+      ).map((v) => ({ at: v.visited_at, typed: v.typed === 1 }))
+      const frecency = frecencyScore(recent, at, row.visit_count)
+      this.q.get('UPDATE history SET frecency = ? WHERE id = ?').run(frecency, row.id)
+      return toEntry({ ...row, frecency })
+    })()
+  }
+
+  updateTitle(url: string, title: string): void {
+    this.q.get('UPDATE history SET title = ? WHERE url = ? AND title <> ?').run(title, url, title)
+  }
+
+  topByFrecency(limit: number): HistoryEntry[] {
+    return (
+      this.q
+        .get('SELECT * FROM history ORDER BY frecency DESC, last_visit_at DESC LIMIT ?')
+        .all(limit) as HistoryRow[]
+    ).map(toEntry)
+  }
+
+  /** Prefix-matches every token against title/url; ranked by frecency. Never throws on odd input. */
+  search(query: string, limit: number): HistoryEntry[] {
+    const match = toFtsQuery(query)
+    if (!match) return []
+    return (
+      this.q
+        .get(
+          `SELECT h.* FROM history_fts f JOIN history h ON h.id = f.rowid
+      WHERE history_fts MATCH ? ORDER BY h.frecency DESC, h.last_visit_at DESC LIMIT ?`,
+        )
+        .all(match, limit) as HistoryRow[]
+    ).map(toEntry)
+  }
+
+  delete(url: string): void {
+    this.q.get('DELETE FROM history WHERE url = ?').run(url)
+  }
+
+  clear(): void {
+    this.q.get('DELETE FROM history').run()
+  }
+}
+
+// ---------- KV ----------
+
+export class KvRepo {
+  private q: Stmts
+  constructor(db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  getRaw(key: string): unknown {
+    const row = this.q.get('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined
+    if (!row) return undefined
+    try {
+      return JSON.parse(row.value)
+    } catch {
+      return undefined
+    }
+  }
+
+  setRaw(key: string, value: unknown): void {
+    this.q
+      .get('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, JSON.stringify(value))
+  }
+
+  /** Always valid: missing/corrupt/old data is migrated or repaired by loadSettings. */
+  getSettings(): Settings {
+    const raw = this.getRaw('settings')
+    return raw === undefined ? structuredClone(DEFAULT_SETTINGS) : loadSettings(raw)
+  }
+
+  setSettings(s: Settings): void {
+    this.setRaw('settings', s)
+  }
+
+  getWindowSession(): WindowSession | null {
+    const raw = this.getRaw('window_session')
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as WindowSession) : null
+  }
+
+  setWindowSession(ws: WindowSession): void {
+    this.setRaw('window_session', ws)
+  }
+}
