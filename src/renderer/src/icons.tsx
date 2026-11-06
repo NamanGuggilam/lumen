@@ -6,11 +6,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Columns2,
   ChevronRight,
   Copy,
   CornerUpLeft,
+  Archive,
   Folder,
   FolderPlus,
+  Inbox,
+  Lock,
+  LockOpen,
   Globe,
   Maximize2,
   Minus,
@@ -46,3 +51,8 @@ export const IconReturn = make(CornerUpLeft)
 export const IconFolder = make(Folder)
 export const IconFolderPlus = make(FolderPlus)
 export const IconDone = make(Check)
+export const IconLock = make(Lock)
+export const IconUnlock = make(LockOpen)
+export const IconInbox = make(Inbox)
+export const IconArchive = make(Archive)
+export const IconSplit = make(Columns2)

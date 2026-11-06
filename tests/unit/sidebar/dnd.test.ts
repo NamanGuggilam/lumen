@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
-  listDropTarget,
-  pinnedDropTarget,
+  lockedDropTarget,
   resolveMove,
-  type ListRowGeom,
+  treeDropTarget,
+  type TreeRowGeom,
   type TileGeom,
 } from '../../../src/renderer/src/chrome/sidebar/dnd'
 
 const rect = (left: number, top: number, w: number, h: number) => ({ left, top, right: left + w, bottom: top + h })
 
-describe('pinnedDropTarget', () => {
+describe('lockedDropTarget', () => {
   // 3 per row, 44px tiles, 8px gap; two rows of 4 tiles total
   const tiles: TileGeom[] = [0, 1, 2, 3].map((i) => ({
     id: `p${i}`,
@@ -17,60 +17,87 @@ describe('pinnedDropTarget', () => {
     rect: rect((i % 3) * 52, Math.floor(i / 3) * 52, 44, 44),
   }))
   it('empty grid appends at 0', () => {
-    expect(pinnedDropTarget({ x: 5, y: 5 }, [])).toMatchObject({ index: 0, edge: 'end' })
+    expect(lockedDropTarget({ x: 5, y: 5 }, [])).toMatchObject({ index: 0, edge: 'end' })
   })
   it('left half of a tile inserts before it', () => {
-    expect(pinnedDropTarget({ x: 60, y: 10 }, tiles)).toMatchObject({ index: 1, anchorId: 'p1', edge: 'before' })
+    expect(lockedDropTarget({ x: 60, y: 10 }, tiles)).toMatchObject({ index: 1, anchorId: 'p1', edge: 'before' })
   })
   it('right of the last tile in a full row inserts after it', () => {
-    expect(pinnedDropTarget({ x: 400, y: 10 }, tiles)).toMatchObject({ index: 3, anchorId: 'p2', edge: 'after' })
+    expect(lockedDropTarget({ x: 400, y: 10 }, tiles)).toMatchObject({ index: 3, anchorId: 'p2', edge: 'after' })
   })
   it('right of the final tile is the end', () => {
-    expect(pinnedDropTarget({ x: 300, y: 60 }, tiles)).toMatchObject({ index: 4, edge: 'end' })
+    expect(lockedDropTarget({ x: 300, y: 60 }, tiles)).toMatchObject({ index: 4, edge: 'end' })
   })
   it('gap between rows snaps to nearest row', () => {
-    expect(pinnedDropTarget({ x: 5, y: 48 }, tiles)).toMatchObject({ index: 0, edge: 'before' })
+    expect(lockedDropTarget({ x: 5, y: 48 }, tiles)).toMatchObject({ index: 0, edge: 'before' })
   })
 })
 
-describe('listDropTarget', () => {
-  const rows: ListRowGeom[] = [
-    { id: 'f1', kind: 'folder', rect: rect(0, 0, 200, 32), folderId: null, index: 0, count: 2, collapsed: false },
-    { id: 'a', kind: 'tab', rect: rect(0, 32, 200, 32), folderId: 'f1', index: 0 },
-    { id: 'b', kind: 'tab', rect: rect(0, 64, 200, 32), folderId: 'f1', index: 1 },
-    { id: 'c', kind: 'tab', rect: rect(0, 96, 200, 32), folderId: null, index: 0 },
-    { id: 'd', kind: 'tab', rect: rect(0, 128, 200, 32), folderId: null, index: 1 },
+describe('treeDropTarget', () => {
+  const R = (id: string, top: number, o: Partial<TreeRowGeom>): TreeRowGeom => ({
+    id,
+    rect: rect(0, top, 200, 30),
+    parentId: null,
+    index: 0,
+    hasChildren: false,
+    collapsed: false,
+    childCount: 0,
+    lastChildId: null,
+    ...o,
+  })
+  // P (open, 2 children c1,c2) | q | r
+  const rows: TreeRowGeom[] = [
+    R('P', 0, { index: 0, hasChildren: true, childCount: 2, lastChildId: 'c2' }),
+    R('c1', 30, { parentId: 'P', index: 0, parentIndex: 0, lastChildId: 'c2' }),
+    R('c2', 60, { parentId: 'P', index: 1, parentIndex: 0, lastChildId: 'c2' }),
+    R('q', 90, { index: 1 }),
+    R('r', 120, { index: 2 }),
   ]
-  it('empty list is loose end', () => {
-    expect(listDropTarget({ x: 0, y: 0 }, [], 0)).toMatchObject({ folderId: null, index: 0, edge: 'end' })
+  const plain = { id: 'x', hasChildren: false }
+  it('empty tree is the end', () => {
+    expect(treeDropTarget({ x: 0, y: 0 }, [], 0, plain)).toMatchObject({ parentId: null, index: 0, edge: 'end' })
   })
-  it('top half of a loose row inserts before', () => {
-    expect(listDropTarget({ x: 5, y: 100 }, rows, 2)).toMatchObject({ folderId: null, index: 0, edge: 'before', anchorId: 'c' })
+  it('top third is before, middle third nests, bottom third is after', () => {
+    expect(treeDropTarget({ x: 5, y: 92 }, rows, 3, plain)).toMatchObject({ parentId: null, index: 1, edge: 'before', anchorId: 'q' })
+    expect(treeDropTarget({ x: 5, y: 105 }, rows, 3, plain)).toMatchObject({ parentId: 'q', index: 0, edge: 'into' })
+    expect(treeDropTarget({ x: 5, y: 118 }, rows, 3, plain)).toMatchObject({ parentId: null, index: 2, edge: 'after', anchorId: 'q' })
   })
-  it('bottom half inserts after', () => {
-    expect(listDropTarget({ x: 5, y: 156 }, rows, 2)).toMatchObject({ folderId: null, index: 2, edge: 'after', anchorId: 'd' })
+  it('nesting appends after existing subpages', () => {
+    expect(treeDropTarget({ x: 5, y: 15 }, rows, 3, plain)).toMatchObject({ parentId: 'P', index: 2, edge: 'into' })
   })
-  it('rows inside a folder use folder index', () => {
-    expect(listDropTarget({ x: 5, y: 90 }, rows, 2)).toMatchObject({ folderId: 'f1', index: 2, edge: 'after' })
+  it('a tab with subpages cannot nest: middle falls back to halves', () => {
+    const d = { id: 'x', hasChildren: true }
+    expect(treeDropTarget({ x: 5, y: 100 }, rows, 3, d)).toMatchObject({ parentId: null, index: 1, edge: 'before' })
+    expect(treeDropTarget({ x: 5, y: 110 }, rows, 3, d)).toMatchObject({ parentId: null, index: 2, edge: 'after' })
   })
-  it('folder header drops into the folder start (open) or end (collapsed)', () => {
-    expect(listDropTarget({ x: 5, y: 10 }, rows, 2)).toMatchObject({ folderId: 'f1', index: 0, edge: 'into' })
-    const collapsed = [{ ...rows[0]!, collapsed: true }]
-    expect(listDropTarget({ x: 5, y: 10 }, collapsed, 0)).toMatchObject({ folderId: 'f1', index: 2, edge: 'into' })
+  it('below an open parent: first subpage, or after the group when it cannot nest', () => {
+    expect(treeDropTarget({ x: 5, y: 27 }, rows, 3, plain)).toMatchObject({ parentId: 'P', index: 0, edge: 'after' })
+    expect(treeDropTarget({ x: 5, y: 27 }, rows, 3, { id: 'x', hasChildren: true })).toMatchObject({
+      parentId: null,
+      index: 1,
+      anchorId: 'c2',
+    })
   })
-  it('below everything is the loose end', () => {
-    expect(listDropTarget({ x: 5, y: 400 }, rows, 2)).toMatchObject({ folderId: null, index: 2, edge: 'end' })
+  it('subpage rows split by halves and stay in their parent', () => {
+    expect(treeDropTarget({ x: 5, y: 62 }, rows, 3, plain)).toMatchObject({ parentId: 'P', index: 1, edge: 'before' })
+    expect(treeDropTarget({ x: 5, y: 85 }, rows, 3, plain)).toMatchObject({ parentId: 'P', index: 2, edge: 'after' })
   })
-  it('above the first row targets it', () => {
-    expect(listDropTarget({ x: 5, y: -10 }, rows, 2)).toMatchObject({ anchorId: 'f1', edge: 'into' })
+  it('dragging a parent over a subpage lands after the group at the top level', () => {
+    expect(treeDropTarget({ x: 5, y: 40 }, rows, 3, { id: 'x', hasChildren: true })).toMatchObject({ parentId: null, index: 1, edge: 'after' })
+  })
+  it('a row cannot nest into itself', () => {
+    expect(treeDropTarget({ x: 5, y: 105 }, rows, 3, { id: 'q', hasChildren: false })).toMatchObject({ parentId: null, edge: 'before' })
+  })
+  it('below everything is the end', () => {
+    expect(treeDropTarget({ x: 5, y: 400 }, rows, 3, plain)).toMatchObject({ parentId: null, index: 3, edge: 'end' })
   })
 })
 
 describe('resolveMove', () => {
-  const t = (id: string, o: Partial<{ spaceId: string; folderId: string | null; pinned: boolean; order: number }>) => ({
+  const t = (id: string, o: Partial<{ spaceId: string; parentId: string | null; pinned: boolean; order: number }>) => ({
     id,
     spaceId: 's1',
-    folderId: null,
+    parentId: null,
     pinned: false,
     order: 0,
     ...o,
@@ -81,49 +108,63 @@ describe('resolveMove', () => {
     t('a', { order: 0 }),
     t('b', { order: 1 }),
     t('c', { order: 2 }),
-    t('f0', { folderId: 'F', order: 0 }),
+    t('f0', { parentId: 'b', order: 0 }),
+    t('f1', { parentId: 'b', order: 1 }),
     t('x', { spaceId: 's2', order: 0 }),
   ]
-  const list = (index: number, folderId: string | null = null) =>
-    ({ zone: 'list', folderId, index, anchorId: null, edge: 'before' }) as const
+  const top = (index: number) => ({ zone: 'tree', parentId: null, index, anchorId: null, edge: 'before' }) as const
+  const into = (parentId: string, index: number) => ({ zone: 'tree', parentId, index, anchorId: parentId, edge: 'into' }) as const
 
   it('moving down adjusts for removal', () => {
-    expect(resolveMove(tabs, 'a', list(3))).toEqual({ folderId: null, pinned: false, index: 2 })
+    expect(resolveMove(tabs, 'a', top(3))).toEqual({ parentId: null, pinned: false, index: 2 })
   })
   it('moving up keeps index', () => {
-    expect(resolveMove(tabs, 'c', list(0))).toEqual({ folderId: null, pinned: false, index: 0 })
+    expect(resolveMove(tabs, 'c', top(0))).toEqual({ parentId: null, pinned: false, index: 0 })
   })
   it('dropping next to itself is a no-op', () => {
-    expect(resolveMove(tabs, 'b', list(1))).toBeNull()
-    expect(resolveMove(tabs, 'b', list(2))).toBeNull()
+    expect(resolveMove(tabs, 'b', top(1))).toBeNull()
+    expect(resolveMove(tabs, 'b', top(2))).toBeNull()
   })
-  it('into a folder', () => {
-    expect(resolveMove(tabs, 'a', list(1, 'F'))).toEqual({ folderId: 'F', pinned: false, index: 1 })
+  it('nest under a top-level row', () => {
+    expect(resolveMove(tabs, 'a', into('c', 0))).toEqual({ parentId: 'c', pinned: false, index: 0 })
   })
-  it('out of a folder to loose list', () => {
-    expect(resolveMove(tabs, 'f0', list(1))).toEqual({ folderId: null, pinned: false, index: 1 })
+  it('reorder inside a parent', () => {
+    expect(resolveMove(tabs, 'f0', into('b', 2))).toEqual({ parentId: 'b', pinned: false, index: 1 })
+    expect(resolveMove(tabs, 'f1', into('b', 2))).toBeNull()
   })
-  it('pin from list', () => {
-    expect(resolveMove(tabs, 'b', { zone: 'pinned', index: 1, anchorId: 'p1', edge: 'before' })).toEqual({
-      folderId: null,
+  it('a tab with subpages cannot become a subpage', () => {
+    expect(resolveMove(tabs, 'b', into('c', 0))).toBeNull()
+  })
+  it('cannot nest under itself', () => {
+    expect(resolveMove(tabs, 'a', into('a', 0))).toBeNull()
+  })
+  it('subpage out to the top level', () => {
+    expect(resolveMove(tabs, 'f0', top(2))).toEqual({ parentId: null, pinned: false, index: 2 })
+  })
+  it('lock from the tree', () => {
+    expect(resolveMove(tabs, 'a', { zone: 'locked', index: 1, anchorId: 'p1', edge: 'before' })).toEqual({
+      parentId: null,
       pinned: true,
       index: 1,
     })
   })
-  it('unpin to list', () => {
-    expect(resolveMove(tabs, 'p0', list(2))).toEqual({ folderId: null, pinned: false, index: 2 })
+  it('a tab with subpages cannot be locked by drop', () => {
+    expect(resolveMove(tabs, 'b', { zone: 'locked', index: 0, anchorId: null, edge: 'end' })).toBeNull()
   })
-  it('reorder within pinned', () => {
-    expect(resolveMove(tabs, 'p0', { zone: 'pinned', index: 2, anchorId: null, edge: 'end' })).toEqual({
-      folderId: null,
+  it('unlock to the tree', () => {
+    expect(resolveMove(tabs, 'p0', top(2))).toEqual({ parentId: null, pinned: false, index: 2 })
+  })
+  it('reorder within the locked grid', () => {
+    expect(resolveMove(tabs, 'p0', { zone: 'locked', index: 2, anchorId: null, edge: 'end' })).toEqual({
+      parentId: null,
       pinned: true,
       index: 1,
     })
   })
-  it('space drop appends loose and unpins; same space is a no-op', () => {
+  it('space drop appends top-level and unlocks; same space is a no-op', () => {
     expect(resolveMove(tabs, 'a', { zone: 'space', spaceId: 's2' })).toEqual({
       spaceId: 's2',
-      folderId: null,
+      parentId: null,
       pinned: false,
       index: 1,
     })

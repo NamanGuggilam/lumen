@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildSpaceView,
+  canIndent,
+  displayTitle,
+  inboxSpace,
+  normalSpaces,
+  relativeTime,
   isAwayFromHome,
   isHexColor,
   moveId,
@@ -39,12 +44,39 @@ describe('sidebar model', () => {
     expect(isHexColor('7c6cff')).toBe(false)
     expect(tabLabel({ title: '', url: '' })).toBe('New Tab')
   })
-  it('buildSpaceView splits pinned / loose / folders for the mock', () => {
+  it('buildSpaceView builds the Locked grid and a one-level tree for the mock', () => {
     const v = buildSpaceView(MOCK_SNAPSHOT, 'space-1')
-    expect(v.pinned).toHaveLength(4)
-    expect(v.folders[0]?.tabs).toHaveLength(2)
-    expect(v.loose.length).toBeGreaterThan(0)
-    expect(v.loose.every((t) => !t.pinned && !t.folderId)).toBe(true)
+    expect(v.locked).toHaveLength(4)
+    const papers = v.tree.find((n) => n.tab.customTitle === 'Papers')
+    expect(papers?.children).toHaveLength(2)
+    const collapsed = v.tree.find((n) => n.tab.collapsed)
+    expect(collapsed?.children).toHaveLength(2)
+    expect(v.tree.every((n) => !n.tab.pinned && !n.tab.parentId)).toBe(true)
+  })
+  it('stale or too-deep parents are shown at the top level', () => {
+    const base = MOCK_SNAPSHOT.tabs.find((t) => t.spaceId === 'space-2' && !t.pinned)!
+    const mk = (id: string, parentId: string | null, order: number) => ({ ...base, id, parentId, order, spaceId: 's' })
+    const v = buildSpaceView({ tabs: [mk('a', null, 0), mk('b', 'a', 0), mk('c', 'b', 0), mk('d', 'gone', 1)] }, 's')
+    expect(v.tree.map((n) => n.tab.id)).toEqual(['a', 'c', 'd'])
+    expect(v.tree[0]!.children.map((c) => c.id)).toEqual(['b'])
+  })
+  it('displayTitle prefers the custom title', () => {
+    expect(displayTitle({ title: 'T', url: 'https://a.com', customTitle: ' Mine ' })).toBe('Mine')
+    expect(displayTitle({ title: 'T', url: 'https://a.com' })).toBe('T')
+  })
+  it('canIndent needs a previous top-level sibling and no subpages', () => {
+    const v = buildSpaceView(MOCK_SNAPSHOT, 'space-1')
+    expect(canIndent(v, v.tree[0]!.tab.id)).toBe(false)
+    expect(canIndent(v, v.tree[1]!.tab.id)).toBe(false) // has subpages
+    expect(canIndent(v, v.tree[2]!.tab.id)).toBe(true)
+  })
+  it('relativeTime / inbox helpers', () => {
+    expect(relativeTime(0, 30_000)).toBe('just now')
+    expect(relativeTime(0, 5 * 60_000)).toBe('5m ago')
+    expect(relativeTime(0, 3 * 3_600_000)).toBe('3h ago')
+    expect(relativeTime(0, 2 * 86_400_000)).toBe('2d ago')
+    expect(inboxSpace(MOCK_SNAPSHOT.spaces)?.kind).toBe('inbox')
+    expect(normalSpaces(MOCK_SNAPSHOT.spaces).every((s) => s.kind !== 'inbox')).toBe(true)
   })
 })
 

@@ -3,11 +3,13 @@ import type { BrowserSnapshot } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { SidebarCtx, type MenuItem, type SidebarCtxValue } from './context'
 import { useTabDrag } from './drag'
-import { buildSpaceView, neighborSpaceId, spaceDirection } from './model'
-import { ContextMenu, Favicon, ResizeHandle, TopBar } from './parts'
-import { PinnedGrid } from './PinnedGrid'
-import { SpaceBar } from './SpaceBar'
-import { TabList } from './TabList'
+import { BottomStrip } from './BottomStrip'
+import { LockedGrid } from './LockedGrid'
+import { ContextMenu } from './menu'
+import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
+import { Favicon, ResizeHandle, TopBar } from './parts'
+import { PageTree } from './PageTree'
+import { SpaceRow } from './SpaceRow'
 import { createSwipeDetector } from './swipe'
 import './sidebar.css'
 
@@ -71,13 +73,21 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
       if (r.consumed) e.preventDefault()
       if (r.direction) {
         const { spaces: sp, activeSpaceId: cur, actions: act } = latest.current
-        const next = neighborSpaceId(sp, cur, r.direction)
+        const next = neighborSpaceId(normalSpaces(sp), cur, r.direction)
         if (next) void act.activateSpace(next)
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [sidebar.collapsed])
+
+  // A drag in progress keeps a floating sidebar open.
+  const dragging = !!drag
+  useEffect(() => {
+    if (!dragging) return
+    latest.current.actions.holdOpen('drag', true)
+    return () => latest.current.actions.holdOpen('drag', false)
+  }, [dragging])
 
   const ctx = useMemo<SidebarCtxValue>(
     () => ({ snapshot, actions, drag, beginDrag, openMenu }),
@@ -95,23 +105,25 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
         data-side={settings.sidebar.side}
         style={{ width: sidebar.width, '--space-tint': space.color } as CSSProperties}
         aria-label="Sidebar"
+        data-edge-hold={drag ? 'drag' : undefined}
       >
         <TopBar />
+        <SpaceRow />
         <div
           className="sb-body no-drag"
           onDoubleClick={(e) => {
             // Double-click on empty sidebar space opens a new tab.
             const t = e.target as HTMLElement
-            if (!t.closest('[data-dnd-row],[data-dnd-tile],button,input,.sb-menu')) void actions.newTab()
+            if (!t.closest('[data-dnd-row],[data-dnd-tile],button,input,.sb-menu,.sb-pop')) void actions.newTab()
           }}
         >
           <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
-            <PinnedGrid tabs={view.pinned} />
-            {(view.pinned.length > 0 || drag) && <div className="sb-divider" />}
-            <TabList view={view} spaceId={activeSpaceId} />
+            <LockedGrid tabs={view.locked} />
+            {(view.locked.length > 0 || drag) && <div className="sb-divider" />}
+            <PageTree view={view} />
           </div>
         </div>
-        <SpaceBar />
+        <BottomStrip />
         <ResizeHandle />
         {drag && (
           <div className="sb-ghost" ref={ghostRef}>
