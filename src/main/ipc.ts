@@ -58,6 +58,20 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'split:resize': z.object({ gutter: z.number().int().min(0).max(3), delta: z.number().finite().min(-5000).max(5000) }),
   'drag:page': z.object({ point: z.object({ tabId: id, x: z.number().finite(), y: z.number().finite() }).nullable() }),
   'drag:drop': z.object({ tabId: id, x: z.number().finite(), y: z.number().finite() }),
+  'settings:set': z.object({ patch: z.record(z.string(), z.unknown()) }),
+  'settings:reset': z.object({ path: z.string().max(200).optional() }),
+  'settings:export': z.undefined(),
+  'settings:import': z.object({ json: z.string().max(2_000_000) }),
+  'settings:open': z.undefined(),
+  'data:clear': z.object({ history: z.boolean(), cookies: z.boolean(), cache: z.boolean(), archive: z.boolean(), range: z.enum(['hour', 'day', 'week', 'all']) }),
+  'downloads:chooseDirectory': z.undefined(),
+  'panels:list': z.undefined(),
+  'panels:add': z.object({ url: z.string().max(2048), title: z.string().max(100).optional() }),
+  'panels:rename': z.object({ id, title: z.string().trim().min(1).max(100) }),
+  'panels:remove': z.object({ id }),
+  'panels:reorder': z.object({ ids: z.array(id).max(100) }),
+  'adblock:status': z.undefined(),
+  'permissions:list': z.undefined(),
   'tab:back': tabRef,
   'tab:forward': tabRef,
   'tab:reload': tabRef,
@@ -130,6 +144,28 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'split:resize': ({ w }, p) => w.splitResize(p.gutter, p.delta),
   'drag:page': ({ w }, p) => w.dragOverPage(p.point),
   'drag:drop': ({ w }, p) => w.dropOnPage(p),
+  // mergeSettings validates the whole result with zod (invalid patches throw, nothing is saved).
+  'settings:set': ({ core }, p) => {
+    core.setSettings(p.patch as never)
+    return core.settings
+  },
+  'settings:reset': ({ core }, p) => core.resetSetting(p.path),
+  'settings:export': ({ core }) => core.exportSettings(),
+  'settings:import': ({ core }, p) => core.importSettings(p.json),
+  'settings:open': ({ w }) => w.run('settings.open'),
+  'data:clear': () => {
+    throw new Error('data:clear not wired yet') // privacy module (integration)
+  },
+  'downloads:chooseDirectory': () => null, // privacy module (integration)
+  'panels:list': ({ w }) => w.panels.list(),
+  'panels:add': ({ w }, p) => {
+    w.panels.add(p.url, p.title)
+  },
+  'panels:rename': ({ w }, p) => w.panels.rename(p.id, p.title),
+  'panels:remove': ({ w }, p) => w.panels.remove(p.id),
+  'panels:reorder': ({ w }, p) => w.panels.reorder(p.ids),
+  'adblock:status': ({ core }) => ({ enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 }), // privacy module (integration)
+  'permissions:list': () => [], // Phase 6 adds prompts + remembered decisions; today every request is denied
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
   'tab:forward': ({ w }, p) => w.liveOrActive(p?.tabId)?.forward(),
   'tab:reload': ({ w }, p) => w.reload(p?.tabId),

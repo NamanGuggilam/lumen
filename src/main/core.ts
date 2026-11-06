@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
-import { mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
 import { openDatabase, type Db } from './db'
 import {
   adjustForClosedTime,
@@ -195,6 +195,50 @@ export class AppCore {
   setSettings(patch: DeepPartial<Settings>): void {
     const prev = this.settings
     this.settings = mergeSettings(prev, patch)
+    this.db.kv.setSettings(this.settings)
+    for (const l of this.settingsListeners) l(this.settings, prev)
+    this.emit()
+  }
+
+  /** Reset one setting (dot path; shortcut ids may contain dots: "shortcuts.tab.new"), or all. */
+  resetSetting(path?: string): Settings {
+    if (!path) {
+      this.replaceSettings(DEFAULT_SETTINGS)
+      return this.settings
+    }
+    const keys = path.startsWith('shortcuts.') ? ['shortcuts', path.slice('shortcuts.'.length)] : path.split('.')
+    let def: unknown = DEFAULT_SETTINGS
+    for (const k of keys) def = (def as Record<string, unknown>)?.[k]
+    if (def === undefined) throw new Error(`Unknown setting: ${path}`)
+    const patch: Record<string, unknown> = {}
+    let cur = patch
+    keys.forEach((k, i) => {
+      if (i === keys.length - 1) cur[k] = def
+      else cur = cur[k] = {} as Record<string, unknown>
+    })
+    this.setSettings(patch as DeepPartial<Settings>)
+    return this.settings
+  }
+
+  exportSettings(): string {
+    return JSON.stringify(this.settings, null, 2)
+  }
+
+  /** Import a settings JSON (validated + migrated; invalid sections fall back to defaults). */
+  importSettings(json: string): { ok: boolean; error?: string } {
+    try {
+      const raw = JSON.parse(json) as unknown
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'That file is not a Lumen settings export.' }
+      this.replaceSettings(loadSettings(raw))
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'That file is not valid JSON.' }
+    }
+  }
+
+  private replaceSettings(next: Settings): void {
+    const prev = this.settings
+    this.settings = next
     this.db.kv.setSettings(this.settings)
     for (const l of this.settingsListeners) l(this.settings, prev)
     this.emit()

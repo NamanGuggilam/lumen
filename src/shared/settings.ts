@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 3
+export const SETTINGS_VERSION = 4
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -37,6 +37,8 @@ export const SettingsSchema = z.object({
         })
         .prefault({}),
       reduceMotion: z.enum(['system', 'on', 'off']).default('system'),
+      /** Animation speed multiplier for every duration (0.5 = twice as fast, 2 = half speed). */
+      motionScale: z.number().min(0.5).max(2).default(1),
       customCSS: z.string().default(''),
     })
     .prefault({}),
@@ -112,6 +114,27 @@ export const SettingsSchema = z.object({
       name: z.string().max(60).default(''),
     })
     .prefault({}),
+  privacy: z
+    .object({
+      /** Built-in ad & tracker blocking (all Spaces, panels, private Spaces). */
+      adblock: z.boolean().default(true),
+      /** Hostnames where blocking is off (e.g. "example.com" also covers its subdomains). */
+      adblockExceptions: z.array(z.string().max(253)).max(500).default([]),
+    })
+    .prefault({}),
+  downloads: z
+    .object({
+      /** Folder for downloads; '' = the system Downloads folder. */
+      directory: z.string().default(''),
+      askWhereToSave: z.boolean().default(false),
+    })
+    .prefault({}),
+  developer: z
+    .object({
+      /** Dev-only: every animation runs 10× slower so it can be inspected. */
+      slowMotion: z.boolean().default(false),
+    })
+    .prefault({}),
   advanced: z
     .object({
       /**
@@ -145,6 +168,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v2 → v3: adds `advanced` (defaults fill it in).
   2: (s) => ({ ...s, version: 3 }),
+  // v3 → v4: adds privacy, downloads, developer, appearance.motionScale (defaults fill them in).
+  3: (s) => ({ ...s, version: 4 }),
 }
 
 /**

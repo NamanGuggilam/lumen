@@ -1,5 +1,6 @@
 import type { CommandId } from './commands'
-import type { ArchivedTab, BrowserSnapshot, ID } from './model'
+import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
+import type { DeepPartial, Settings } from './settings'
 
 export interface Rect {
   x: number
@@ -74,6 +75,23 @@ export interface InvokeMap {
   'split:resize': [{ gutter: number; delta: number }, void]
   'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
   'drag:drop': [{ tabId: ID; x: number; y: number }, void]
+  // ── Settings page (Phase 2.9) ──
+  'settings:set': [{ patch: DeepPartial<Settings> }, Settings]
+  /** Reset one setting by dot path (e.g. "appearance.radius", "shortcuts.tab.new"), or everything when omitted. */
+  'settings:reset': [{ path?: string }, Settings]
+  'settings:export': [void, string]
+  'settings:import': [{ json: string }, { ok: boolean; error?: string }]
+  'settings:open': [void, void]
+  'data:clear': [{ history: boolean; cookies: boolean; cache: boolean; archive: boolean; range: 'hour' | 'day' | 'week' | 'all' }, void]
+  'downloads:chooseDirectory': [void, string | null]
+  'panels:list': [void, PanelDef[]]
+  'panels:add': [{ url: string; title?: string }, void]
+  'panels:rename': [{ id: ID; title: string }, void]
+  'panels:remove': [{ id: ID }, void]
+  'panels:reorder': [{ ids: ID[] }, void]
+  'adblock:status': [void, { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }]
+  /** Remembered per-site permission decisions (none until Phase 6 prompts; all requests are denied today). */
+  'permissions:list': [void, { origin: string; permission: string; decision: 'allow' | 'deny' }[]]
   'tab:back': [{ tabId?: string }, void]
   'tab:forward': [{ tabId?: string }, void]
   'tab:reload': [{ tabId?: string }, void]
@@ -135,6 +153,20 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'split:resize',
   'drag:page',
   'drag:drop',
+  'settings:set',
+  'settings:reset',
+  'settings:export',
+  'settings:import',
+  'settings:open',
+  'data:clear',
+  'downloads:chooseDirectory',
+  'panels:list',
+  'panels:add',
+  'panels:rename',
+  'panels:remove',
+  'panels:reorder',
+  'adblock:status',
+  'permissions:list',
   'tab:back',
   'tab:forward',
   'tab:reload',

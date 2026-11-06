@@ -34,6 +34,7 @@ export const COMMANDS = {
   'zoom.reset': { label: 'Actual Size', menu: 'View', accelerator: 'CmdOrCtrl+0' },
   'page.print': { label: 'Print…', menu: 'File', accelerator: 'CmdOrCtrl+P' },
   'page.devtools': { label: 'Developer Tools', menu: 'View', accelerator: 'Alt+CmdOrCtrl+I' },
+  'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
 } as const satisfies Record<string, CommandDef>
 
 function spaceCommands() {
