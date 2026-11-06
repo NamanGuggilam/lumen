@@ -1031,6 +1031,11 @@ export class BrowserWindowController {
     }
   }
 
+  /** Push a fresh palette index to this window's overlay (it ranks locally). */
+  pushPaletteIndex(index: import('../shared/palette').PaletteIndex): void {
+    this.send(this.overlay, 'palette:index', index)
+  }
+
   /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
   openSettings(): void {
     const m = this.core.model

@@ -186,11 +186,22 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'permissions:list': () => privacy?.listPermissions() ?? [], // Phase 6 adds prompts; today every request is denied
   // Phase 3 palette — wired during integration
   'palette:index': () => {
-    throw new Error('palette not wired yet')
+    if (!paletteHandlers) throw new Error('palette not registered')
+    return paletteHandlers.index()
   },
   'palette:execute': ({ w }, p) => w.executePalette(p.action as never),
-  'palette:suggest': (_c, p) => ({ seq: p.seq, suggestions: [] }),
-  'palette:history': (_c, p) => ({ seq: p.seq, entries: [] }),
+  'palette:suggest': async (_c, p) => ({ seq: p.seq, suggestions: (await paletteHandlers?.suggest(p.query)) ?? [] }),
+  // Deep history beyond the pushed top-10k (FTS), ranked by frecency.
+  'palette:history': ({ core }, p) => ({
+    seq: p.seq,
+    entries: core.db.history.search(p.query, 30).map((h) => ({
+      url: h.url,
+      title: h.title,
+      frecency: h.frecency,
+      lastVisitAt: h.lastVisitAt,
+      visitCount: h.visitCount,
+    })),
+  }),
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
   'tab:forward': ({ w }, p) => w.liveOrActive(p?.tabId)?.forward(),
   'tab:reload': ({ w }, p) => w.reload(p?.tabId),
@@ -212,13 +223,21 @@ export interface PrivacyHandlers {
 
 let privacy: PrivacyHandlers | null = null
 
+export interface PaletteHandlers {
+  index(): import('../shared/palette').PaletteIndex
+  suggest(query: string): Promise<string[]>
+}
+let paletteHandlers: PaletteHandlers | null = null
+
 export function registerIpc(
   core: AppCore,
   findWindow: (sender: Electron.WebContents) => BrowserWindowController | null,
   windows: () => Iterable<BrowserWindowController>,
   privacyHandlers?: PrivacyHandlers,
+  palette?: PaletteHandlers,
 ): void {
   privacy = privacyHandlers ?? null
+  paletteHandlers = palette ?? null
   // Right-panel frame renderer: validated by PanelHost.handleInvoke (zod), sender must be a panel frame.
   for (const channel of PANEL_INVOKE_CHANNELS) {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {

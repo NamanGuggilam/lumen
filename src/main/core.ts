@@ -181,13 +181,27 @@ export class AppCore {
 
   // ── history ───────────────────────────────────────────────────────────────
 
+  private historyListeners = new Set<() => void>()
+  /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  onHistory(l: () => void): () => void {
+    this.historyListeners.add(l)
+    return () => this.historyListeners.delete(l)
+  }
+  historyChanged(): void {
+    for (const l of this.historyListeners) l()
+  }
+
   recordVisit(url: string, title: string, typed: boolean): void {
     if (!/^https?:/i.test(url)) return
     this.db.history.recordVisit({ url, title, typed, at: Date.now() })
+    this.historyChanged()
   }
 
   updateHistoryTitle(url: string, title: string): void {
-    if (/^https?:/i.test(url) && title) this.db.history.updateTitle(url, title)
+    if (/^https?:/i.test(url) && title) {
+      this.db.history.updateTitle(url, title)
+      this.historyChanged()
+    }
   }
 
   // ── settings / session ────────────────────────────────────────────────────

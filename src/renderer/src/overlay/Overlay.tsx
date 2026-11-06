@@ -3,6 +3,7 @@ import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
 import { DropZones } from './DropZones'
+import { PaletteHost } from './PaletteHost'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy } from '../icons'
 import { useSidebarActions } from '../sidebarActions'
@@ -60,6 +61,7 @@ export function Overlay() {
         <div className="scrim" onMouseDown={close} />
       </div>
       {open.kind === 'url' && <UrlBar key={open.seq} payload={open} glass={glass} onClose={close} />}
+      {open.kind === 'palette' && <PaletteHost key={open.seq} payload={open} glass={glass} onClose={close} />}
     </div>
   )
 }

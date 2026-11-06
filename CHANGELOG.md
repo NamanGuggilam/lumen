@@ -1,5 +1,24 @@
 # Changelog
 
+## Phase 3 — ⌘T command palette (2026-11-06)
+Two agents in parallel (search engine; palette UI), then integration.
+
+- **⌘T opens the palette** over the page in the same glass card style as the ⌘L bar. Esc closes it and returns focus to the page.
+- **Top row:** "Go to <url>" for URL-like input, otherwise "Search <engine> for …" (engine from Settings, default Google).
+- **Sections in order: Tabs, History, Archived, Actions, Suggestions.** Empty sections are hidden, with N per section (Settings → General).
+  - **Tabs:** every Space, current Space ranked first; Enter switches to the tab instead of duplicating it.
+  - **History:** frecency × fuzzy match, host matches weigh more, open tabs are not repeated. Deep history (full-text search) merges in for queries of 3+ characters.
+  - **Archived:** restore with Enter (Settings toggle).
+  - **Actions:** every command with its shortcut, plus Switch to Space, New Space, theme and Open settings.
+  - **Web suggestions:** fetched in main without cookies, debounced 120ms, previous request cancelled per keystroke, stale replies dropped. Local results never wait. Google/DuckDuckGo/Bing/Brave; none for Kagi/custom.
+- **Ranking:** a pure, precomputed fuzzy matcher (`src/shared/paletteRank.ts`) runs in the overlay on every keystroke against an index main pushes when tabs, history or settings change.
+- **Measured** (e2e, real app, 10,000 real history rows):
+  - ⌘T → visible: median 28–34ms
+  - keystroke → DOM updated: max 11.8–15.6ms, median ~5ms
+  - unit bench: ~5ms per keystroke, prepare 9–13ms
+- Execute path is strictly validated (zod discriminated union).
+- New settings: `palette.maxPerSection` and `palette.includeArchived` (schema v5; Settings coverage test enforced their controls).
+
 ## Phase 2.9 — Smooth sidebar motion + Settings page (2026-11-06)
 **Motion**
 - Sidebars now visibly slide away. The exit animation plays fully, the overlay reports `transitionend`, and only then is the view hidden (with a safety timeout).

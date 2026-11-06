@@ -1,6 +1,8 @@
 import { app, BrowserWindow, components } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
+import { PaletteIndexer } from './palette/indexer'
+import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent } from './compat/userAgent'
 import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, listPermissions } from './privacy'
 import { getSession, setSessionHooks, setUaPolicy } from './sessions'
@@ -68,6 +70,16 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+
+  // ⌘T palette: one app-wide index (tabs in every Space, top 10k history, archive, actions), pushed to
+  // every window's overlay when it changes; the overlay ranks locally on each keystroke.
+  const palette = new PaletteIndexer(core)
+  core.onHistory(() => palette.markHistoryDirty())
+  palette.onChange((index) => {
+    for (const w of windows) w.pushPaletteIndex(index)
+  })
+  // Web suggestions: fetched in main without cookies (Node fetch), previous request cancelled per keystroke.
+  const suggestions = new SuggestionService({ fetch: (u, init) => fetch(u, init), settings: () => core.settings })
   blocker.setEnabled(core.settings.privacy.adblock)
   blocker.setExceptions(core.settings.privacy.adblockExceptions)
   if (!process.env.LUMEN_TEST) blocker.start() // tests stay offline-deterministic
@@ -94,9 +106,14 @@ void app.whenReady().then(async () => {
       clearBrowsingData(opts, {
         db: core.db,
         sessions: () => [...new Set([...core.model.spaces.map((s) => s.partition), 'persist:panels'])].map((p) => getSession(p)),
-      }).then(() => undefined),
+      }).then(() => {
+        core.historyChanged()
+      }),
     chooseDirectory: (w) => chooseDirectory(w.win as unknown as Electron.BrowserWindow, core.settings.downloads.directory || undefined),
     listPermissions: () => listPermissions(),
+  }, {
+    index: () => palette.get(),
+    suggest: (query) => suggestions.suggest(query),
   })
   if (process.env.LUMEN_GALLERY) return openGallery()
   if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker }
