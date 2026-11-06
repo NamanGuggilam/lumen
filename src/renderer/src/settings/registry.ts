@@ -220,6 +220,10 @@ toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description
 toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })
 add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is off', description: 'A site like example.com also covers its subdomains.', keywords: ['allowlist', 'whitelist', 'exceptions', 'hostnames'] }, { kind: 'list', placeholder: 'example.com', maxItems: 500 })
 toggle('advanced.googleSignInCompat', 'privacy', { label: 'Google sign-in compatibility', description: 'Google blocks sign-in from embedded browsers; this makes accounts.google.com see a different browser.', keywords: ['google', 'login', 'account', 'user agent', 'firefox'] })
+select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents as', description: 'Chrome matches Google Chrome exactly; Firefox is the fallback if Chrome mode is still blocked.', keywords: ['google', 'login', 'account', 'chrome', 'firefox', 'user agent'], visibleIf: (s) => s.advanced.googleSignInCompat }, {
+  chrome: 'Google Chrome',
+  firefox: 'Firefox',
+})
 
 // ── Advanced ────────────────────────────────────────────────────────────────
 add('appearance.customCSS', 'advanced', { label: 'Custom CSS', description: 'Style Lumen’s own interface. Applies as you type.', keywords: ['stylesheet', 'theme', 'style', 'userstyle'] }, { kind: 'css' })

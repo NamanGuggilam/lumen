@@ -50,7 +50,27 @@ test('normal pages: a plain Chrome UA with no Electron/Lumen token, in JS and in
   expect(brands).not.toMatch(/electron/i)
 })
 
-test('accounts.google.com: Firefox in both navigator.userAgent and the request header, no Sec-CH-UA', async () => {
+test('accounts.google.com, chrome mode (default): Google Chrome brands in the request header and in JS, no Electron', async () => {
+  await navigate('https://accounts.google.com/')
+  await expect.poll(() => sentToGoogle().then((s) => s.length), { timeout: 15_000 }).toBeGreaterThan(0)
+  const sent = await sentToGoogle()
+  for (const r of sent) {
+    const h = Object.fromEntries(Object.entries(r.h).map(([k, v]) => [k.toLowerCase(), v]))
+    expect(h['user-agent'], r.url).toMatch(/Chrome\/\d+\.0\.0\.0 Safari/)
+    expect(h['sec-ch-ua'], r.url).toMatch(/"Google Chrome";v="\d+"/)
+    expect(h['sec-ch-ua'], r.url).not.toMatch(/electron/i)
+    expect(h['sec-ch-ua-platform'], r.url).toBeTruthy()
+  }
+  expect(await pageUA()).toBe(Object.entries(sent[sent.length - 1]!.h).find(([k]) => k.toLowerCase() === 'user-agent')![1])
+  const brands = await app.evaluate(() =>
+    (globalThis as any).__lumen.focused().activeLive().wc.executeJavaScript('JSON.stringify(navigator.userAgentData.brands.map(b => b.brand))'),
+  )
+  expect(JSON.parse(brands)).toContain('Google Chrome')
+})
+
+test('accounts.google.com, firefox mode: Firefox in both navigator.userAgent and the request header, no Sec-CH-UA', async () => {
+  await app.evaluate(() => (globalThis as any).__lumen.core.setSettings({ advanced: { googleSignInMode: 'firefox' } }))
+  await app.evaluate(() => ((globalThis as any).__sent.length = 0))
   await navigate('https://accounts.google.com/')
   await expect.poll(pageUA, { timeout: 15_000 }).toMatch(/Firefox\/\d+/)
   expect(await pageUA()).not.toMatch(/Chrome|Electron/)

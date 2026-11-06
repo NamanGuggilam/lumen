@@ -4,6 +4,7 @@ import { BrowserWindowController } from './browserWindow'
 import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent } from './compat/userAgent'
+import { chromeHints } from './compat/clientHints'
 import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, listPermissions } from './privacy'
 import { getSession, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
@@ -19,6 +20,13 @@ setUaPolicy({
   chromeUA: app.userAgentFallback,
   compat: () => core?.settings.advanced.googleSignInCompat ?? true,
   platform: process.platform,
+  mode: () => core?.settings.advanced.googleSignInMode ?? 'chrome',
+  hints: chromeHints({
+    chromeVersion: process.versions.chrome,
+    platform: process.platform,
+    arch: process.arch,
+    platformVersion: process.getSystemVersion(),
+  }),
 })
 
 process.on('uncaughtException', (err) => console.error('[main] uncaught', err))

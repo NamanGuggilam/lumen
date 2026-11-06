@@ -2,6 +2,9 @@ import { clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
+import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
+import { resolveIdentity } from './compat/identity'
+import { getUaPolicy } from './sessions'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import type { BrowserWindowController } from './browserWindow'
 import type { AppCore } from './core'
@@ -271,6 +274,28 @@ export function registerIpc(
         return
       }
     }
+  })
+
+  // Google sign-in identity (second raw-IPC exception, see CLAUDE.md). The media preload asks
+  // synchronously, before page scripts run. Main alone decides: sender must be a known tab, panel
+  // or Peek view, the asking frame's origin must be exactly https://accounts.google.com, and
+  // compat must be on. Anything else gets null and the preload injects nothing.
+  ipcMain.on(GOOGLE_IDENTITY_CHANNEL, (event) => {
+    // Assigning returnValue replies immediately, so assign exactly once.
+    const policy = getUaPolicy()
+    const frameUrl = event.senderFrame?.url
+    const known = [...windows()].some((w) => w.mediaSourceFor(event.sender.id) || w.peek.webContents()?.id === event.sender.id)
+    event.returnValue =
+      policy && frameUrl && known
+        ? resolveIdentity({
+            frameUrl,
+            compat: policy.compat(),
+            mode: policy.mode(),
+            chromeUA: policy.chromeUA,
+            hints: policy.hints,
+            platform: policy.platform,
+          })
+        : null
   })
 
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {
