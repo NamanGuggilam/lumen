@@ -6,6 +6,8 @@ import type { EdgeSide, EdgeView, ID, PanelDef, SplitLayout, Tab, TabRuntime } f
 import { webRectFor } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { closeMs, openMs, reducedMotion } from '../shared/motion'
+import type { PaletteAction } from '../shared/palette'
+import { SPACE_PALETTE } from '../shared/model'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
@@ -987,6 +989,48 @@ export class BrowserWindowController {
 
   // ── intents ───────────────────────────────────────────────────────────────
 
+  /**
+   * Run a ⌘T palette result. Open tabs switch (any Space) instead of duplicating; everything else
+   * opens a new tab in the current Space. The palette closes and focus returns to the page.
+   */
+  executePalette(action: PaletteAction): void {
+    const m = this.core.model
+    const openNew = (url: string) => {
+      if (isInternalUrl(url)) return this.openSettings()
+      const tab = m.createTab({ url })
+      this.typedNav.add(tab.id) // chosen in the palette = typed (frecency bonus)
+    }
+    this.closeOverlay()
+    switch (action.kind) {
+      case 'switchTab':
+        if (m.getTab(action.tabId)) m.activateTab(action.tabId)
+        return
+      case 'open':
+      case 'go':
+        return openNew(action.url)
+      case 'search':
+        return openNew(resolveInput(action.query, searchTemplate(this.core.settings)).url)
+      case 'restoreArchived':
+        this.core.restoreArchived([action.id])
+        if (m.getTab(action.id)) m.activateTab(action.id)
+        return
+      case 'command':
+        return this.run(action.id)
+      case 'activateSpace':
+        return m.activateSpace(action.spaceId)
+      case 'createSpace': {
+        const used = new Set(m.spaces.map((x) => x.color))
+        const color = SPACE_PALETTE.find((c) => !used.has(c)) ?? SPACE_PALETTE[0]!
+        const sp = m.createSpace({ name: 'New Space', color })
+        m.activateSpace(sp.id)
+        return
+      }
+      case 'setTheme':
+        this.core.setSettings({ appearance: { theme: action.theme } })
+        return
+    }
+  }
+
   /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
   openSettings(): void {
     const m = this.core.model
@@ -1041,7 +1085,9 @@ export class BrowserWindowController {
     }
     switch (id) {
       case 'tab.new':
-        return this.openOverlay('url', 'newTab')
+        // ⌘T: the command palette (toggle). ⌘L stays the plain address bar.
+        if (this.overlayHost.kind === 'palette') return this.closeOverlay()
+        return this.openOverlay('palette', 'newTab')
       case 'tab.close':
         if (model.activeTabId) this.closeTab(model.activeTabId, this.core.settings.tabs.closeBehavior)
         return

@@ -73,7 +73,19 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'adblock:status': z.undefined(),
   'permissions:list': z.undefined(),
   'palette:index': z.undefined(),
-  'palette:execute': z.object({ action: z.object({ kind: z.string() }).passthrough() }),
+  'palette:execute': z.object({
+    action: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('switchTab'), tabId: id }),
+      z.object({ kind: z.literal('open'), url: z.string().max(32_768) }),
+      z.object({ kind: z.literal('go'), url: z.string().max(32_768) }),
+      z.object({ kind: z.literal('search'), query: z.string().max(2000) }),
+      z.object({ kind: z.literal('restoreArchived'), id }),
+      z.object({ kind: z.literal('command'), id: z.enum(COMMAND_IDS as [string, ...string[]]) }),
+      z.object({ kind: z.literal('activateSpace'), spaceId: id }),
+      z.object({ kind: z.literal('createSpace') }),
+      z.object({ kind: z.literal('setTheme'), theme: z.enum(['light', 'dark', 'system']) }),
+    ]),
+  }),
   'palette:suggest': z.object({ query: z.string().max(500), seq: z.number().int() }),
   'palette:history': z.object({ query: z.string().max(500), seq: z.number().int() }),
   'tab:back': tabRef,
@@ -176,7 +188,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'palette:index': () => {
     throw new Error('palette not wired yet')
   },
-  'palette:execute': () => {},
+  'palette:execute': ({ w }, p) => w.executePalette(p.action as never),
   'palette:suggest': (_c, p) => ({ seq: p.seq, suggestions: [] }),
   'palette:history': (_c, p) => ({ seq: p.seq, entries: [] }),
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
