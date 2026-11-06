@@ -1,9 +1,9 @@
-import type { View } from 'electron'
+import type { View, WebContentsView } from 'electron'
 import type { ID, Tab } from '../../shared/model'
 import type { Rect } from '../../shared/ipc'
 import { LiveTab, type LiveTabCallbacks } from './liveTab'
 
-export type LiveTabFactory = (id: ID, tab: Tab, partition: string, cb: LiveTabCallbacks) => LiveTab
+export type LiveTabFactory = (id: ID, tab: Tab, partition: string, cb: LiveTabCallbacks, adopt?: WebContentsView) => LiveTab
 
 /** Max time to wait for the page to report its scroll position before discarding anyway. */
 const SCROLL_CAPTURE_TIMEOUT_MS = 250
@@ -31,7 +31,7 @@ export class ViewManager {
   constructor(
     private readonly parent: View,
     private readonly cb: LiveTabCallbacks,
-    private readonly factory: LiveTabFactory = (id, tab, partition, c) => new LiveTab(id, tab, partition, c),
+    private readonly factory: LiveTabFactory = (id, tab, partition, c, adopt) => new LiveTab(id, tab, partition, c, adopt),
   ) {}
 
   /** True from a `discard(id, { saveScroll: true })` until the tab is made live again. */
@@ -71,6 +71,15 @@ export class ViewManager {
       this.suspended.delete(tab.id)
       this.armScrollRestore(tab.id, lt)
     }
+    return lt
+  }
+
+  /** Peek → tab: wrap an already-loaded view (no reload). Replaces any existing live view for the id. */
+  adopt(tab: Tab, partition: string, view: WebContentsView): LiveTab {
+    if (this.live.has(tab.id)) void this.discard(tab.id)
+    const lt = this.factory(tab.id, tab, partition, this.cb, view)
+    this.live.set(tab.id, lt)
+    this.suspended.delete(tab.id)
     return lt
   }
 

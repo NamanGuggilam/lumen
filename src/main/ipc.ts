@@ -208,13 +208,14 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
       visitCount: h.visitCount,
     })),
   }),
-  // Phase 4 — wired during integration
-  'tab:snooze': () => {},
-  'tab:unsnooze': () => {},
-  'snoozed:list': () => [],
-  'peek:open': () => {},
-  'peek:close': () => {},
-  'peek:expand': () => {},
+  'tab:snooze': ({ w }, p) => w.snoozeTab(p.tabId, p.until),
+  'tab:unsnooze': ({ core }, p) => core.unsnoozeTab(p.tabId, true),
+  'snoozed:list': ({ core }) => core.listSnoozed(),
+  'peek:open': ({ w }, p) => {
+    w.openPeek(p.url, p.openerTabId)
+  },
+  'peek:close': ({ w }) => w.closePeek(),
+  'peek:expand': ({ w }, p) => w.peek.expand(p.target),
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
   'tab:forward': ({ w }, p) => w.liveOrActive(p?.tabId)?.forward(),
   'tab:reload': ({ w }, p) => w.reload(p?.tabId),

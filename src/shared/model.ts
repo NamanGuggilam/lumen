@@ -211,7 +211,17 @@ export interface BrowserSnapshot {
   /** Split of the active Space while one of its tabs is active, else null. */
   split: SplitLayout | null
   /** Phase 4: a link preview floating over the page (null when closed). */
-  peek?: { url: string; title: string; openerTabId: ID } | null
+  /** Peek (floating link preview). Rects are window coordinates (= overlay coordinates). */
+  peek?: {
+    url: string
+    title: string
+    faviconUrl: string | null
+    domain: string
+    openerTabId: ID
+    phase: 'open' | 'closing'
+    cardRect: { x: number; y: number; width: number; height: number } | null
+    barRect: { x: number; y: number; width: number; height: number } | null
+  } | null
   /** Window-coordinate rects of the visible split panes (page views sit 1px inside the card frames). */
   splitPanes?: { id: ID; rect: { x: number; y: number; width: number; height: number } }[]
   focusMode: boolean

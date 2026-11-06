@@ -25,6 +25,10 @@ import { getSession, getUaPolicy } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
 import { isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
+import { PeekHost } from './peek/peekHost'
+import { createPeekViewFactory } from './peek/peekView'
+import { shouldPeek } from './peek/triggers'
+import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 
@@ -94,6 +98,13 @@ export class BrowserWindowController {
   /** Media Session state from tabs and panels (metadata + playback state only). */
   readonly media = new NowPlayingHub()
   focusMode = false
+  /** Peek: at most one floating link preview, above the overlay (which draws its scrim and control bar). */
+  readonly peek: PeekHost
+  private peekAttached: WebContentsView | null = null
+  private peekCloseTimer: NodeJS.Timeout | null = null
+  private peekSyncing = false
+  /** WebContents already wired for shortcuts (a Peek page adopted as a tab must not be wired twice). */
+  private readonly inputWired = new WeakSet<Electron.WebContents>()
   /** LUMEN_TEST only: overrides the OS cursor for the edge controller (undefined = real cursor). */
   testCursor: { x: number; y: number } | null | undefined = undefined
 
@@ -173,12 +184,35 @@ export class BrowserWindowController {
         const tab = core.model.createTab({ spaceId: opener.spaceId, url, activate: false })
         this.openSplit(opener.id, tab.id, 'right')
       },
-      attachInput: (wc) => {
-        deps.shortcuts.attach(wc)
-        const ua = getUaPolicy()
-        if (ua) attachGoogleSignInCompat(wc, ua)
+      attachInput: (wc) => this.wireInput(wc),
+      onPeekIntent: (openerId, intent) => {
+        const opener = core.model.getTab(openerId)
+        if (!opener || !core.model.getSpace(opener.spaceId)) return false
+        const hit = shouldPeek({
+          ...intent,
+          openerUrl: opener.url,
+          openerLocked: opener.pinned,
+          settings: core.settings.peek,
+        })
+        if (!hit) return false
+        return this.openPeek(intent.url, openerId)
       },
     })
+
+    this.peek = new PeekHost(
+      createPeekViewFactory((wc) => {
+        this.wireInput(wc)
+        // Esc inside the Peek page closes Peek (only while it is still a Peek, not after adoption).
+        wc.on('before-input-event', (e, input) => {
+          if (input.type === 'keyDown' && input.key === 'Escape' && this.peek.webContents() === wc) {
+            e.preventDefault()
+            this.closePeek()
+          }
+        })
+      }),
+      { onChange: () => this.syncPeek(), onExpand: (e) => this.adoptPeek(e) },
+      { radius: core.settings.appearance.radius + 4 },
+    )
 
     // ── right panel: web panels (Music by default), shared partition, never discarded ──
     const factories = createElectronPanelFactories({
@@ -311,6 +345,8 @@ export class BrowserWindowController {
       clearInterval(this.discardTimer)
       this.edges.dispose()
       for (const u of this.unsubs) u()
+      if (this.peekCloseTimer) clearTimeout(this.peekCloseTimer)
+      this.peek.finishClose()
       this.views.destroyAll()
       for (const v of [this.chrome, this.overlay]) if (!v.webContents.isDestroyed()) v.webContents.close()
       deps.onClosed()
@@ -386,6 +422,30 @@ export class BrowserWindowController {
     else this.core.closeNow(tabId)
   }
 
+  /** Snooze: the tab leaves the sidebar until `until`, then comes back at the top of its Space. Locked tabs refuse. */
+  snoozeTab(tabId: ID, until: number): void {
+    const tab = this.core.model.getTab(tabId)
+    if (!tab) return
+    if (tab.pinned) {
+      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: 'Locked', archivedIds: [], tabId })
+      return
+    }
+    this.closeSplit(tabId)
+    this.tryModel(() => this.core.snoozeTab(tabId, until))
+  }
+
+  /** ⌥⌘H: native menu of snooze presets for the active tab (the sidebar menu also offers a date picker). */
+  private snoozeActiveMenu(): void {
+    const tab = this.activeTab()
+    if (!tab || tab.pinned) return
+    const now = new Date()
+    const items = availablePresets(now).map((p) => ({
+      label: `${SNOOZE_LABELS[p]}  ·  ${new Date(snoozeUntil(p, now)).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`,
+      click: () => this.snoozeTab(tab.id, snoozeUntil(p, new Date())),
+    }))
+    Menu.buildFromTemplate(items).popup({ window: this.win as unknown as Electron.BrowserWindow })
+  }
+
   /** ⇧⌘M: native menu of Spaces to move the active tab to. */
   private moveActiveToSpaceMenu(): void {
     const m = this.core.model
@@ -451,8 +511,12 @@ export class BrowserWindowController {
       const tab = model.getTab(id)
       const partition = tab ? model.getSpace(tab.spaceId)?.partition : undefined
       // Gone, or moved to a Space with a different cookie jar → drop the view; it reloads on demand.
-      if (!tab || partition !== this.livePartition.get(id)) this.dropView(id)
+      // Snoozed tabs give their view back too; they reload when they wake.
+      if (!tab || tab.snoozedUntil !== undefined || partition !== this.livePartition.get(id)) this.dropView(id)
     }
+    // Peek belongs to the page that opened it: switching tab or Space dismisses it.
+    const peekState = this.peek.state()
+    if (peekState && peekState.openerTabId !== model.activeTabId) this.dropPeek()
 
     const active = this.activeTab()
     for (const id of this.shownPaneIds()) {
@@ -543,8 +607,7 @@ export class BrowserWindowController {
     if (!spaceId) return null
     const raw = this.core.session.splits?.[spaceId]
     if (!raw) return null
-    const ids = new Set(this.core.model.tabs.filter((t) => t.spaceId === spaceId && !t.pinned).map((t) => t.id))
-    for (const t of this.core.model.tabs) if (t.spaceId === spaceId) ids.add(t.id)
+    const ids = new Set(this.core.model.openTabs.filter((t) => t.spaceId === spaceId).map((t) => t.id))
     return sanitize(raw, [...ids])
   }
 
@@ -604,7 +667,7 @@ export class BrowserWindowController {
     if (!tab) return
     const active = m.activeTabId
     if (active && active !== tab.id) return this.openSplit(active, tab.id, 'right')
-    const other = m.tabs
+    const other = m.openTabs
       .filter((t) => t.spaceId === tab.spaceId && t.id !== tab.id && !t.pinned)
       .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0]
     if (other) this.openSplit(tab.id, other.id, 'right')
@@ -711,6 +774,10 @@ export class BrowserWindowController {
     this.lastDock = dock
     this.views.show(this.paneLayout(), this.pageRadius, anim)
     this.layoutPanel(anim)
+    if (this.peekAttached) {
+      this.win.contentView.addChildView(this.peekAttached) // always above the overlay's scrim and bar
+      this.peek.layout(this.contentRect, anim)
+    }
   }
 
   private lastDock: { left: boolean; right: boolean } | null = null
@@ -827,7 +894,7 @@ export class BrowserWindowController {
       sidebar: { ...this.sidebar },
       spaces: [...m.spaces],
       folders: [...m.folders],
-      tabs: m.tabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
+      tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
       activeTabId: m.activeTabId,
       toasts: this.core.toasts,
@@ -839,6 +906,7 @@ export class BrowserWindowController {
       activePanelId: this.panels.activeId,
       nowPlaying: this.media.current(),
       focusMode: this.focusMode,
+      peek: this.peek?.state() ?? null,
     }
   }
 
@@ -914,7 +982,7 @@ export class BrowserWindowController {
     this.layout()
     const url = mode === 'navigate' ? (this.activeTab()?.url ?? '') : ''
     this.send(this.overlay, 'overlay:show', { kind, seq, mode, url, contentRect, style })
-    if (style === 'glass' && live && !live.runtime.crashed) void this.sendSnapshot(live, seq, contentRect, capture)
+    if (style === 'glass' && kind !== 'peek' && live && !live.runtime.crashed) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
   /** Animated overlay exit in progress (floating sidebar): hidden only after the renderer's transitionend. */
@@ -922,6 +990,7 @@ export class BrowserWindowController {
 
   closeOverlay(opts: { animate?: boolean } = {}): void {
     const kind = this.overlayHost.kind
+    if (kind === 'peek') return this.closePeek()
     if (kind === 'sidebar' && opts.animate !== false) {
       if (this.exiting) return
       const seq = this.overlayHost.currentSeq
@@ -1112,6 +1181,10 @@ export class BrowserWindowController {
         return
       case 'tab.moveToSpace':
         return this.moveActiveToSpaceMenu()
+      case 'tab.snooze':
+        return this.snoozeActiveMenu()
+      case 'peek.expand':
+        return this.peek.expand('tab')
       case 'space.moveUp':
       case 'space.moveDown':
         if (model.activeSpaceId) this.tryModel(() => model.moveSpace(model.activeSpaceId!, id === 'space.moveUp' ? -1 : 1))
@@ -1176,6 +1249,105 @@ export class BrowserWindowController {
         wc?.openDevTools({ mode: 'detach' })
         return
     }
+  }
+
+  // ── Peek ──────────────────────────────────────────────────────────────────
+
+  private wireInput(wc: Electron.WebContents): void {
+    if (this.inputWired.has(wc)) return
+    this.inputWired.add(wc)
+    this.deps.shortcuts.attach(wc)
+    const ua = getUaPolicy()
+    if (ua) attachGoogleSignInCompat(wc, ua)
+  }
+
+  /** Open (or replace) Peek over the opener's page, in the opener's Space partition. */
+  openPeek(url: string, openerTabId?: ID): boolean {
+    const m = this.core.model
+    const opener = m.getTab(openerTabId ?? m.activeTabId ?? '')
+    const space = opener ? m.getSpace(opener.spaceId) : undefined
+    if (!opener || !space) return false
+    if (this.peekCloseTimer) {
+      clearTimeout(this.peekCloseTimer)
+      this.peekCloseTimer = null
+      this.peek.finishClose()
+    }
+    this.peek.layout(this.contentRect) // so the card starts from its entry pose, not from zero
+    return this.peek.open(url, opener.id, space.partition)
+  }
+
+  /** Animated close: the card shrinks and the frame fades, then the view is destroyed. */
+  closePeek(): void {
+    if (!this.peek.isOpen() || this.peekCloseTimer) return
+    this.peek.close()
+    const ms = this.reduced() ? 0 : closeMs(this.core.settings)
+    this.peek.layout(this.contentRect, ms ? this.motion(false) : undefined)
+    this.peekCloseTimer = setTimeout(() => {
+      this.peekCloseTimer = null
+      this.peek.finishClose()
+    }, ms + 30)
+  }
+
+  /** Immediate close (tab/Space switch, window close). */
+  private dropPeek(): void {
+    if (this.peekCloseTimer) {
+      clearTimeout(this.peekCloseTimer)
+      this.peekCloseTimer = null
+    }
+    this.peek.finishClose()
+  }
+
+  /** Model ↔ native: attach/detach the Peek view and open/close the overlay that frames it. */
+  private syncPeek(): void {
+    if (this.peekSyncing) return this.broadcastState()
+    this.peekSyncing = true
+    try {
+      const v = this.peek.view()
+      if (this.peekAttached && this.peekAttached !== v) {
+        this.win.contentView.removeChildView(this.peekAttached)
+        this.peekAttached = null
+      }
+      const st = this.peek.state()
+      if (st && this.overlayHost.kind !== 'peek') {
+        if (this.overlayHost.isOpen) this.finishClose()
+        this.openOverlay('peek', 'navigate')
+      }
+      if (v && this.peekAttached !== v) {
+        v.setBorderRadius(this.core.settings.appearance.radius + 4)
+        this.peekAttached = v
+        this.win.contentView.addChildView(v)
+        this.peek.layout(this.contentRect, this.reduced() ? undefined : this.motion(true))
+        v.webContents.focus()
+      }
+      if (!st && this.overlayHost.kind === 'peek') this.finishClose()
+      this.broadcastState()
+    } finally {
+      this.peekSyncing = false
+    }
+  }
+
+  /** Peek → tab (or split): the same WebContents becomes a tab right after the opener. No reload. */
+  private adoptPeek(e: import('./peek/peekHost').PeekExpandEvent): void {
+    const m = this.core.model
+    if (this.peekAttached === e.view.view) {
+      this.win.contentView.removeChildView(this.peekAttached)
+      this.peekAttached = null
+    }
+    const opener = m.getTab(e.openerTabId)
+    const space = opener ? m.getSpace(opener.spaceId) : undefined
+    if (!opener || !space || space.partition !== e.partition) {
+      e.view.destroy()
+      return
+    }
+    const tab = m.createTab({ spaceId: opener.spaceId, url: e.url, activate: false })
+    if (!opener.pinned) this.tryModel(() => m.moveTab(tab.id, { parentId: opener.parentId ?? null, index: opener.order + 1 }))
+    if (e.title) m.updateTabMeta(tab.id, { title: e.title, ...(e.faviconUrl ? { faviconUrl: e.faviconUrl } : {}) })
+    // Bookkeeping before the view exists, exactly like a lazy restore.
+    this.livePartition.set(tab.id, e.partition)
+    this.runtime.set(tab.id, { ...IDLE_RUNTIME, live: true })
+    this.views.adopt(m.getTab(tab.id)!, e.partition, e.view.view)
+    if (e.target === 'split') this.openSplit(opener.id, tab.id, 'right')
+    else m.activateTab(tab.id)
   }
 
   windowControl(action: 'minimize' | 'maximize' | 'close'): void {

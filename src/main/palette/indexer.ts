@@ -8,7 +8,7 @@ export const PALETTE_ARCHIVED_LIMIT = 2000
 export const PALETTE_NOTIFY_DEBOUNCE_MS = 300
 
 export interface IndexerDeps {
-  model: { tabs: readonly Tab[]; spaces: readonly Space[]; activeSpaceId: ID | null }
+  model: { openTabs: readonly Tab[]; spaces: readonly Space[]; activeSpaceId: ID | null }
   db: {
     history: { topByFrecency(limit: number): HistoryEntry[] }
     archived: { list(o: { limit?: number; offset?: number }): ArchivedTab[] }
@@ -99,7 +99,7 @@ export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: Hist
     version,
     activeSpaceId,
     spaces: spaces.map((s) => ({ id: s.id, name: s.name, color: s.color, icon: s.icon, kind: s.kind })),
-    tabs: model.tabs.map((t) => ({
+    tabs: model.openTabs.map((t) => ({
       id: t.id,
       spaceId: t.spaceId,
       title: t.customTitle || t.title,

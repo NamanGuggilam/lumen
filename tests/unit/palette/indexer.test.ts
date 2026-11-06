@@ -44,6 +44,15 @@ describe('buildPaletteIndex', () => {
     expect(idx.actions.find((a) => a.title === 'Open settings')!.action).toEqual({ kind: 'command', id: 'settings.open' })
   })
 
+  it('snoozed tabs are not listed as open tabs', () => {
+    const { model } = setup()
+    const t = model.createTab({ url: 'https://later.example/', activate: false })
+    model.snoozeTab(t.id, Date.now() + 60_000)
+    const idx = buildPaletteIndex({ model, db, settings: DEFAULT_SETTINGS })
+    expect(idx.tabs.some((x) => x.id === t.id)).toBe(false)
+    expect(idx.tabs.length).toBe(model.openTabs.length)
+  })
+
   it('engine name follows settings', () => {
     const { model } = setup()
     const s = mergeSettings(DEFAULT_SETTINGS, { search: { engine: 'duckduckgo' } })

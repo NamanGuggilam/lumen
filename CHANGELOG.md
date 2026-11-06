@@ -1,5 +1,23 @@
 # Changelog
 
+## Phase 4 — Peek, Snooze, restore under parent, external links → Inbox (2026-11-06)
+Two agents in parallel (Peek; Snooze + restore), then integration.
+
+- **Peek:** a floating preview card over the page with a control bar (Open as tab ⌘↩, Open in split, Close).
+  - Opens when a **locked** tab follows a link to another site, and on ⌘⇧-click (both toggles in Settings).
+  - Esc or a click on the scrim closes it with the standard close motion. Switching tabs or Spaces dismisses it.
+  - "Open as tab" hands the **same WebContents** to a new tab placed right after the opener: no reload, scroll and form state kept.
+  - The Peek page is sandboxed with only the media preload, like any tab (it has no `browserAPI`, and the e2e checks this).
+- **⌘↩ is context-scoped.** It is intercepted only inside a Peek page and is not registered as a system menu key, so web apps keep their own ⌘↩ (send in Gmail/Slack).
+- **Snooze:** in the row menu, choose Snooze ▸ Later today / This evening / Tomorrow / This weekend / Next week, or pick a date and time. ⌥⌘H opens the same presets for the active tab.
+  - A snoozed tab leaves the sidebar, the palette and auto-archive, and its view is freed.
+  - When it's due, it comes back at the top of its Space with one toast ("“Title” is back · Open").
+  - The Archive popover lists snoozed tabs with "Open now". Locked tabs refuse to snooze.
+- **Restore under the old parent:** a subpage that was marked Done goes back under its parent when restored, if that parent still exists. Otherwise it goes to the top of the list.
+- **Links from other apps land in the Inbox** (`open-url`, a second instance, or argv). Non-web URLs are ignored.
+- DB migration v3 (`tabs.snoozed_until`, `archived_tabs.parent_id`). Gallery: Peek and Snooze sections.
+- Tests: unit 468 (+ snooze model/scheduler/DB, palette excludes snoozed, shortcut context scoping); e2e `peek.spec.ts` (6), `snooze.spec.ts` (4), `inbox.spec.ts` (2).
+
 ## Phase 3 — ⌘T command palette (2026-11-06)
 Two agents in parallel (search engine; palette UI), then integration.
 

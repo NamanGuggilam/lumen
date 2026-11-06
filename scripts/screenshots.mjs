@@ -52,7 +52,11 @@ for (const theme of ['light', 'dark']) {
   await ev('w => w.toggleFocusMode()')
   await ev('w => w.run("urlBar.open")'); await sleep(900)
   capture(`${theme}-6-urlbar`)
-  await ev('w => w.closeOverlay()'); await ev('w => w.run("space.3")'); await sleep(900)
+  await ev('w => w.closeOverlay()'); await sleep(400)
+  await refocus(); await ev('w => w.openPeek("https://en.wikipedia.org/wiki/Event_horizon")'); await sleep(3500)
+  capture(`${theme}-8-peek`)
+  await ev('w => w.closePeek()'); await sleep(600)
+  await ev('w => w.run("space.3")'); await sleep(900)
   capture(`${theme}-7-empty`)
   await app.close()
 }

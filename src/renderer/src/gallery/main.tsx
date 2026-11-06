@@ -10,6 +10,8 @@ import { Greeting } from '../chrome/Greeting'
 import { EdgeSection } from './sections/EdgeSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
+import { PeekSection } from './sections/PeekSection'
+import { SnoozeSection } from './sections/SnoozeSection'
 import { SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
 import { SplitSection } from './sections/SplitSection'
@@ -146,6 +148,14 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Settings controls">
         <SettingsSection />
+      </Section>
+
+      <Section title="Peek (link preview)">
+        <PeekSection />
+      </Section>
+
+      <Section title="Snooze">
+        <SnoozeSection />
       </Section>
 
       <Section title="Split view">

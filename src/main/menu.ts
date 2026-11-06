@@ -1,6 +1,7 @@
 import { app, Menu, type MenuItemConstructorOptions } from 'electron'
 import { BRAND } from '../shared/brand'
 import { COMMAND_IDS, COMMANDS, type CommandId } from '../shared/commands'
+import { CONTEXT_COMMANDS } from './shortcuts'
 
 export interface DevMenu {
   slowMotion: boolean
@@ -12,6 +13,9 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
   const item = (id: CommandId): MenuItemConstructorOptions => ({
     label: COMMANDS[id].label,
     accelerator: bindings[id] || undefined,
+    // Context commands (⌘↩ for Peek) are shown but never grabbed system-wide: the dispatcher's
+    // before-input-event hook handles them only where they apply, so pages keep their own ⌘↩.
+    ...(CONTEXT_COMMANDS.has(id) ? { registerAccelerator: false } : {}),
     click: () => dispatch(id),
   })
   const inMenu = (menu: string) => COMMAND_IDS.filter((id) => COMMANDS[id].menu === menu).map(item)

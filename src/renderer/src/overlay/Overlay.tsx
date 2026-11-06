@@ -3,6 +3,7 @@ import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
 import { DropZones } from './DropZones'
+import { PeekFrame } from './peek/PeekFrame'
 import { PaletteHost } from './PaletteHost'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy } from '../icons'
@@ -43,6 +44,8 @@ export function Overlay() {
 
   if (open.kind === 'dropzones')
     return <DropZones active={open.dropzone ?? null} contentRect={open.contentRect} edgeFraction={open.edgeFraction} />
+
+  if (open.kind === 'peek') return <PeekLayer />
 
   if (open.kind === 'sidebar') {
     return (
@@ -210,5 +213,24 @@ function SlidingPanel({ seq, children }: { seq: number; children: ReactNode }) {
     >
       {children}
     </div>
+  )
+}
+
+/** Peek: scrim + card shadow + control bar; the native page view sits above this, inside `cardRect`. */
+function PeekLayer() {
+  const peek = useUi((s) => s.state?.peek ?? null)
+  if (!peek?.cardRect || !peek.barRect) return null
+  return (
+    <PeekFrame
+      title={peek.title}
+      url={peek.url}
+      faviconUrl={peek.faviconUrl}
+      cardRect={peek.cardRect}
+      barRect={peek.barRect}
+      closing={peek.phase === 'closing'}
+      onExpand={() => api.invoke('peek:expand', { target: 'tab' })}
+      onSplit={() => api.invoke('peek:expand', { target: 'split' })}
+      onClose={() => api.invoke('peek:close')}
+    />
   )
 }
