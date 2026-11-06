@@ -1,5 +1,62 @@
 # Changelog
 
+## Phase 2.75 — SigmaOS interaction model, auto-hiding sidebars, right panel (2026-11-06)
+The look is unchanged (Phase 2.5 design system). The setup and interaction model now follow SigmaOS.
+Research: `docs/research/sigmaos/` (4 agents → SIGMAOS-SPEC.md, GAP-ANALYSIS.md). DRM: `docs/research/DRM.md`, `docs/DRM-SETUP.md`.
+Built by five parallel agents in worktrees (edge reveal · tabs-as-tasks model/storage · sidebar UI · right panel + Now Playing · split + suspension), then integrated.
+
+**Platform**
+- **castLabs Electron 45.2.1+wvcus** (Widevine) as its own commit. Widevine is available on Spotify/Apple Music/SoundCloud/YouTube Music pages; the component installs on first launch (~1.6s, never blocks offline). EVS signing script + steps are in `docs/DRM-SETUP.md`.
+
+**Auto-hiding sidebars (one shared edge-reveal system)**
+- Left tab sidebar and right panel each have two modes: **auto-hide** (default; reveal after 120ms at the edge, hide 300ms after leaving, floats over the page with no reflow) and **pinned** (page card shrinks).
+- Never hides mid-drag, while typing, renaming, or with a menu/popover open.
+- 4px glass edge hints (setting).
+- ⌘S / ⌥⌘S cycle hidden → peek → pinned; hold to peek.
+- Mode and width persist.
+
+**Tabs as tasks**
+- **Done** is the one dismissal: ⌘W and ✓ archive. "Close without archiving" discards. ⌘⇧T brings back the latest Done or closed tab (survives restarts).
+- **Locked** = the old pinned: tile grid, home URL. Locked tabs refuse Done/⌘W with "Locked · Unlock" and never auto-archive or suspend.
+- **Subpages replace folders**: one level, collapsible, indent/outdent (⌥⌘→/←), ⇧+click opens a link in split. Existing folders are migrated (first tab becomes the parent, named after the folder).
+- Rename (double-click/F2), Move to Space (menu, drag onto a chip, ⇧⌘M).
+
+**Spaces**
+- Space row at the top (emoji chips + name).
+- Built-in **Inbox** for links from other apps.
+- **Private Spaces** (in-memory partition).
+- Next/previous Space ⌥⌘↓/↑, reorder ⌥⇧⌘↑/↓.
+- **Archive** popover with search + Restore.
+
+**Right panel**
+- Web panels with a switcher strip, "+" to add any site, rename/reorder/remove.
+- Shared `persist:panels` partition across Spaces, background throttling off, never discarded.
+- **Music** panel by default (preset **Spotify**; YouTube Music / Apple Music / SoundCloud / custom).
+- **Now Playing pill**: an isolated-world media preload reads only Media Session metadata/state on one channel. Play/pause act on media elements; "next" uses site shortcuts (YT Music Shift+N, Spotify ⌘→) or seek-to-end.
+
+**Split view, focus, suspension**
+- Split: 2–4 cards with 8px gaps, resizable gutters, swap/close from the sidebar row menu, drag a tab to the page edge, persisted per Space.
+- Focus mode (⇧⌘F) hides both sidebars.
+- Idle tabs suspend after 30 min and restore their scroll position. Locked, audible and panel views are exempt.
+
+**Google sign-in compatibility**
+- Clean Chrome UA everywhere (every partition).
+- On `accounts.google.com` only: Firefox 159 UA in the header and `navigator.userAgent`, no Sec-CH-UA. Chrome is restored on leaving.
+- Setting `advanced.googleSignInCompat` (default on). Settings schema v3.
+
+**Fixed during integration**
+- Sandboxed preloads were bundled with a shared chunk they can't `require` (both would have failed to load). Split shared constants into dependency-free modules, with a regression test.
+- Focus-race flakes in e2e: re-take focus per test, plus a `testCursor` seam for edge tests.
+
+**Tests**: 315 unit + 25 e2e, including:
+- security: page globals identical to a preload-less view; preloads self-contained
+- edge brush-vs-dwell and holds
+- tabs-as-tasks lifecycle
+- panels
+- user-agent tests on the real network
+
+Plus `scripts/verify-music.mjs` (network check: music survives hide/Space switches/tab churn; pill controls work).
+
 ## Phase 2.5 — Design pass (2026-11-05)
 A design system first (`src/renderer/src/styles/tokens.css`), then everything restyled on top of it. The only behaviour additions are the ones the brief asked for: the hover Done ✓ action, the greeting page, and moving toasts to the bottom centre.
 

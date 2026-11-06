@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 2
+export const SETTINGS_VERSION = 3
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -112,6 +112,15 @@ export const SettingsSchema = z.object({
       name: z.string().max(60).default(''),
     })
     .prefault({}),
+  advanced: z
+    .object({
+      /**
+       * "Use compatibility mode for Google sign-in": on accounts.google.com only, present as
+       * Firefox (UA + no client hints) because Google blocks sign-in from embedded Chromium.
+       */
+      googleSignInCompat: z.boolean().default(true),
+    })
+    .prefault({}),
   startup: z
     .object({
       homeUrl: z.string().default('https://www.google.com'),
@@ -134,6 +143,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     else if (sidebar.collapsed === false && sidebar.mode === undefined) sidebar.mode = 'auto'
     return { ...s, sidebar, version: 2 }
   },
+  // v2 → v3: adds `advanced` (defaults fill it in).
+  2: (s) => ({ ...s, version: 3 }),
 }
 
 /**

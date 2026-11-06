@@ -17,7 +17,8 @@ import { ModelError } from './model'
 import { createElectronPanelFactories } from './panels/electronViews'
 import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
-import { getSession } from './sessions'
+import { attachGoogleSignInCompat } from './compat/googleSignIn'
+import { getSession, getUaPolicy } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
 import type { LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
@@ -167,7 +168,11 @@ export class BrowserWindowController {
         const tab = core.model.createTab({ spaceId: opener.spaceId, url, activate: false })
         this.openSplit(opener.id, tab.id, 'right')
       },
-      attachInput: (wc) => deps.shortcuts.attach(wc),
+      attachInput: (wc) => {
+        deps.shortcuts.attach(wc)
+        const ua = getUaPolicy()
+        if (ua) attachGoogleSignInCompat(wc, ua)
+      },
     })
 
     // ── right panel: web panels (Music by default), shared partition, never discarded ──
@@ -190,7 +195,11 @@ export class BrowserWindowController {
         const h = factories.createView(def, cb)
         // Shortcuts (⌘S, ⌥⌘S, ⌘T…) must work while a panel page has focus.
         const wc = (h.view as WebContentsView).webContents
-        if (wc) deps.shortcuts.attach(wc)
+        if (wc) {
+          deps.shortcuts.attach(wc)
+          const ua = getUaPolicy()
+          if (ua) attachGoogleSignInCompat(wc, ua) // e.g. "Sign in with Google" inside the Spotify panel
+        }
         return h
       },
       createFrame: () => factories.createFrame(),

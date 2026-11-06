@@ -1,6 +1,8 @@
 import { app, BrowserWindow, components } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
+import { cleanUserAgent } from './compat/userAgent'
+import { setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
@@ -9,9 +11,12 @@ import { ShortcutDispatcher } from './shortcuts'
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
 
 // Sites sniff "Electron/" and the app name to block embedded browsers; present as plain Chrome.
-app.userAgentFallback = app.userAgentFallback
-  .replace(/\sElectron\/\S+/, '')
-  .replace(new RegExp(`\\s${app.getName()}\\/\\S+`, 'i'), '')
+app.userAgentFallback = cleanUserAgent(app.userAgentFallback, [app.getName(), 'Lumen', 'Electron'])
+setUaPolicy({
+  chromeUA: app.userAgentFallback,
+  compat: () => core?.settings.advanced.googleSignInCompat ?? true,
+  platform: process.platform,
+})
 
 process.on('uncaughtException', (err) => console.error('[main] uncaught', err))
 process.on('unhandledRejection', (err) => console.error('[main] unhandled rejection', err))
