@@ -9,7 +9,6 @@ import { PinnedGrid } from './PinnedGrid'
 import { SpaceBar } from './SpaceBar'
 import { TabList } from './TabList'
 import { createSwipeDetector } from './swipe'
-import { Toasts } from './Toasts'
 import './sidebar.css'
 
 export type { SidebarActions } from './actions'
@@ -97,7 +96,6 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
         style={{ width: sidebar.width, '--space-tint': space.color } as CSSProperties}
         aria-label="Sidebar"
       >
-        <div className="sb-tint" />
         <TopBar />
         <div
           className="sb-body no-drag"
@@ -113,7 +111,6 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
             <TabList view={view} spaceId={activeSpaceId} />
           </div>
         </div>
-        <Toasts />
         <SpaceBar />
         <ResizeHandle />
         {drag && (

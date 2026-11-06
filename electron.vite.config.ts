@@ -12,6 +12,7 @@ export default defineConfig({
         input: {
           chrome: resolve(__dirname, 'src/renderer/chrome.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+          gallery: resolve(__dirname, 'src/renderer/gallery.html'),
         },
       },
     },

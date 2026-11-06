@@ -52,7 +52,7 @@ export function archiveTabs(model: BrowserModel, ids: ID[], reason: ArchivedTab[
   })
 }
 
-/** "N tabs archived · Restore". Returns null for an empty list (nothing to show). */
+/** Toast "N tabs archived" (the UI appends the "· Restore" action). Returns null for an empty list (nothing to show). */
 export function buildArchiveToast(archived: readonly ArchivedTab[], id?: string): Toast | null {
   if (archived.length === 0) return null
   const n = archived.length
@@ -60,7 +60,7 @@ export function buildArchiveToast(archived: readonly ArchivedTab[], id?: string)
   return {
     id: id ?? `archived-${first.archivedAt}-${first.id}`,
     kind: 'archived',
-    text: `${n} ${n === 1 ? 'tab' : 'tabs'} archived · Restore`,
+    text: `${n} ${n === 1 ? 'tab' : 'tabs'} archived`,
     archivedIds: archived.map((a) => a.id),
   }
 }

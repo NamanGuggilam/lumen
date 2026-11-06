@@ -1,5 +1,38 @@
 # Changelog
 
+## Phase 2.5 — Design pass (2026-11-05)
+A design system first (`src/renderer/src/styles/tokens.css`), then everything restyled on top of it. The only behaviour additions are the ones the brief asked for: the hover Done ✓ action, the greeting page, and moving toasts to the bottom centre.
+
+**System**
+- Tokens for every colour, radius, space, shadow, font and motion value. Light/dark per the brief, and `.theme-light` / `.theme-dark` scopes so both render side by side.
+- Inter + Newsreader bundled locally (`@fontsource-variable`). Serif only for the greeting and calm moments. 11px/600 caps only for tiny section headers.
+- Lucide icons at 16px with a 1.5px stroke everywhere.
+- Motion: 180ms `cubic-bezier(0.2, 0, 0, 1)`, fades plus 6px nudges only, zeroed under reduced motion.
+- `/design-gallery` dev page (`LUMEN_GALLERY=1 npm run dev`, or `node scripts/gallery-shot.mjs out.png`) renders every component in light and dark, with live WCAG contrast readouts. `scripts/screenshots.mjs` captures the real app.
+
+**Structure**
+- The page floats as a card: 8px inset on outer edges, 10px radius, 1px hairline, soft shadow. Main computes the native view rect to sit exactly inside the card (`contentRect`, `setBorderRadius`). New settings: `appearance.pageInset` (0 = edge to edge) and `appearance.radius`.
+- The window background is warm ivory glass over vibrancy with a faint Space tint. The sidebar has no border and flows into it.
+
+**Components**
+- **Tab rows**: borderless, hover tint, active = raised pill + 13/500 + 2px Space-colour marker. Done ✓ and × appear on hover. Unloaded tabs show a readable name from the URL path ("Kerr metric") instead of a raw URL.
+- **Pinned tiles**: 44px soft tiles with a hairline. Active gets a 1px accent ring + soft halo.
+- **Space switcher**: small dots + the current Space name (12px secondary).
+- **Header nav**: quiet icon buttons, tertiary until hover. Traffic lights centred on the header row.
+- **Toasts**: bottom-centre surface cards (radius 14) in a small passive overlay that never takes focus, steps aside for the URL bar/palette and comes back.
+- **Empty Space**: serif "Good evening, {name}" + date. `profile.name` setting added (onboarding/settings UI come later).
+- **Space palette**: muted, earthy (sage, clay, slate blue, sand, dusty rose, plum, moss, ink). Seeds use slate blue / sage / clay.
+
+**Deviations from the brief (to meet WCAG AA, which the brief also requires)**
+- `--text-tertiary`: #9A968D → #726E65 (light, 2.7→4.6:1). #75726B → #8F8C85 (dark, 3.2→5.1:1). The brief values are kept as `--text-disabled`.
+- Accent as small text or a filled button uses `--accent-text` #BD5836 (4.55:1). Rings, dots, markers and the progress line keep #C96442.
+
+**Bugs fixed**
+- The toast read "Restore · Restore".
+- Overlay messages sent before the overlay page loaded were dropped, which lost the launch-time archive toast.
+
+**Tests**: 155 unit, 14 e2e. Two e2e assertions hardcoded "collapsed page starts at x = 0"; they now assert the card geometry.
+
 ## Phase 2 — Tabs & Spaces (2026-11-05)
 Built with parallel agents: two researchers (Arc and SigmaOS layout, see `docs/research/DESIGN-NOTES.md`) and three builders in isolated worktrees (SQLite storage, pure tab/Space model + auto-archive, sidebar UI). I integrated their work.
 

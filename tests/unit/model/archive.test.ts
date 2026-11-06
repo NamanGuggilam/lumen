@@ -168,8 +168,8 @@ describe('archiveTabs / toast / restore', () => {
   it('toast text', () => {
     const rec = (id: string) => ({ id, spaceId: 's', url: 'u', title: 't', archivedAt: 5, reason: 'auto' as const })
     expect(buildArchiveToast([])).toBeNull()
-    expect(buildArchiveToast([rec('a')])).toMatchObject({ kind: 'archived', text: '1 tab archived · Restore', archivedIds: ['a'] })
-    expect(buildArchiveToast([rec('a'), rec('b'), rec('c')])!.text).toBe('3 tabs archived · Restore')
+    expect(buildArchiveToast([rec('a')])).toMatchObject({ kind: 'archived', text: '1 tab archived', archivedIds: ['a'] })
+    expect(buildArchiveToast([rec('a'), rec('b'), rec('c')])!.text).toBe('3 tabs archived')
     expect(buildArchiveToast([rec('a')], 'tid')!.id).toBe('tid')
   })
   it('restoreArchived returns the tab fresh (not instantly re-archivable)', () => {

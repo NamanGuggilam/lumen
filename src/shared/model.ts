@@ -117,10 +117,19 @@ export interface BrowserSnapshot {
 
 /** First-run seed. Colours are the agreed defaults; users can edit/delete. */
 export const SEED_SPACES: { name: string; color: string; icon: string }[] = [
-  { name: 'Physics', color: '#7c6cff', icon: '⚛️' },
-  { name: 'Apps', color: '#2bb673', icon: '🧩' },
-  { name: 'School', color: '#f08c3a', icon: '🎓' },
+  { name: 'Physics', color: '#6b7f99', icon: '⚛️' }, // slate blue
+  { name: 'Apps', color: '#8a9a7b', icon: '🧩' }, // sage
+  { name: 'School', color: '#b5735a', icon: '🎓' }, // clay
 ]
 
-/** Swatches offered by the Space colour picker (custom hex also allowed). */
-export const SPACE_PALETTE = ['#7c6cff', '#4c8dff', '#22b8cf', '#2bb673', '#a3c14a', '#f0b429', '#f08c3a', '#e5484d', '#e0569b', '#8e8e9a']
+/** Muted, earthy swatches for the Space colour picker (custom hex also allowed). */
+export const SPACE_PALETTE = [
+  '#8a9a7b', // sage
+  '#b5735a', // clay
+  '#6b7f99', // slate blue
+  '#c2a878', // sand
+  '#b9848c', // dusty rose
+  '#8a6a8c', // plum
+  '#6f7a4a', // moss
+  '#3f4756', // ink
+]

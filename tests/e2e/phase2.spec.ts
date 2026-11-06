@@ -134,7 +134,7 @@ test('auto-archive: a tab unfocused for 13h is archived on next launch, with a t
   let after = await snap()
   expect(after.tabs.find((t: any) => t.id === bg.id)).toBeUndefined()
   expect(after.toasts).toHaveLength(1)
-  expect(after.toasts[0].text).toBe('1 tab archived · Restore')
+  expect(after.toasts[0].text).toBe('1 tab archived')
   expect(after.toasts[0].archivedIds).toEqual([bg.id])
   // pinned tab ("Home") is older than nothing but must survive regardless
   expect(after.tabs.some((t: any) => t.pinned)).toBe(true)
@@ -148,7 +148,7 @@ test('auto-archive: a tab unfocused for 13h is archived on next launch, with a t
 test('collapsed sidebar: hover-reveal floats over only the sidebar strip, page stays interactive', async () => {
   await ev('w => w.setSidebar({ collapsed: true })')
   const width = await ev<number>('w => w.sidebar.width')
-  expect(await ev<number>('w => w.activeLive().view.getBounds().x')).toBe(0)
+  expect(await ev<number>('w => w.activeLive().view.getBounds().x')).toBe(await ev<number>('(w, core) => core.settings.appearance.pageInset + 1'))
 
   // The cursor watcher calls this after 150ms on the edge; we can't move the OS cursor in CI.
   await ev('w => w.openOverlay("sidebar")')

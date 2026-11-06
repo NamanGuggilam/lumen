@@ -117,7 +117,9 @@ test('sidebar toggle gives the page the full width', async () => {
   const before = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
   await w('w => w.run("sidebar.toggle")')
   const after = await w<{ x: number; width: number }>('w => w.activeLive().view.getBounds()')
-  expect(after.x).toBe(0)
+  // Page card: collapsed → only the outer inset (+1px hairline) remains on the left.
+  expect(after).toEqual(await w('w => w.contentRect'))
+  expect(after.x).toBe(await w<number>('w => w.core.settings.appearance.pageInset + 1'))
   expect(after.width).toBeGreaterThan(before.width)
   await w('w => w.run("sidebar.toggle")')
   expect((await w<{ x: number }>('w => w.activeLive().view.getBounds()')).x).toBe(before.x)

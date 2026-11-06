@@ -34,14 +34,18 @@ export function SpaceBar() {
               setEditor({ kind: 'edit', id: s.id })
             }}
           >
-            {s.icon ? <span className="sb-dot-emoji">{s.icon}</span> : <span className="sb-dot-core" />}
+            <span className="sb-dot-core" />
           </button>
         ))}
         <button className="icon-btn sb-dot-add" title="New Space" aria-label="New Space" onClick={() => setEditor({ kind: 'create' })}>
           <IconPlus />
         </button>
       </div>
-      {snapshot.settings.sidebar.showSpaceNames && active && <span className="sb-space-name">{active.name}</span>}
+      {snapshot.settings.sidebar.showSpaceNames && active && (
+        <span className="sb-space-name" title={active.name}>
+          {active.name}
+        </span>
+      )}
       {editor && (
         <SpaceEditor
           key={editor.kind === 'edit' ? editor.id : 'create'}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
+import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy } from '../icons'
 import { useSidebarActions } from '../sidebarActions'
 import { useUi } from '../stores/ui'
@@ -34,6 +35,8 @@ export function Overlay() {
   const r = open.contentRect
   const close = () => api.invoke('overlay:close')
   const glass = open.style === 'glass'
+
+  if (open.kind === 'toast') return <ToastLayer />
 
   if (open.kind === 'sidebar') {
     return (
@@ -124,6 +127,19 @@ function FloatingSidebar() {
   return (
     <div className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
       <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} focused />
+    </div>
+  )
+}
+
+/** Bottom-centre toast stack (the overlay view is sized to just this strip). */
+function ToastLayer() {
+  const toasts = useUi((s) => s.state?.toasts ?? [])
+  const actions = useSidebarActions()
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <ToastCard key={t.id} toast={t} actions={actions} />
+      ))}
     </div>
   )
 }

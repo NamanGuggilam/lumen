@@ -7,6 +7,7 @@
 .page-backdrop {
   position: absolute;
   overflow: hidden;
+  border-radius: calc(var(--radius-card) - 1px);
 }
 .snapshot {
   position: absolute;
@@ -14,7 +15,7 @@
   width: 100%;
   height: 100%;
   object-fit: fill;
-  filter: blur(calc(var(--blur) * 0.25));
+  filter: blur(calc(var(--blur) * 0.2)) saturate(1.1);
   transform: scale(1.02);
   animation: fade-in var(--dur) var(--ease);
 }
@@ -25,20 +26,22 @@
   animation: fade-in var(--dur) var(--ease);
 }
 
+/* Floating card: palette, URL bar, Peek, dialogs. */
 .card {
   position: absolute;
   transform: translateX(-50%);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-overlay);
-  border: 0.5px solid var(--glass-border);
-  animation: pop-in var(--dur) var(--ease);
+  border-radius: var(--radius-dialog);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  animation: card-in var(--dur) var(--ease);
 }
 .card.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--blur)) saturate(1.7);
+  background: rgb(from var(--surface) r g b / 0.86);
+  backdrop-filter: blur(var(--blur)) saturate(1.4);
 }
 .card.solid {
-  background: var(--glass-solid);
+  background: var(--surface);
 }
 
 .urlbar {
@@ -46,7 +49,7 @@
   align-items: center;
   gap: var(--space-2);
   height: 52px;
-  padding: 0 var(--space-2) 0 var(--space-4);
+  padding: 0 var(--space-2) 0 var(--space-5);
 }
 .urlbar-input {
   flex: 1;
@@ -55,16 +58,17 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--fg);
+  color: var(--text);
   font: inherit;
-  font-size: calc(var(--font-size) + 3px);
+  font-size: var(--font-size-lg);
+  letter-spacing: var(--tracking);
   user-select: text;
 }
 .urlbar-input::placeholder {
-  color: var(--fg-faint);
+  color: var(--text-tertiary);
 }
 .urlbar-input::selection {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
 }
 
 @keyframes fade-in {
@@ -72,10 +76,10 @@
     opacity: 0;
   }
 }
-@keyframes pop-in {
+@keyframes card-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-6px) scale(0.98);
+    transform: translateX(-50%) translateY(calc(var(--nudge) * -1));
   }
 }
 
@@ -84,21 +88,22 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  box-shadow: var(--shadow-overlay);
   animation: slide-in var(--dur) var(--ease);
 }
 .snapshot.strong {
-  filter: blur(var(--blur)) saturate(1.6);
+  filter: blur(var(--blur)) saturate(1.3);
   transform: scale(1.1);
 }
 .sidebar-float-glass {
   position: absolute;
   inset: 0;
-  background: var(--glass-bg);
+  background:
+    linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-alpha) * 100%), transparent) 0 0),
+    rgb(var(--bg-rgb) / 0.9);
+  border-right: 1px solid var(--hairline);
 }
 .sidebar-float-glass.solid {
-  background: var(--glass-solid);
+  background: var(--bg);
 }
 .sidebar-float-inner {
   position: absolute;
@@ -107,7 +112,7 @@
 }
 @keyframes slide-in {
   from {
-    transform: translateX(-12px);
+    transform: translateX(calc(var(--nudge) * -2));
     opacity: 0;
   }
 }

@@ -14,11 +14,14 @@ export function useTheme(): void {
     if (a.theme === 'system') delete root.dataset.theme
     else root.dataset.theme = a.theme
     root.dataset.density = a.density
+    root.dataset.card = a.pageInset > 0 ? 'on' : 'off'
     if (a.reduceMotion === 'system') delete root.dataset.reduceMotion
     else root.dataset.reduceMotion = String(a.reduceMotion === 'on')
+    if (a.accent) root.style.setProperty('--accent', a.accent)
+    else root.style.removeProperty('--accent')
     const vars: Record<string, string> = {
-      '--accent': a.accent,
       '--user-radius': `${a.radius}px`,
+      '--user-page-inset': `${a.pageInset}px`,
       '--user-blur': `${a.glass.blur}px`,
       '--user-tint': String(a.glass.tintOpacity),
       '--user-font': a.font.ui,

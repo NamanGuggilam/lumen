@@ -38,20 +38,21 @@ export class OverlayHost {
   }
 
   /** Returns the sequence number for this opening (used to match async snapshot/paint acks). */
-  open(kind: OverlayKind): number {
+  open(kind: OverlayKind, opts: { focus?: boolean } = {}): number {
     this.current = kind
     this.seq++
     this.surface.bringToFront()
     this.surface.setVisible(true)
-    this.surface.focus()
+    if (opts.focus ?? true) this.surface.focus()
     return this.seq
   }
 
-  close(): void {
+  /** `refocus: false` for passive overlays (toasts) that never took focus. */
+  close(opts: { refocus?: boolean } = {}): void {
     if (this.current === null && !this.surface.getVisible()) return
     this.current = null
     this.surface.setVisible(false)
-    this.focusTarget()?.focus()
+    if (opts.refocus ?? true) this.focusTarget()?.focus()
   }
 
   get currentSeq(): number {

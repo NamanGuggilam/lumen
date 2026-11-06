@@ -1,0 +1,233 @@
+/**
+ * /design-gallery — dev-only page that renders every UI component in light and
+ * dark, side by side, using the real components and class names. Open with
+ * `LUMEN_GALLERY=1 npm run dev`. Screenshots: `node scripts/gallery-shot.mjs`.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Toast } from '../../../shared/model'
+import { Greeting } from '../chrome/Greeting'
+import { Sidebar } from '../chrome/sidebar'
+import type { SidebarActions } from '../chrome/sidebar/actions'
+import { MOCK_SNAPSHOT } from '../chrome/sidebar/mock'
+import { ToastCard } from '../chrome/sidebar/Toasts'
+import { IconBack, IconCheck, IconClose, IconCopy, IconDone, IconForward, IconGlobe, IconReload, IconVolume } from '../icons'
+import '../styles/base.css'
+import '../chrome/chrome.css'
+import '../overlay/overlay.css'
+import './gallery.css'
+
+const noop = () => {}
+const actions = new Proxy({}, { get: () => noop }) as SidebarActions
+const snapshot = { ...MOCK_SNAPSHOT, toasts: [], sidebar: { width: 260, collapsed: false } }
+const toast: Toast = { id: 't', kind: 'archived', text: '3 tabs archived', archivedIds: [] }
+const fav = (hue: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="hsl(${hue} 35% 52%)"/></svg>`)}`
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="g-section">
+      <h2 className="caps">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Row({ state, title, hue }: { state: string; title: string; hue: number }) {
+  const active = state.includes('active')
+  return (
+    <div className={`sb-row title-truncate ${state}`}>
+      {active && <span className="sb-marker" />}
+      <span className="sb-favicon">
+        <img src={fav(hue)} alt="" />
+      </span>
+      <span className="sb-title">{title}</span>
+      <span className="sb-actions">
+        {state.includes('audible') && (
+          <button className="sb-act sb-act-sound">
+            <IconVolume />
+          </button>
+        )}
+        <button className="sb-act sb-act-hover">
+          <IconDone />
+        </button>
+        <button className="sb-act sb-act-hover">
+          <IconClose />
+        </button>
+      </span>
+      {state.includes('loading') && <span className="sb-progress loading" style={{ transform: 'scaleX(0.55)' }} />}
+    </div>
+  )
+}
+
+/** Live WCAG contrast of the panel's own tokens, so regressions are visible. */
+function Contrast() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [rows, setRows] = useState<[string, string][]>([])
+  useEffect(() => {
+    const cs = getComputedStyle(ref.current!)
+    const rgb = (v: string) => {
+      const c = document.createElement('canvas').getContext('2d')!
+      c.fillStyle = cs.getPropertyValue(v).trim()
+      const h = c.fillStyle as string
+      return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+    }
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p)
+      return ((x! + 0.05) / (y! + 0.05)).toFixed(2)
+    }
+    setRows(
+      [
+        ['--text', '--bg'],
+        ['--text-secondary', '--bg'],
+        ['--text-tertiary', '--bg'],
+        ['--text-tertiary', '--surface'],
+        ['--accent-text', '--surface'],
+        ['--on-accent', '--accent-text'],
+      ].map(([a, b]) => [`${a} on ${b}`, ratio(a!, b!)]),
+    )
+  }, [])
+  return (
+    <div ref={ref} className="g-contrast tnum">
+      {rows.map(([k, v]) => (
+        <div key={k} className={Number(v) >= 4.5 ? 'pass' : 'fail'}>
+          <span>{k}</span>
+          <span>
+            {v}:1 {Number(v) >= 4.5 ? 'AA' : '✗'}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Panel({ theme }: { theme: 'light' | 'dark' }) {
+  return (
+    <div className={`g-panel theme-${theme}`}>
+      <h1 className="g-title serif">{theme === 'light' ? 'Light' : 'Dark'}</h1>
+
+      <Section title="Window">
+        <div className="g-window shell side-left">
+          <div className="window-glass" />
+          <Sidebar snapshot={snapshot} actions={actions} focused />
+          <main className="content-slot">
+            <div className="page-card">
+              <Greeting name="Naman" />
+            </div>
+          </main>
+        </div>
+      </Section>
+
+      <Section title="Tab rows">
+        <div className="g-rows">
+          <Row state="" title="Default — arXiv listing" hue={20} />
+          <Row state="force-hover" title="Hover — shows Done and close" hue={140} />
+          <Row state="active" title="Active — raised pill + marker" hue={210} />
+          <Row state="active loading" title="Active, loading" hue={260} />
+          <Row state="asleep" title="Asleep (not loaded yet)" hue={40} />
+          <Row state="audible" title="Playing audio" hue={330} />
+        </div>
+      </Section>
+
+      <Section title="Pinned tiles">
+        <div className="sb-pinned g-pinned" style={{ ['--cols' as string]: 3 }}>
+          <div className="sb-tile">
+            <span className="sb-favicon">
+              <img src={fav(20)} alt="" />
+            </span>
+          </div>
+          <div className="sb-tile active">
+            <span className="sb-favicon">
+              <img src={fav(210)} alt="" />
+            </span>
+          </div>
+          <div className="sb-tile">
+            <span className="sb-favicon">
+              <img src={fav(140)} alt="" />
+            </span>
+            <span className="sb-away-dot" />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Toast">
+        <div className="g-toast">
+          <ToastCard toast={toast} actions={actions} />
+        </div>
+      </Section>
+
+      <Section title="Buttons">
+        <div className="g-line">
+          <button className="btn btn-primary">Restore</button>
+          <button className="btn btn-secondary">Cancel</button>
+          <button className="btn btn-ghost">Skip</button>
+          <button className="link">Restore</button>
+        </div>
+        <div className="g-line">
+          <button className="icon-btn">
+            <IconBack />
+          </button>
+          <button className="icon-btn">
+            <IconForward />
+          </button>
+          <button className="icon-btn">
+            <IconReload />
+          </button>
+          <button className="icon-btn force-hover">
+            <IconCopy />
+          </button>
+          <button className="icon-btn" disabled>
+            <IconGlobe />
+          </button>
+          <button className="icon-btn">
+            <IconCheck />
+          </button>
+        </div>
+      </Section>
+
+      <Section title="Inputs">
+        <div className="g-line">
+          <input className="input" placeholder="Search or enter address" />
+          <input className="input force-focus" defaultValue="Physics" />
+        </div>
+      </Section>
+
+      <Section title="URL bar">
+        <div className="g-urlbar">
+          <form className="urlbar card solid">
+            <input className="urlbar-input" defaultValue="https://en.wikipedia.org/wiki/Kerr_metric" />
+            <button type="button" className="icon-btn">
+              <IconCopy />
+            </button>
+          </form>
+        </div>
+      </Section>
+
+      <Section title="Type">
+        <div className="g-type">
+          <p className="serif g-serif">Good evening, Naman</p>
+          <p>Body 13 / 400 — The innermost stable circular orbit.</p>
+          <p style={{ fontWeight: 500 }}>Body 13 / 500 — active row title</p>
+          <p className="g-secondary">Secondary — desmos.com/calculator</p>
+          <p className="g-tertiary tnum">Tertiary — Thursday, November 5 · 12:30</p>
+          <p className="caps">Section header</p>
+        </div>
+      </Section>
+
+      <Section title="Contrast (WCAG)">
+        <Contrast />
+      </Section>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <div className="g-root">
+    <Panel theme="light" />
+    <Panel theme="dark" />
+  </div>,
+)

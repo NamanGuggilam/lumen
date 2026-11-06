@@ -39,7 +39,7 @@ export class ViewManager {
   }
 
   /** Attach exactly these tabs at these rects; detach everything else. */
-  show(panes: { id: ID; rect: Rect }[]): void {
+  show(panes: { id: ID; rect: Rect }[], radius = 0): void {
     const want = new Set(panes.map((p) => p.id))
     for (const id of this.attached) {
       if (!want.has(id)) {
@@ -52,6 +52,7 @@ export class ViewManager {
       if (!lt) continue
       if (!this.attached.has(id)) this.parent.addChildView(lt.view, 1)
       lt.view.setBounds(rect)
+      lt.view.setBorderRadius(radius)
       lt.view.setVisible(!lt.runtime.crashed)
     }
     this.attached = new Set([...want].filter((id) => this.live.has(id)))

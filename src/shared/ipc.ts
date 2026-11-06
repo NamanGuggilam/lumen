@@ -11,7 +11,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar'
+export type OverlayKind = 'url' | 'sidebar' | 'toast'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -39,6 +39,7 @@ export interface InvokeMap {
   'tab:create': [{ url?: string; spaceId?: ID; folderId?: ID; activate?: boolean }, void]
   'tab:activate': [{ tabId: ID }, void]
   'tab:close': [{ tabId: ID }, void]
+  'tab:archive': [{ tabId: ID }, void]
   'tab:move': [{ tabId: ID; spaceId?: ID; folderId?: ID | null; pinned?: boolean; index: number }, void]
   'tab:pin': [{ tabId: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
@@ -85,6 +86,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'tab:create',
   'tab:activate',
   'tab:close',
+  'tab:archive',
   'tab:move',
   'tab:pin',
   'tab:unpin',

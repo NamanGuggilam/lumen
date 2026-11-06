@@ -1,0 +1,121 @@
+html,
+body,
+#root {
+  overflow: auto;
+  height: auto;
+  user-select: text;
+}
+.g-root {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.g-panel {
+  padding: var(--space-8);
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.g-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--weight-regular);
+}
+.g-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.g-section h2 {
+  margin: 0;
+}
+.g-window {
+  position: relative;
+  height: 560px;
+  border-radius: var(--radius-dialog);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--hairline);
+  background: var(--bg);
+}
+.g-window .sb-root {
+  -webkit-app-region: no-drag;
+}
+.g-rows {
+  width: 280px;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: rgb(var(--bg-rgb) / var(--glass-alpha));
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.g-pinned {
+  width: 280px;
+  padding: var(--space-3);
+}
+.g-toast {
+  position: relative;
+  height: 64px;
+}
+.g-toast .toast {
+  position: absolute;
+  left: 0;
+}
+.g-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.g-urlbar {
+  position: relative;
+  height: 64px;
+}
+.g-urlbar .card {
+  left: 0;
+  right: 0;
+  transform: none;
+  animation: none;
+}
+.g-type p {
+  margin: 0 0 var(--space-2);
+}
+.g-serif {
+  font-size: var(--font-size-greeting);
+}
+.g-secondary {
+  color: var(--text-secondary);
+}
+.g-tertiary {
+  color: var(--text-tertiary);
+}
+.g-contrast {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 360px;
+  font-size: var(--font-size-sm);
+}
+.g-contrast > div {
+  display: flex;
+  justify-content: space-between;
+}
+.g-contrast .fail {
+  color: var(--danger);
+}
+
+/* Static stand-ins for interactive states (screenshots can't hover). */
+.sb-row.force-hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sb-row.force-hover .sb-act-hover {
+  display: grid;
+}
+.icon-btn.force-hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.input.force-focus {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}

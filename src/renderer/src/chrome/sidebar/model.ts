@@ -47,7 +47,23 @@ export function isAwayFromHome(tab: Pick<Tab, 'pinned' | 'url' | 'pinnedUrl'>): 
 /** Title, or a readable host/path while the tab hasn't loaded (its title is still the raw URL). */
 export function tabLabel(tab: Pick<Tab, 'title' | 'url'>): string {
   const title = tab.title && tab.title !== tab.url ? tab.title : ''
-  return title || displayUrl(tab.url) || 'New Tab'
+  return title || prettyPath(tab.url) || displayUrl(tab.url) || 'New Tab'
+}
+
+/** Readable name from a URL's last path segment ("wiki/Kerr_metric" → "Kerr metric"), else null. */
+export function prettyPath(url: string): string | null {
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    const seg = u.pathname.split('/').filter(Boolean).pop()
+    if (!seg) return null
+    const text = decodeURIComponent(seg).replace(/\.(html?|php|aspx?)$/i, '').replace(/[_+-]+/g, ' ').trim()
+    // Skip ids/hashes: mostly digits or long unbroken tokens.
+    if (text.length < 3 || /^[\d\s]+$/.test(text) || (!/\s/.test(text) && text.length > 24)) return null
+    return text
+  } catch {
+    return null
+  }
 }
 
 /** Known favicon, else the site's conventional /favicon.ico (unloaded tabs), else none. */

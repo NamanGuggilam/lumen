@@ -6,6 +6,7 @@ import {
   moveId,
   neighborSpaceId,
   pinnedColumns,
+  prettyPath,
   spaceDirection,
   tabLabel,
 } from '../../../src/renderer/src/chrome/sidebar/model'
@@ -44,5 +45,20 @@ describe('sidebar model', () => {
     expect(v.folders[0]?.tabs).toHaveLength(2)
     expect(v.loose.length).toBeGreaterThan(0)
     expect(v.loose.every((t) => !t.pinned && !t.folderId)).toBe(true)
+  })
+})
+
+describe('unloaded tab labels', () => {
+  it('derives a readable name from the URL path', () => {
+    expect(prettyPath('https://en.wikipedia.org/wiki/Kerr_metric')).toBe('Kerr metric')
+    expect(prettyPath('https://en.wikipedia.org/wiki/ER%3DEPR')).toBe('ER=EPR')
+    expect(prettyPath('https://example.com/')).toBeNull()
+    expect(prettyPath('https://x.com/status/18234234234')).toBeNull()
+    expect(prettyPath('https://x.com/a/9f8e7d6c5b4a39281706f5e4d3c2b1a0')).toBeNull()
+  })
+  it('prefers a real title, then the pretty path, then the host', () => {
+    expect(tabLabel({ title: 'Kerr metric - Wikipedia', url: 'https://en.wikipedia.org/wiki/Kerr_metric' })).toBe('Kerr metric - Wikipedia')
+    expect(tabLabel({ title: 'https://en.wikipedia.org/wiki/Kerr_metric', url: 'https://en.wikipedia.org/wiki/Kerr_metric' })).toBe('Kerr metric')
+    expect(tabLabel({ title: '', url: 'https://news.ycombinator.com/' })).toBe('news.ycombinator.com')
   })
 })

@@ -10,6 +10,7 @@ export function useSidebarActions(): SidebarActions {
     () => ({
       activateTab: (tabId) => api.invoke('tab:activate', { tabId }),
       closeTab: (tabId) => api.invoke('tab:close', { tabId }),
+      archiveTab: (tabId) => api.invoke('tab:archive', { tabId }),
       newTab: () => api.invoke('command:run', { id: 'tab.new' }),
       moveTab: (tabId, t) => api.invoke('tab:move', { tabId, ...t }),
       pinTab: (tabId) => api.invoke('tab:pin', { tabId }),

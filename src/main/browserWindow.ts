@@ -35,7 +35,7 @@ function platformWindowOptions(s: Settings): BaseWindowConstructorOptions {
     case 'darwin':
       return {
         titleBarStyle: 'hiddenInset',
-        trafficLightPosition: { x: 16, y: 17 },
+        trafficLightPosition: { x: 16, y: 20 }, // centred on the 52px sidebar header row
         vibrancy: s.appearance.glass.macVibrancy,
         visualEffectState: 'active',
         backgroundColor: '#00000000',
@@ -153,6 +153,13 @@ export class BrowserWindowController {
 
     rendererEntry(this.chrome, 'chrome')
     rendererEntry(this.overlay, 'overlay')
+    // Anything shown before the overlay page finished loading (e.g. the launch archive toast) would be lost.
+    this.overlay.webContents.on('did-finish-load', () => {
+      if (this.overlayHost.kind === 'toast') {
+        this.overlayHost.close({ refocus: false })
+        this.syncToast()
+      } else if (this.overlayHost.isOpen) this.closeOverlay()
+    })
 
     const saveBounds = () => {
       if (!this.win.isMinimized() && !this.win.isFullScreen()) core.updateSession({ bounds: this.win.getBounds() })
@@ -267,7 +274,32 @@ export class BrowserWindowController {
     this.shownTabId = active?.id ?? null
     this.layout()
     if (changed && !this.overlayHost.isOpen) this.focusPage()
+    this.syncToast()
     this.broadcastState()
+  }
+
+  // ── toasts: a small passive overlay, bottom-centre of the page card ───────
+
+  toastRect(): Rect {
+    const c = this.contentRect
+    const w = Math.min(440, c.width)
+    const h = 88 // card + room for its soft shadow
+    return { x: Math.round(c.x + (c.width - w) / 2), y: c.y + c.height - h - 8, width: w, height: h }
+  }
+
+  /** Show toasts when nothing else is using the overlay layer; hide when none remain. */
+  private syncToast(): void {
+    const has = this.core.toasts.length > 0
+    const k = this.overlayHost.kind
+    if (has && k === null) {
+      const seq = this.overlayHost.open('toast', { focus: false })
+      this.layout()
+      this.send(this.overlay, 'overlay:show', { kind: 'toast', seq, mode: 'navigate', url: '', contentRect: { ...this.toastRect(), x: 0, y: 0 }, style: 'solid' })
+    } else if (!has && k === 'toast') {
+      this.send(this.overlay, 'overlay:hide')
+      this.overlayHost.close({ refocus: false })
+      this.layout()
+    }
   }
 
   private dropView(id: ID): void {
@@ -297,21 +329,43 @@ export class BrowserWindowController {
 
   // ── layout ────────────────────────────────────────────────────────────────
 
+  /**
+   * The page's native view rect: inside the floating card the chrome renderer draws
+   * (inset from the window edges, 1px hairline border). Mirrors `.page-card` in chrome.css.
+   */
   get contentRect(): Rect {
     const { width, height } = this.win.getContentBounds()
+    const a = this.core.settings.appearance
+    const inset = a.pageInset
+    const border = inset > 0 ? 1 : 0
     const side = this.core.settings.sidebar.side
     const sw = this.sidebar.collapsed ? 0 : Math.round(this.sidebar.width)
-    return { x: side === 'left' ? sw : 0, y: 0, width: Math.max(0, width - sw), height }
+    // Card edges in window coords. Next to the sidebar the card sits flush (the sidebar's own padding is the gap).
+    const left = side === 'left' ? (sw ? sw : inset) : inset
+    const right = side === 'left' ? width - inset : sw ? width - sw : width - inset
+    return {
+      x: left + border,
+      y: inset + border,
+      width: Math.max(0, right - left - 2 * border),
+      height: Math.max(0, height - 2 * inset - 2 * border),
+    }
+  }
+
+  /** Inner corner radius of the page view (card radius minus its hairline). */
+  get pageRadius(): number {
+    const a = this.core.settings.appearance
+    return a.pageInset > 0 ? Math.max(0, a.radius - 1) : 0
   }
 
   layout(): void {
     const { width, height } = this.win.getContentBounds()
     const full = { x: 0, y: 0, width, height }
     this.chrome.setBounds(full)
-    this.overlay.setBounds(this.overlayHost.kind === 'sidebar' ? this.floatingSidebarRect() : full)
+    const k = this.overlayHost.kind
+    this.overlay.setBounds(k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : full)
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(!this.sidebar.collapsed || this.overlayHost.kind === 'sidebar')
-    this.views.show(this.shownTabId ? [{ id: this.shownTabId, rect: this.contentRect }] : [])
+    this.views.show(this.shownTabId ? [{ id: this.shownTabId, rect: this.contentRect }] : [], this.pageRadius)
   }
 
   setSidebar(patch: { width?: number; collapsed?: boolean }): void {
@@ -367,7 +421,8 @@ export class BrowserWindowController {
 
   /** While collapsed, resting the cursor on the sidebar edge (6px) for 150ms slides it out. */
   private pollReveal(): void {
-    if (!this.sidebar.collapsed || this.overlayHost.isOpen || !this.win.isFocused()) {
+    const busy = this.overlayHost.isOpen && this.overlayHost.kind !== 'toast'
+    if (!this.sidebar.collapsed || busy || !this.win.isFocused()) {
       this.hoverSince = 0
       return
     }
@@ -411,9 +466,11 @@ export class BrowserWindowController {
 
   closeOverlay(): void {
     this.pendingOpen = null
+    const wasToast = this.overlayHost.kind === 'toast'
     this.send(this.overlay, 'overlay:hide')
-    this.overlayHost.close()
+    this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
+    if (!wasToast) this.syncToast() // a toast that stepped aside comes back
   }
 
   overlayPainted(seq: number): void {

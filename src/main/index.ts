@@ -1,4 +1,5 @@
-import { app } from 'electron'
+import { app, BrowserWindow } from 'electron'
+import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
@@ -48,6 +49,7 @@ void app.whenReady().then(() => {
   })
 
   registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null)
+  if (process.env.LUMEN_GALLERY) return openGallery()
   if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core }
   createWindow()
 
@@ -66,3 +68,15 @@ app.on('before-quit', () => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+
+/** Dev-only design gallery (`LUMEN_GALLERY=1`): every component, light and dark. */
+function openGallery(): void {
+  const g = new BrowserWindow({
+    width: 1440,
+    height: 1000,
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true },
+  })
+  const url = process.env['ELECTRON_RENDERER_URL']
+  if (url) void g.loadURL(`${url}/gallery.html`)
+  else void g.loadFile(join(__dirname, '../renderer/gallery.html'))
+}

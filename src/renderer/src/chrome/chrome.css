@@ -1,4 +1,6 @@
+/* ── shell: the whole window is frosted warm glass; the page floats as a card ── */
 .shell {
+  position: relative;
   display: flex;
   height: 100%;
 }
@@ -6,14 +8,51 @@
   flex-direction: row-reverse;
 }
 
-/* ── content slot (the page is a native view on top of this) ─────────── */
+/* Warm ivory over OS vibrancy, with a whisper of the Space colour. */
+.window-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-alpha) * 100%), transparent) 0 0),
+    rgb(var(--bg-rgb) / var(--glass-alpha));
+  transition: background var(--dur) var(--ease);
+}
+:root[data-platform='linux'] .window-glass {
+  background: var(--bg);
+}
+
+/* ── content slot + page card ────────────────────────────────────────── */
 .content-slot {
+  position: relative;
   flex: 1;
   min-width: 0;
-  position: relative;
-  background: var(--fallback-bg);
+  /* Must match contentRect in main: inset on outer edges, flush next to the sidebar. */
+  padding: var(--page-inset) var(--page-inset) var(--page-inset) 0;
 }
-.slot-message {
+.side-right .content-slot {
+  padding: var(--page-inset) 0 var(--page-inset) var(--page-inset);
+}
+.collapsed .content-slot {
+  padding: var(--page-inset);
+}
+
+.page-card {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+:root[data-card='off'] .page-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.card-message {
   position: absolute;
   inset: 0;
   display: grid;
@@ -22,18 +61,41 @@
   gap: var(--space-2);
   text-align: center;
 }
-.slot-title {
-  font-size: calc(var(--font-size) + 4px);
-  font-weight: 600;
+.card-title {
+  font-size: 24px;
+  color: var(--text);
 }
-.slot-sub {
-  color: var(--fg-muted);
+.card-sub {
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
 }
-.pill {
-  margin-top: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-radius: 999px;
-  background: var(--accent);
-  color: white;
-  font-weight: 500;
+
+/* ── empty / new-tab greeting ────────────────────────────────────────── */
+.greeting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding-bottom: 8vh; /* optical centre sits slightly above geometric */
+  animation: greet-in var(--dur) var(--ease);
+}
+.greeting-title {
+  margin: 0;
+  font-size: var(--font-size-greeting);
+  font-weight: var(--weight-regular);
+  line-height: 1.15;
+  color: var(--text);
+}
+.greeting-date {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-tertiary);
+}
+@keyframes greet-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nudge));
+  }
 }

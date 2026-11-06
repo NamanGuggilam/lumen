@@ -14,11 +14,15 @@ export const SettingsSchema = z.object({
   appearance: z
     .object({
       theme: z.enum(['system', 'light', 'dark']).default('system'),
-      accent: hex.default('#7c6cff'),
+      /** Empty = the theme's own accent (terracotta, tuned per light/dark). */
+      accent: z.union([hex, z.literal('')]).default(''),
       font: z
-        .object({ ui: z.string().default('system-ui'), size: z.number().min(10).max(20).default(13) })
+        .object({ ui: z.string().default('Inter Variable'), size: z.number().min(10).max(20).default(13) })
         .prefault({}),
+      /** Page-card corner radius; rows (−2) and dialogs (+4) derive from it. */
       radius: z.number().min(0).max(24).default(10),
+      /** Gap between the window edge and the floating page card. 0 = edge to edge. */
+      pageInset: z.number().min(0).max(24).default(8),
       density: z.enum(['compact', 'comfortable']).default('comfortable'),
       glass: z
         .object({
@@ -42,7 +46,7 @@ export const SettingsSchema = z.object({
       width: z.number().min(180).max(480).default(248),
       collapsed: z.boolean().default(false),
       titleDisplay: z.enum(['full', 'truncate', 'favicon-only']).default('truncate'),
-      showSpaceNames: z.boolean().default(false),
+      showSpaceNames: z.boolean().default(true),
     })
     .prefault({}),
   tabs: z
@@ -67,6 +71,12 @@ export const SettingsSchema = z.object({
       engine: z.enum(['google', 'duckduckgo', 'kagi', 'bing', 'brave', 'custom']).default('google'),
       customTemplate: z.string().default('https://www.google.com/search?q=%s'),
       suggestions: z.boolean().default(true),
+    })
+    .prefault({}),
+  profile: z
+    .object({
+      /** Used in the new-tab greeting ("Good evening, …"). Set in onboarding, editable in settings. */
+      name: z.string().max(60).default(''),
     })
     .prefault({}),
   startup: z

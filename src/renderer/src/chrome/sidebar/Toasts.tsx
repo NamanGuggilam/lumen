@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { Toast } from '../../../../shared/model'
+import type { SidebarActions } from './actions'
 import { useSidebar } from './context'
 import { TOAST_MS } from './model'
 
-function ToastPill({ toast }: { toast: Toast }) {
-  const { actions } = useSidebar()
+export function ToastCard({ toast, actions }: { toast: Toast; actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
     if (paused) return
@@ -13,13 +13,13 @@ function ToastPill({ toast }: { toast: Toast }) {
   }, [paused, toast.id, actions])
 
   return (
-    <div className="sb-toast" role="status" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}>
-      <span className="sb-toast-text">{toast.text}</span>
+    <div className="toast" role="status" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}>
+      <span className="toast-text">{toast.text}</span>
       {toast.kind === 'archived' && (
         <>
-          <span aria-hidden="true">·</span>
+          <span className="toast-sep" aria-hidden="true">·</span>
           <button
-            className="sb-link"
+            className="link"
             onClick={() => {
               void actions.restoreArchived(toast.archivedIds)
               void actions.dismissToast(toast.id)
@@ -34,12 +34,12 @@ function ToastPill({ toast }: { toast: Toast }) {
 }
 
 export function Toasts() {
-  const { snapshot } = useSidebar()
+  const { snapshot, actions } = useSidebar()
   if (snapshot.toasts.length === 0) return null
   return (
-    <div className="sb-toasts no-drag" aria-live="polite">
+    <div className="toasts no-drag" aria-live="polite">
       {snapshot.toasts.map((t) => (
-        <ToastPill key={t.id} toast={t} />
+        <ToastCard key={t.id} toast={t} actions={actions} />
       ))}
     </div>
   )

@@ -24,6 +24,8 @@ export type WindowAction = 'minimize' | 'maximize' | 'close'
 export interface SidebarActions {
   activateTab(id: ID): Maybe<void>
   closeTab(id: ID): Maybe<void>
+  /** "Done": archive now (restorable from the Archive). */
+  archiveTab(id: ID): Maybe<void>
   /** Opens the new-tab palette. */
   newTab(): Maybe<void>
   moveTab(id: ID, target: MoveTabTarget): Maybe<void>

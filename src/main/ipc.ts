@@ -22,6 +22,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'tab:create': z.object({ url: z.string().max(32_768).optional(), spaceId: id.optional(), folderId: id.optional(), activate: z.boolean().optional() }),
   'tab:activate': z.object({ tabId: id }),
   'tab:close': z.object({ tabId: id }),
+  'tab:archive': z.object({ tabId: id }),
   'tab:move': z.object({
     tabId: id,
     spaceId: id.optional(),
@@ -87,6 +88,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'tab:close': ({ core }, p) => {
     core.model.closeTab(p.tabId)
   },
+  'tab:archive': ({ core }, p) => core.archiveNow([p.tabId]),
   'tab:move': ({ core }, p) => {
     const m = core.model
     const tab = m.getTab(p.tabId)
