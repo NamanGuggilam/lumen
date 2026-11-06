@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { ID, Toast, WindowSession } from '../shared/model'
+import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
 import { mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
 import { openDatabase, type Db } from './db'
 import {
@@ -51,8 +51,8 @@ export class AppCore {
     this.model = new BrowserModel(
       {
         spaces: this.db.spaces.all(),
-        folders: this.db.folders.all(),
         tabs: this.db.tabs.all(),
+        closedStack: this.db.kv.getClosedStack(),
         activeSpaceId: this.session.activeSpaceId ?? undefined,
         activeTabBySpace: this.session.activeTabBySpace,
       },
@@ -67,6 +67,7 @@ export class AppCore {
   /** First-run seeding + launch-time auto-archive. Call once before creating windows. */
   launch(): void {
     const firstRun = this.model.seedIfEmpty()
+    this.model.ensureInbox()
     if (firstRun) this.model.createTab({ url: this.opts.startUrl || this.settings.startup.homeUrl })
 
     // Auto-archive at launch, before any view exists, so stale tabs never load.
@@ -109,10 +110,45 @@ export class AppCore {
     return ids
   }
 
+  /**
+   * Most recent dismissals, newest last, so ⌘⇧T brings back whatever went away last:
+   * a Done tab (from the Archive) or a closed one (from the model's closed stack).
+   */
+  private dismissed: { kind: 'done' | 'closed'; id: ID }[] = []
+
   archiveNow(ids: ID[]): void {
     const archived = archiveTabs(this.model, ids, 'manual')
     this.db.archived.add(archived)
+    for (const a of archived) this.dismissed.push({ kind: 'done', id: a.id })
+    this.dismissed = this.dismissed.slice(-25)
     this.flush()
+  }
+
+  /** Discard a tab (not archived). Throws ModelError('locked') for locked tabs. */
+  closeNow(id: ID): void {
+    this.model.closeTab(id)
+    this.dismissed.push({ kind: 'closed', id })
+    this.dismissed = this.dismissed.slice(-25)
+  }
+
+  /** ⌘⇧T: undo the latest Done or close. Falls back to the persisted closed stack after a restart. */
+  reopenLast(): void {
+    const last = this.dismissed.pop()
+    if (last?.kind === 'done') return this.restoreArchived([last.id])
+    this.model.reopenClosedTab()
+  }
+
+  /** Archive search for the sidebar's Archive popover: newest first, filtered by title/URL. */
+  listArchive(query?: string): ArchivedTab[] {
+    const q = query?.trim().toLowerCase()
+    const rows = this.db.archived.list({ limit: q ? 2000 : 200 })
+    return (q ? rows.filter((r) => r.title.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)) : rows).slice(0, 200)
+  }
+
+  /** Links opened from other apps land in the Inbox. */
+  openExternal(url: string): void {
+    const inbox = this.model.ensureInbox()
+    this.model.createTab({ spaceId: inbox.id, url })
   }
 
   restoreArchived(ids: ID[]): void {
@@ -190,6 +226,7 @@ export class AppCore {
   flush(): void {
     this.persistQueued = false
     if (this.model.hasPendingChanges()) this.db.tabs.applyChanges(this.model.drainChanges())
+    this.db.kv.setClosedStack([...this.model.closedStack])
     this.db.kv.setWindowSession({
       ...this.session,
       activeSpaceId: this.model.activeSpaceId,

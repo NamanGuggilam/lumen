@@ -1,5 +1,5 @@
 import type { CommandId } from './commands'
-import type { BrowserSnapshot, ID } from './model'
+import type { ArchivedTab, BrowserSnapshot, ID } from './model'
 
 export interface Rect {
   x: number
@@ -39,20 +39,26 @@ export interface InvokeMap {
   'layout:setContentRect': [Rect, void]
   'layout:setSidebar': [{ width?: number; collapsed?: boolean }, void]
   'tab:navigate': [{ tabId?: string; input: string; newTab?: boolean }, void]
-  'tab:create': [{ url?: string; spaceId?: ID; folderId?: ID; activate?: boolean }, void]
+  'tab:create': [{ url?: string; spaceId?: ID; parentId?: ID; activate?: boolean }, void]
   'tab:activate': [{ tabId: ID }, void]
   'tab:close': [{ tabId: ID }, void]
+  /** Done: archive now (restorable). Locked tabs refuse with a toast. */
   'tab:archive': [{ tabId: ID }, void]
-  'tab:move': [{ tabId: ID; spaceId?: ID; folderId?: ID | null; pinned?: boolean; index: number }, void]
+  'tab:lock': [{ tabId: ID }, void]
+  'tab:unlock': [{ tabId: ID }, void]
+  'tab:rename': [{ tabId: ID; title: string | null }, void]
+  'tab:indent': [{ tabId: ID }, void]
+  'tab:outdent': [{ tabId: ID }, void]
+  'tab:setCollapsed': [{ tabId: ID; collapsed: boolean }, void]
+  'tab:moveToSpace': [{ tabId: ID; spaceId: ID }, void]
+  'inbox:open': [void, void]
+  'archive:list': [{ query?: string }, ArchivedTab[]]
+  'tab:move': [{ tabId: ID; spaceId?: ID; parentId?: ID | null; pinned?: boolean; index: number }, void]
   'tab:pin': [{ tabId: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
   'tab:mute': [{ tabId: ID; muted: boolean }, void]
-  'folder:create': [{ spaceId: ID; name?: string; tabIds?: ID[] }, void]
-  'folder:rename': [{ folderId: ID; name: string }, void]
-  'folder:toggle': [{ folderId: ID; collapsed?: boolean }, void]
-  'folder:delete': [{ folderId: ID }, void]
-  'space:create': [{ name: string; color: string; icon?: string }, void]
+  'space:create': [{ name: string; color: string; icon?: string; private?: boolean }, void]
   'space:update': [{ spaceId: ID; name?: string; color?: string; icon?: string | null }, void]
   'space:delete': [{ spaceId: ID }, void]
   'space:activate': [{ spaceId: ID }, void]
@@ -99,15 +105,20 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'tab:activate',
   'tab:close',
   'tab:archive',
+  'tab:lock',
+  'tab:unlock',
+  'tab:rename',
+  'tab:indent',
+  'tab:outdent',
+  'tab:setCollapsed',
+  'tab:moveToSpace',
+  'inbox:open',
+  'archive:list',
   'tab:move',
   'tab:pin',
   'tab:unpin',
   'tab:returnHome',
   'tab:mute',
-  'folder:create',
-  'folder:rename',
-  'folder:toggle',
-  'folder:delete',
   'space:create',
   'space:update',
   'space:delete',

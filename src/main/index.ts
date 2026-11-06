@@ -64,7 +64,7 @@ void app.whenReady().then(async () => {
     if (JSON.stringify(next.shortcuts) !== JSON.stringify(prev.shortcuts)) applyShortcuts()
   })
 
-  registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null)
+  registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows)
   if (process.env.LUMEN_GALLERY) return openGallery()
   if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core }
   createWindow()

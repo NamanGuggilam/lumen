@@ -15,7 +15,10 @@ test.beforeAll(async () => {
     args: ['.'],
     env: { ...process.env, LUMEN_TEST: '1', LUMEN_USER_DATA: mkdtempSync(join(tmpdir(), 'lumen-e2e-panels-')) },
   })
-  wired = await app.evaluate(() => Boolean((globalThis as any).__lumen?.focused()?.panels))
+  await expect
+    .poll(() => app.evaluate(() => Boolean((globalThis as any).__lumen?.focused()?.panels)), { timeout: 20_000 })
+    .toBe(true)
+  wired = true
 })
 test.afterAll(async () => {
   await app?.close()

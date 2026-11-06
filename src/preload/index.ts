@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { EVENT_CHANNELS, INVOKE_CHANNELS, type BrowserAPI, type EventChannel, type InvokeChannel } from '../shared/ipc'
+import { PANEL_EVENT_CHANNELS, PANEL_INVOKE_CHANNELS } from '../shared/panelChannels'
 
-const invokeAllowed = new Set<string>(INVOKE_CHANNELS)
-const eventAllowed = new Set<string>(EVENT_CHANNELS)
+const invokeAllowed = new Set<string>([...INVOKE_CHANNELS, ...PANEL_INVOKE_CHANNELS])
+const eventAllowed = new Set<string>([...EVENT_CHANNELS, ...PANEL_EVENT_CHANNELS])
 
 const api: BrowserAPI = {
   platform: process.platform,

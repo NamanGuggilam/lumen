@@ -56,3 +56,27 @@ test('the browser UI renderers do have the bridge (sanity check that the probe c
   )
   expect(hasIt).toBe('object')
 })
+
+test('sandboxed preloads are self-contained (no local chunk requires, which sandboxing forbids)', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const dir = join(process.cwd(), 'out/preload')
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+    const src = readFileSync(join(dir, f), 'utf8')
+    const requires = [...src.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1])
+    expect(requires.filter((r) => r !== 'electron'), `${f} requires`).toEqual([])
+  }
+})
+
+test('the media preload exposes nothing to the page (globals identical to a preload-less view)', async () => {
+  const LIST = 'Object.getOwnPropertyNames(window).sort()'
+  const withPreload: string[] = await inPage(LIST)
+  const bare: string[] = await app.evaluate(async ({ WebContentsView }, [url, list]) => {
+    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, partition: 'baseline-no-preload' } })
+    await v.webContents.loadURL(url)
+    const names = await v.webContents.executeJavaScript(list)
+    v.webContents.close()
+    return names
+  }, [page, LIST] as const)
+  const extra = withPreload.filter((k) => !bare.includes(k))
+  expect(extra).toEqual([])
+})

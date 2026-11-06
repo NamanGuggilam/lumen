@@ -43,8 +43,10 @@ test.afterAll(async () => {
 test('first run seeds Physics, Apps, School with a home tab', async () => {
   await launch()
   const s = await snap()
-  expect(s.spaces.map((x: any) => x.name)).toEqual(['Physics', 'Apps', 'School'])
-  expect(new Set(s.spaces.map((x: any) => x.partition)).size).toBe(3)
+  const normal = s.spaces.filter((x: any) => x.kind !== 'inbox')
+  expect(normal.map((x: any) => x.name)).toEqual(['Physics', 'Apps', 'School'])
+  expect(s.spaces.filter((x: any) => x.kind === 'inbox').map((x: any) => x.name)).toEqual(['Inbox']) // built-in, listed last
+  expect(new Set(s.spaces.map((x: any) => x.partition)).size).toBe(4)
   expect(s.activeSpaceId).toBe(s.spaces[0].id)
   await expect.poll(activeTitle, { timeout: 15_000 }).toBe('Home')
 })
@@ -59,7 +61,7 @@ test('new tabs, ⌘1–9 Space switching, and an empty Space shows no page view'
   const s = await snap()
   expect(s.activeSpaceId).toBe(s.spaces[1].id)
   expect(s.activeTabId).toBeNull()
-  expect(await ev<number>('w => w.win.contentView.children.length')).toBe(2) // chrome + overlay, no page
+  expect(await ev<number>('w => w.paneLayout().length')).toBe(0) // no page view shown
 
   await ev('w => w.run("space.1")')
   await expect.poll(activeTitle).toBe('Second') // remembers the Space's last active tab
@@ -76,28 +78,42 @@ test('Spaces have separate cookie jars', async () => {
   expect(result).toEqual({ a: 1, b: 0 })
 })
 
-test('pinning, folders and moving a tab to another Space', async () => {
+test('Locked tabs, subpages, Done/⌘W with ⌘⇧T, and moving a tab to another Space', async () => {
   const s = await snap()
   const [home, second] = s.tabs.filter((t: any) => t.spaceId === s.activeSpaceId).sort((a: any, b: any) => a.createdAt - b.createdAt)
-  await ev(`(w, core, id) => core.model.pinTab(id)`, home.id)
-  let t = (await snap()).tabs.find((x: any) => x.id === home.id)
-  expect(t.pinned).toBe(true)
-  expect(t.pinnedUrl).toBe(t.url)
+  const tab = async (id: string) => (await snap()).tabs.find((x: any) => x.id === id)
 
-  const folderId = await ev<string>(`(w, core, a) => core.model.createFolder({ spaceId: a.space, tabIds: [a.id] }).id`, { space: s.activeSpaceId, id: second.id })
-  t = (await snap()).tabs.find((x: any) => x.id === second.id)
-  expect(t.folderId).toBe(folderId)
+  // Locked (= the old pinned): remembers its home URL and refuses ⌘W with a "Locked · Unlock" toast.
+  await ev(`(w, core, id) => core.model.lockTab(id)`, home.id)
+  expect(await tab(home.id)).toMatchObject({ pinned: true, pinnedUrl: (await tab(home.id)).url })
+  await ev(`(w, core, id) => { core.model.activateTab(id); w.run('tab.close') }`, home.id)
+  expect(await tab(home.id)).toBeTruthy()
+  expect((await snap()).toasts.some((t: any) => t.kind === 'locked' && t.tabId === home.id)).toBe(true)
+  await ev(`(w, core) => core.toasts.splice(0)`)
 
-  // Move "Second" to Apps via the same IPC path the sidebar uses.
-  const apps = s.spaces[1].id
-  await ev(`(w, core, a) => core.model.moveTab(a.id, { spaceId: a.apps, folderId: null, index: 0 })`, { id: second.id, apps })
-  t = (await snap()).tabs.find((x: any) => x.id === second.id)
-  expect(t.spaceId).toBe(apps)
-  expect(t.folderId).toBeNull()
-  // Its live view (old partition) was dropped; it reloads in Apps' partition when shown.
-  expect(t.live).toBe(false)
+  // Subpages: a child under "Second", collapsible; renaming shows a custom title.
+  const childId = await ev<string>(`(w, core, a) => core.model.createTab({ url: a.url, parentId: a.parent, activate: false }).id`, {
+    url: page('Child'),
+    parent: second.id,
+  })
+  expect((await tab(childId)).parentId).toBe(second.id)
+  await ev(`(w, core, id) => { core.model.setCollapsed(id, true); core.model.renameTab(id, 'My group') }`, second.id)
+  expect(await tab(second.id)).toMatchObject({ collapsed: true, customTitle: 'My group' })
+
+  // ⌘W on a normal tab = Done → Archive; ⌘⇧T brings it back.
+  await ev(`(w, core, id) => { core.model.activateTab(id); w.run('tab.close') }`, childId)
+  expect(await tab(childId)).toBeUndefined()
+  expect((await ev<any[]>(`(w, core) => core.listArchive()`)).some((a) => a.id === childId)).toBe(true)
+  await ev(`w => w.run('tab.reopen')`)
+  expect(await tab(childId)).toBeTruthy()
+
+  // Move "Second" to Apps: its subpage is promoted, and its view reloads in Apps' cookie jar.
+  const apps = s.spaces.find((x: any) => x.name === 'Apps').id
+  await ev(`(w, core, a) => core.model.moveToSpace(a.id, a.apps)`, { id: second.id, apps })
+  expect(await tab(second.id)).toMatchObject({ spaceId: apps, parentId: null, live: false })
+  expect((await tab(childId)).parentId).toBeNull()
   await ev(`(w, core, id) => core.model.activateTab(id)`, second.id)
-  expect(await ev<string>(`(w, core, id) => w.livePartition.get(id)`, second.id)).toBe(s.spaces[1].partition)
+  expect(await ev<string>(`(w, core, id) => w.livePartition.get(id)`, second.id)).toBe(s.spaces.find((x: any) => x.name === 'Apps').partition)
   await expect.poll(activeTitle).toBe('Second')
 })
 

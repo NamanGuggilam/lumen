@@ -1,11 +1,10 @@
 import { clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
+import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
-import type { ID } from '../shared/model'
 import type { BrowserWindowController } from './browserWindow'
 import type { AppCore } from './core'
-import type { BrowserModel } from './model'
 
 const id = z.string().min(1).max(64)
 const tabRef = z.object({ tabId: id.optional() }).optional()
@@ -19,14 +18,23 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'layout:setContentRect': z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
   'layout:setSidebar': z.object({ width: z.number().finite().optional(), collapsed: z.boolean().optional() }),
   'tab:navigate': z.object({ tabId: id.optional(), input: z.string().max(32_768), newTab: z.boolean().optional() }),
-  'tab:create': z.object({ url: z.string().max(32_768).optional(), spaceId: id.optional(), folderId: id.optional(), activate: z.boolean().optional() }),
+  'tab:create': z.object({ url: z.string().max(32_768).optional(), spaceId: id.optional(), parentId: id.optional(), activate: z.boolean().optional() }),
   'tab:activate': z.object({ tabId: id }),
   'tab:close': z.object({ tabId: id }),
   'tab:archive': z.object({ tabId: id }),
+  'tab:lock': z.object({ tabId: id }),
+  'tab:unlock': z.object({ tabId: id }),
+  'tab:rename': z.object({ tabId: id, title: z.string().max(200).nullable() }),
+  'tab:indent': z.object({ tabId: id }),
+  'tab:outdent': z.object({ tabId: id }),
+  'tab:setCollapsed': z.object({ tabId: id, collapsed: z.boolean() }),
+  'tab:moveToSpace': z.object({ tabId: id, spaceId: id }),
+  'inbox:open': z.undefined(),
+  'archive:list': z.object({ query: z.string().max(200).optional() }),
   'tab:move': z.object({
     tabId: id,
     spaceId: id.optional(),
-    folderId: id.nullable().optional(),
+    parentId: id.nullable().optional(),
     pinned: z.boolean().optional(),
     index: z.number().int().min(0).max(100_000),
   }),
@@ -34,11 +42,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'tab:unpin': z.object({ tabId: id }),
   'tab:returnHome': z.object({ tabId: id }),
   'tab:mute': z.object({ tabId: id, muted: z.boolean() }),
-  'folder:create': z.object({ spaceId: id, name: name.optional(), tabIds: z.array(id).max(500).optional() }),
-  'folder:rename': z.object({ folderId: id, name }),
-  'folder:toggle': z.object({ folderId: id, collapsed: z.boolean().optional() }),
-  'folder:delete': z.object({ folderId: id }),
-  'space:create': z.object({ name, color: hex, icon: icon.optional() }),
+  'space:create': z.object({ name, color: hex, icon: icon.optional(), private: z.boolean().optional() }),
   'space:update': z.object({ spaceId: id, name: name.optional(), color: hex.optional(), icon: icon.nullable().optional() }),
   'space:delete': z.object({ spaceId: id }),
   'space:activate': z.object({ spaceId: id }),
@@ -65,23 +69,6 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'window:control': z.object({ action: z.enum(['minimize', 'maximize', 'close']) }),
 }
 
-/**
- * The sidebar shows a Space's folders first, then its loose tabs, and sends a
- * drop index counted among loose *tabs* only. The model keeps folders and
- * loose tabs in one shared ordering. Translate: land right before the k-th
- * loose tab (or at the end), which preserves the visible relative tab order.
- */
-export function looseTabIndexToModelIndex(model: Pick<BrowserModel, 'looseList'>, spaceId: ID, movedId: ID, k: number): number {
-  const entries = model.looseList(spaceId).filter((e) => e.id !== movedId)
-  let seen = 0
-  for (let i = 0; i < entries.length; i++) {
-    if (entries[i]!.type !== 'tab') continue
-    if (seen === k) return i
-    seen++
-  }
-  return entries.length
-}
-
 type Ctx = { w: BrowserWindowController; core: AppCore }
 type Handler<C extends InvokeChannel> = (ctx: Ctx, payload: InvokeMap[C][0]) => InvokeMap[C][1] | Promise<InvokeMap[C][1]>
 
@@ -91,37 +78,34 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'layout:setSidebar': ({ w }, p) => w.setSidebar(p),
   'tab:navigate': ({ w }, p) => w.navigate(p.input, { newTab: p.newTab, tabId: p.tabId }),
   'tab:create': ({ core }, p) => {
-    core.model.createTab({ url: p.url ?? core.settings.startup.homeUrl, spaceId: p.spaceId, folderId: p.folderId, activate: p.activate })
+    core.model.createTab({ url: p.url ?? core.settings.startup.homeUrl, spaceId: p.spaceId, parentId: p.parentId, activate: p.activate })
   },
   'tab:activate': ({ core }, p) => core.model.activateTab(p.tabId),
-  'tab:close': ({ core }, p) => {
-    core.model.closeTab(p.tabId)
-  },
-  'tab:archive': ({ core }, p) => core.archiveNow([p.tabId]),
+  /** Sidebar "Close without archiving". */
+  'tab:close': ({ w }, p) => w.closeTab(p.tabId, 'close'),
+  /** Done ✓ / ⌘W: archive (restorable). */
+  'tab:archive': ({ w }, p) => w.closeTab(p.tabId, 'done'),
   'tab:move': ({ core }, p) => {
-    const m = core.model
-    const tab = m.getTab(p.tabId)
-    if (!tab) return
-    const spaceId = p.spaceId ?? tab.spaceId
-    const pinned = p.pinned ?? tab.pinned
-    const folderId = pinned ? null : p.folderId !== undefined ? p.folderId : spaceId === tab.spaceId ? tab.folderId : null
-    const index = !pinned && folderId === null ? looseTabIndexToModelIndex(m, spaceId, p.tabId, p.index) : p.index
-    m.moveTab(p.tabId, { spaceId: p.spaceId, folderId: pinned ? undefined : folderId, pinned: p.pinned, index })
+    core.model.moveTab(p.tabId, { spaceId: p.spaceId, parentId: p.parentId, pinned: p.pinned, index: p.index })
   },
+  'tab:lock': ({ core }, p) => core.model.lockTab(p.tabId),
+  'tab:unlock': ({ core }, p) => core.model.unlockTab(p.tabId),
+  'tab:rename': ({ core }, p) => {
+    core.model.renameTab(p.tabId, p.title)
+  },
+  'tab:indent': ({ w, core }, p) => w.tryModel(() => core.model.indent(p.tabId)),
+  'tab:outdent': ({ w, core }, p) => w.tryModel(() => core.model.outdent(p.tabId)),
+  'tab:setCollapsed': ({ core }, p) => core.model.setCollapsed(p.tabId, p.collapsed),
+  'tab:moveToSpace': ({ core }, p) => core.model.moveToSpace(p.tabId, p.spaceId),
+  'inbox:open': ({ core }) => {
+    const inbox = core.model.ensureInbox()
+    core.model.activateSpace(inbox.id)
+  },
+  'archive:list': ({ core }, p) => core.listArchive(p.query),
   'tab:pin': ({ core }, p) => core.model.pinTab(p.tabId),
   'tab:unpin': ({ core }, p) => core.model.unpinTab(p.tabId),
   'tab:returnHome': ({ w }, p) => w.returnHome(p.tabId),
   'tab:mute': ({ w }, p) => w.setMuted(p.tabId, p.muted),
-  'folder:create': ({ core }, p) => {
-    core.model.createFolder(p)
-  },
-  'folder:rename': ({ core }, p) => {
-    core.model.renameFolder(p.folderId, p.name)
-  },
-  'folder:toggle': ({ core }, p) => {
-    core.model.toggleFolder(p.folderId, p.collapsed)
-  },
-  'folder:delete': ({ core }, p) => core.model.deleteFolder(p.folderId),
   'space:create': ({ core }, p) => {
     const s = core.model.createSpace(p)
     core.model.activateSpace(s.id)
@@ -157,7 +141,32 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'window:control': ({ w }, p) => w.windowControl(p.action),
 }
 
-export function registerIpc(core: AppCore, findWindow: (sender: Electron.WebContents) => BrowserWindowController | null): void {
+export function registerIpc(
+  core: AppCore,
+  findWindow: (sender: Electron.WebContents) => BrowserWindowController | null,
+  windows: () => Iterable<BrowserWindowController>,
+): void {
+  // Right-panel frame renderer: validated by PanelHost.handleInvoke (zod), sender must be a panel frame.
+  for (const channel of PANEL_INVOKE_CHANNELS) {
+    ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {
+      const w = [...windows()].find((x) => x.ownsPanelFrame(event.sender))
+      if (!w) throw new Error(`IPC ${channel}: unknown sender`)
+      return w.panels.handleInvoke(channel, payload)
+    })
+  }
+  // Media Session state from tab/panel pages (isolated-world preload). Unknown senders are ignored.
+  ipcMain.on(MEDIA_STATE_CHANNEL, (event, payload: unknown) => {
+    for (const w of windows()) {
+      const src = w.mediaSourceFor(event.sender.id)
+      if (src) {
+        // Only the page's main frame may report (subframes/ads can't spoof Now Playing).
+        if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) return
+        w.media.report(src.source, payload, src.title)
+        return
+      }
+    }
+  })
+
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {
       const w = findWindow(event.sender)

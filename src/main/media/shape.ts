@@ -2,7 +2,7 @@
  * Pure payload shaping for the media preload. No imports from electron or zod so it
  * bundles into the sandboxed preload and is unit-testable.
  */
-import { MEDIA_LIMITS } from '../../shared/panels'
+import { MEDIA_LIMITS } from '../../shared/mediaConstants'
 
 export type PlaybackState = 'playing' | 'paused' | 'none'
 

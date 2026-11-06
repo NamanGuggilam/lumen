@@ -175,10 +175,13 @@ export interface NowPlaying {
 
 export interface Toast {
   id: string
-  kind: 'archived'
+  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'info' → no action. */
+  kind: 'archived' | 'locked' | 'info'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
+  /** 'locked': the tab that "Unlock" unlocks. */
+  tabId?: ID
 }
 
 /** Everything the renderer needs, pushed on `state:update`. */

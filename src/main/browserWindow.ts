@@ -1,14 +1,21 @@
-import { BaseWindow, clipboard, nativeTheme, screen, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { BaseWindow, clipboard, Menu, nativeTheme, screen, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
-import type { EdgeSide, EdgeView, ID, SplitLayout, Tab, TabRuntime } from '../shared/model'
+import type { EdgeSide, EdgeView, ID, PanelDef, SplitLayout, Tab, TabRuntime } from '../shared/model'
+import { webRectFor } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
 import { addPane, edgeDropTarget, paneRects, removePane, resize as resizeSplit, sanitize, swap as swapSplit, EDGE_FRACTION } from './split/layout'
 import { selectTabsToSuspend } from './views/suspend'
+import { controlMedia } from './media/nextTrack'
+import { NowPlayingHub } from './media/nowPlayingHub'
+import { webContentsTarget } from './media/webContentsTarget'
+import { ModelError } from './model'
+import { createElectronPanelFactories } from './panels/electronViews'
+import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { getSession } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -77,6 +84,9 @@ export class BrowserWindowController {
   private readonly unsubs: (() => void)[] = []
   private discardTimer: NodeJS.Timeout
   readonly edges: EdgeController
+  readonly panels: PanelHost
+  /** Media Session state from tabs and panels (metadata + playback state only). */
+  readonly media = new NowPlayingHub()
   focusMode = false
   /** LUMEN_TEST only: overrides the OS cursor for the edge controller (undefined = real cursor). */
   testCursor: { x: number; y: number } | null | undefined = undefined
@@ -160,6 +170,55 @@ export class BrowserWindowController {
       attachInput: (wc) => deps.shortcuts.attach(wc),
     })
 
+    // ── right panel: web panels (Music by default), shared partition, never discarded ──
+    const factories = createElectronPanelFactories({
+      mediaPreload: join(__dirname, '../preload/media.js'),
+      framePreload: join(__dirname, '../preload/index.js'),
+      loadFrame: (wc) => {
+        deps.shortcuts.attach(wc)
+        if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/panel.html`)
+        else void wc.loadFile(join(__dirname, '../renderer/panel.html'))
+      },
+      getWindow: () => this.win as unknown as Electron.BrowserWindow,
+    })
+    this.panels = new PanelHost({
+      store: {
+        load: () => (core.db.kv.getRaw('panels') as PanelDef[] | null) ?? null,
+        save: (defs) => core.db.kv.setRaw('panels', defs),
+      },
+      createView: (def, cb) => {
+        const h = factories.createView(def, cb)
+        // Shortcuts (⌘S, ⌥⌘S, ⌘T…) must work while a panel page has focus.
+        const wc = (h.view as WebContentsView).webContents
+        if (wc) deps.shortcuts.attach(wc)
+        return h
+      },
+      createFrame: () => factories.createFrame(),
+      getSettings: () => core.settings.panels,
+      onChange: () => this.broadcastState(),
+      onResize: (width) => {
+        this.edges.setWidth(this.panelSide, width)
+        core.setSettings({ rightPanel: { width: this.edges.view(this.panelSide).width } })
+      },
+      onReveal: (source) => {
+        if (source.kind === 'tab') core.model.activateTab(source.id)
+        else if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
+      },
+      onControlTab: (tabId, action) => {
+        const lt = this.views.get(tabId)
+        if (lt) controlMedia(webContentsTarget(lt.wc), action, process.platform)
+      },
+      getNowPlaying: () => this.media.current(),
+    })
+    this.panels.attach(this.win.contentView)
+    this.unsubs.push(
+      this.media.subscribe((np) => {
+        this.panels.setNowPlaying(np)
+        this.layout()
+        this.broadcastState()
+      }),
+    )
+
     deps.shortcuts.attach(this.chrome.webContents)
     deps.shortcuts.attach(this.overlay.webContents)
 
@@ -188,6 +247,7 @@ export class BrowserWindowController {
     this.unsubs.push(
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
+        if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
         this.layout()
       }),
     )
@@ -285,6 +345,40 @@ export class BrowserWindowController {
     }
     this.layout()
     this.broadcastState()
+  }
+
+  /** Run a model op that may legitimately refuse (e.g. indent with nothing above); never crash IPC. */
+  tryModel(fn: () => unknown): void {
+    try {
+      fn()
+    } catch (e) {
+      if (!(e instanceof ModelError)) throw e
+    }
+  }
+
+  /** Done (archive, restorable) or Close (discard). Locked tabs refuse with "Locked · Unlock". */
+  closeTab(tabId: ID, how: 'done' | 'close'): void {
+    const m = this.core.model
+    const tab = m.getTab(tabId)
+    if (!tab) return
+    if (tab.pinned) {
+      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: 'Locked', archivedIds: [], tabId })
+      return
+    }
+    this.closeSplit(tabId)
+    if (how === 'done') this.core.archiveNow([tabId])
+    else this.core.closeNow(tabId)
+  }
+
+  /** ⇧⌘M: native menu of Spaces to move the active tab to. */
+  private moveActiveToSpaceMenu(): void {
+    const m = this.core.model
+    const tab = this.activeTab()
+    if (!tab) return
+    const items = m.spaces
+      .filter((s) => s.id !== tab.spaceId)
+      .map((s) => ({ label: `${s.icon ? s.icon + '  ' : ''}${s.name}`, click: () => m.moveToSpace(tab.id, s.id) }))
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: this.win as unknown as Electron.BrowserWindow })
   }
 
   toggleFocusMode(): void {
@@ -391,6 +485,7 @@ export class BrowserWindowController {
   }
 
   private dropView(id: ID): void {
+    this.media.remove({ kind: 'tab', id })
     void this.views.discard(id)
     if (!this.core.model.getTab(id)) this.views.forget(id)
     this.runtime.delete(id)
@@ -478,7 +573,7 @@ export class BrowserWindowController {
     const base = this.split ?? addPane(null, anchorId, 'left', s)
     const next = addPane(base.tabIds.includes(anchorId) ? base : addPane(base, anchorId, 'left', s), otherId, at, s)
     if (next.tabIds.length === base.tabIds.length && !base.tabIds.includes(otherId)) {
-      this.core.pushToast({ id: `split-full-${Date.now()}`, kind: 'archived', text: 'Split view holds up to 4 tabs', archivedIds: [] })
+      this.core.pushToast({ id: `split-full-${Date.now()}`, kind: 'info', text: 'Split view holds up to 4 tabs', archivedIds: [] })
       return
     }
     this.setSplit(s, next)
@@ -591,6 +686,50 @@ export class BrowserWindowController {
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
     this.views.show(this.paneLayout(), this.pageRadius)
+    this.layoutPanel()
+  }
+
+  /** Right panel: docked (page shrinks), floating (over the page), hidden — or the Now Playing pill. */
+  private layoutPanel(): void {
+    if (!this.panels) return
+    const { width, height } = this.win.getContentBounds()
+    const v = this.edges.view(this.panelSide)
+    const w = Math.min(Math.round(v.width), width)
+    const frame = { x: this.panelSide === 'right' ? width - w : 0, y: 0, width: w, height }
+    if (v.visible) {
+      this.panels.layout({ frame, web: webRectFor(frame), visible: true })
+    } else {
+      const np = this.media.current()
+      const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
+      if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
+      else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
+    }
+    // A panel view created while an overlay is open must not cover it.
+    if (this.overlayHost.isOpen) this.win.contentView.addChildView(this.overlay)
+  }
+
+  /** Floating Now Playing pill: bottom of the window, hugging the panel's edge. */
+  pillRect(): Rect {
+    const { width, height } = this.win.getContentBounds()
+    const w = 300
+    const h = 64 // pill + room for its soft shadow
+    const inset = this.core.settings.appearance.pageInset + 12
+    return { x: this.panelSide === 'right' ? width - w - inset : inset, y: height - h - inset, width: w, height: h }
+  }
+
+  /** Panel IPC is only accepted from this window's panel frame renderer. */
+  ownsPanelFrame(sender: Electron.WebContents): boolean {
+    return this.panels.frameWebContentsId() === sender.id
+  }
+
+  /** Map a WebContents id to a media source (tab or panel) for the Now Playing hub. */
+  mediaSourceFor(wcId: number): { source: { kind: 'tab' | 'panel'; id: ID }; title: string } | null {
+    const panelId = this.panels.panelIdForWebContents(wcId)
+    if (panelId) return { source: { kind: 'panel', id: panelId }, title: this.panels.list().find((p) => p.id === panelId)?.title ?? '' }
+    for (const id of this.views.liveIds()) {
+      if (this.views.get(id)?.wc.id === wcId) return { source: { kind: 'tab', id }, title: this.core.model.getTab(id)?.title ?? '' }
+    }
+    return null
   }
 
   setSidebar(patch: { width?: number; collapsed?: boolean }): void {
@@ -618,9 +757,9 @@ export class BrowserWindowController {
       edges: { left: this.edges.view('left'), right: this.edges.view('right') },
       split: this.shownSplit(),
       splitPanes: this.shownSplit() ? this.paneLayout() : undefined,
-      panels: [],
-      activePanelId: null,
-      nowPlaying: null,
+      panels: this.panels.list(),
+      activePanelId: this.panels.activeId,
+      nowPlaying: this.media.current(),
       focusMode: this.focusMode,
     }
   }
@@ -770,10 +909,27 @@ export class BrowserWindowController {
       case 'tab.new':
         return this.openOverlay('url', 'newTab')
       case 'tab.close':
-        if (model.activeTabId) model.closeTab(model.activeTabId)
+        if (model.activeTabId) this.closeTab(model.activeTabId, this.core.settings.tabs.closeBehavior)
         return
       case 'tab.reopen':
-        model.reopenClosedTab()
+        this.core.reopenLast()
+        return
+      case 'tab.lock': {
+        const t = this.activeTab()
+        if (t) t.pinned ? model.unlockTab(t.id) : model.lockTab(t.id)
+        return
+      }
+      case 'tab.indent':
+        if (model.activeTabId) this.tryModel(() => model.indent(model.activeTabId!))
+        return
+      case 'tab.outdent':
+        if (model.activeTabId) this.tryModel(() => model.outdent(model.activeTabId!))
+        return
+      case 'tab.moveToSpace':
+        return this.moveActiveToSpaceMenu()
+      case 'space.moveUp':
+      case 'space.moveDown':
+        if (model.activeSpaceId) this.tryModel(() => model.moveSpace(model.activeSpaceId!, id === 'space.moveUp' ? -1 : 1))
         return
       case 'tab.next':
       case 'tab.prev': {
@@ -814,9 +970,7 @@ export class BrowserWindowController {
         return this.closeSplit()
       case 'space.next':
       case 'space.prev': {
-        // nextSpace() arrives with the tabs-as-tasks model branch
-        const m = model as unknown as { nextSpace?: (d: 1 | -1) => void }
-        m.nextSpace?.(id === 'space.next' ? 1 : -1)
+        model.nextSpace(id === 'space.next' ? 1 : -1)
         return
       }
       case 'zoom.in':

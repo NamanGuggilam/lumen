@@ -87,6 +87,11 @@ export class PanelHost {
   private readonly views = new Map<ID, PanelViewHandle>()
   private readonly autoTitle = new Set<ID>()
   private frame: FrameHandle | null = null
+
+  /** webContents id of the frame renderer (for IPC sender checks); null until first shown. */
+  frameWebContentsId(): number | null {
+    return this.frame?.webContentsId ?? null
+  }
   private parent: { addChildView(v: View, i?: number): void } | null = null
   private insertIndex: number | undefined
   private form: PanelForm = null

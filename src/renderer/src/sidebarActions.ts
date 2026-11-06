@@ -4,31 +4,45 @@ import { useUi } from './stores/ui'
 
 const api = window.browserAPI
 
+/** Which window edge the tab sidebar sits on (for edge holds). */
+const tabsSide = () => useUi.getState().state?.settings.sidebar.side ?? 'left'
+
 /** Maps sidebar intents to IPC. Stable identity (sidebar toast timers depend on it). */
 export function useSidebarActions(): SidebarActions {
   return useMemo<SidebarActions>(
     () => ({
       activateTab: (tabId) => api.invoke('tab:activate', { tabId }),
+      doneTab: (tabId) => api.invoke('tab:archive', { tabId }),
       closeTab: (tabId) => api.invoke('tab:close', { tabId }),
-      archiveTab: (tabId) => api.invoke('tab:archive', { tabId }),
       newTab: () => api.invoke('command:run', { id: 'tab.new' }),
       moveTab: (tabId, t) => api.invoke('tab:move', { tabId, ...t }),
-      pinTab: (tabId) => api.invoke('tab:pin', { tabId }),
-      unpinTab: (tabId) => api.invoke('tab:unpin', { tabId }),
+      lockTab: (tabId) => api.invoke('tab:lock', { tabId }),
+      unlockTab: (tabId) => api.invoke('tab:unlock', { tabId }),
       returnHome: (tabId) => api.invoke('tab:returnHome', { tabId }),
       toggleMute: (tabId) => {
         const tab = useUi.getState().state?.tabs.find((t) => t.id === tabId)
         return api.invoke('tab:mute', { tabId, muted: !tab?.muted })
       },
-      createFolder: (spaceId, tabIds) => api.invoke('folder:create', { spaceId, tabIds }),
-      renameFolder: (folderId, name) => api.invoke('folder:rename', { folderId, name }),
-      toggleFolder: (folderId) => api.invoke('folder:toggle', { folderId }),
-      deleteFolder: (folderId) => api.invoke('folder:delete', { folderId }),
+      renameTab: (tabId, title) => api.invoke('tab:rename', { tabId, title }),
+      indentTab: (tabId) => api.invoke('tab:indent', { tabId }),
+      outdentTab: (tabId) => api.invoke('tab:outdent', { tabId }),
+      setCollapsed: (tabId, collapsed) => api.invoke('tab:setCollapsed', { tabId, collapsed }),
+      moveToSpace: (tabId, spaceId) => api.invoke('tab:moveToSpace', { tabId, spaceId }),
+      openInSplit: (tabId) => api.invoke('split:open', { tabId }),
+      swapSplit: () => api.invoke('split:swap', {}),
+      closeSplit: () => api.invoke('split:close', {}),
+      dragOverPage: (point) => void api.invoke('drag:page', { point }),
+      dropOnPage: (p) => api.invoke('drag:drop', p),
       activateSpace: (spaceId) => api.invoke('space:activate', { spaceId }),
       createSpace: (input) => api.invoke('space:create', input),
-      updateSpace: (spaceId, patch) => api.invoke('space:update', { spaceId, ...patch }),
+      updateSpace: (spaceId, patch) => {
+        const { private: _ignored, ...rest } = patch // privacy is chosen at creation only
+        return api.invoke('space:update', { spaceId, ...rest })
+      },
       deleteSpace: (spaceId) => api.invoke('space:delete', { spaceId }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),
+      openInbox: () => api.invoke('inbox:open'),
+      listArchive: (query) => api.invoke('archive:list', { query }),
       restoreArchived: (ids) => api.invoke('archive:restore', { ids }),
       dismissToast: (id) => api.invoke('toast:dismiss', { id }),
       back: () => api.invoke('tab:back', {}),
@@ -37,8 +51,8 @@ export function useSidebarActions(): SidebarActions {
       stop: () => api.invoke('tab:stop', {}),
       setSidebarWidth: (width) => api.invoke('layout:setSidebar', { width }),
       windowControl: (action) => api.invoke('window:control', { action }),
+      holdOpen: (reason, on) => void api.invoke('edge:hold', { side: tabsSide(), reason, on }),
     }),
     [],
   )
 }
-

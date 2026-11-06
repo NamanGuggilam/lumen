@@ -10,7 +10,7 @@
  * - Never calls contextBridge and never touches `window`: the page gets no API.
  */
 import { ipcRenderer } from 'electron'
-import { MEDIA_ACTIONS, MEDIA_CONTROL_CHANNEL, MEDIA_DEBOUNCE_MS, MEDIA_POLL_MS, MEDIA_STATE_CHANNEL } from '../shared/panels'
+import { MEDIA_ACTIONS, MEDIA_CONTROL_CHANNEL, MEDIA_DEBOUNCE_MS, MEDIA_POLL_MS, MEDIA_STATE_CHANNEL } from '../shared/mediaConstants'
 import { EMPTY_STATE, sameMediaState, shapeMediaState, type MediaState } from '../main/media/shape'
 
 type Media = HTMLMediaElement

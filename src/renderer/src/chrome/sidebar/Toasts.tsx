@@ -4,7 +4,13 @@ import type { SidebarActions } from './actions'
 import { useSidebar } from './context'
 import { TOAST_MS } from './model'
 
-export function ToastCard({ toast, actions }: { toast: Toast; actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> }) {
+export function ToastCard({
+  toast,
+  actions,
+}: {
+  toast: Toast
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab'>>
+}) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
     if (paused) return
@@ -26,6 +32,20 @@ export function ToastCard({ toast, actions }: { toast: Toast; actions: Pick<Side
             }}
           >
             Restore
+          </button>
+        </>
+      )}
+      {toast.kind === 'locked' && toast.tabId && actions.unlockTab && (
+        <>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button
+            className="link"
+            onClick={() => {
+              void actions.unlockTab?.(toast.tabId!)
+              void actions.dismissToast(toast.id)
+            }}
+          >
+            Unlock
           </button>
         </>
       )}

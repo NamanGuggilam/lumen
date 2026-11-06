@@ -49,8 +49,6 @@ export const PANEL_STRIP_HEIGHT = 40
 /** Mirrors settings.rightPanel.width bounds (zod enforces them in main). */
 export const PANEL_WIDTH_MIN = 280
 export const PANEL_WIDTH_MAX = 520
-export const MEDIA_POLL_MS = 1000
-export const MEDIA_DEBOUNCE_MS = 200
 
 /** Where the web view goes inside a panel frame rect (below the strip). Pure helper for the integrator. */
 export function webRectFor(frame: Rect): Rect {
@@ -63,12 +61,8 @@ export function clampPanelWidth(width: number): number {
 }
 
 // ── media preload ⇄ main (raw ipc, not browserAPI) ──────────────────────────
-export const MEDIA_STATE_CHANNEL = 'lumen:media-state'
-export const MEDIA_CONTROL_CHANNEL = 'lumen:media-control'
-export const MEDIA_ACTIONS = ['play', 'pause', 'next'] as const
-export type MediaAction = (typeof MEDIA_ACTIONS)[number]
-
-export const MEDIA_LIMITS = { text: 300, url: 2048 } as const
+export * from './mediaConstants'
+import type { MediaAction } from './mediaConstants'
 
 // ── frame renderer ⇄ main ───────────────────────────────────────────────────
 export type PanelForm = { kind: 'add' } | { kind: 'rename'; id: ID } | null
@@ -108,21 +102,7 @@ export interface PanelEventMap {
 export type PanelInvokeChannel = keyof PanelInvokeMap
 export type PanelEventChannel = keyof PanelEventMap
 
-export const PANEL_INVOKE_CHANNELS: readonly PanelInvokeChannel[] = [
-  'panel:state',
-  'panel:select',
-  'panel:add',
-  'panel:addMusic',
-  'panel:rename',
-  'panel:remove',
-  'panel:reorder',
-  'panel:openForm',
-  'panel:closeForm',
-  'panel:contextMenu',
-  'panel:resize',
-  'panel:pill',
-]
-export const PANEL_EVENT_CHANNELS: readonly PanelEventChannel[] = ['panel:state']
+export { PANEL_EVENT_CHANNELS, PANEL_INVOKE_CHANNELS } from './panelChannels'
 
 const id = z.string().min(1).max(100)
 /** Main validates every panel invoke payload with these. */

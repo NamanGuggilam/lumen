@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { WebContentsView, type WebContents } from 'electron'
 import type { ID, Tab, TabRuntime } from '../../shared/model'
 
@@ -44,7 +45,8 @@ export class LiveTab {
         contextIsolation: true,
         nodeIntegration: false,
         webSecurity: true,
-        // no preload: web pages get no bridge into the browser
+        // Media Session reader only: isolated world, exposes nothing to the page (see src/preload/media.ts).
+        preload: join(__dirname, '../preload/media.js'),
       },
     })
     this.view.setBackgroundColor('#ffffff')

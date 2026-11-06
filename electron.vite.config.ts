@@ -4,7 +4,17 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // Tab + panel pages: isolated-world Media Session reader (no API exposed to the page).
+          media: resolve(__dirname, 'src/preload/media.ts'),
+        },
+      },
+    },
+  },
   renderer: {
     plugins: [react()],
     build: {
@@ -13,6 +23,7 @@ export default defineConfig({
           chrome: resolve(__dirname, 'src/renderer/chrome.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
           gallery: resolve(__dirname, 'src/renderer/gallery.html'),
+          panel: resolve(__dirname, 'src/renderer/panel.html'),
         },
       },
     },

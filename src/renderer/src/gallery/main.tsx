@@ -7,6 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
+import { EdgeSection } from './sections/EdgeSection'
+import { PanelSection } from './sections/PanelSection'
+import { SidebarSection } from './sections/SidebarSection'
+import { SplitSection } from './sections/SplitSection'
 import { Sidebar } from '../chrome/sidebar'
 import type { SidebarActions } from '../chrome/sidebar/actions'
 import { MOCK_SNAPSHOT } from '../chrome/sidebar/mock'
@@ -120,6 +124,22 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
             </div>
           </main>
         </div>
+      </Section>
+
+      <Section title="Sidebar (SigmaOS arrangement)">
+        <SidebarSection />
+      </Section>
+
+      <Section title="Edge hints">
+        <EdgeSection />
+      </Section>
+
+      <Section title="Right panel and Now Playing">
+        <PanelSection />
+      </Section>
+
+      <Section title="Split view">
+        <SplitSection />
       </Section>
 
       <Section title="Tab rows">
