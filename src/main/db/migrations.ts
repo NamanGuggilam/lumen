@@ -101,7 +101,79 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Phase 2.75: subpages replace folders; Locked == pinned; Inbox + private Spaces.
+    version: 2,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tabs ADD COLUMN parent_id TEXT;
+        ALTER TABLE tabs ADD COLUMN collapsed INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE tabs ADD COLUMN custom_title TEXT;
+        CREATE INDEX idx_tabs_parent ON tabs(parent_id, sort_order);
+        ALTER TABLE spaces ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal';
+        ALTER TABLE spaces ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+      `)
+      foldersToSubpages(db)
+    },
+  },
 ]
+
+interface P2Tab {
+  id: string
+  space_id: string
+  folder_id: string | null
+  title: string
+  sort_order: number
+}
+interface P2Folder {
+  id: string
+  space_id: string
+  name: string
+  collapsed: number
+  sort_order: number
+}
+
+/**
+ * One-time data migration. Per Space the loose list is the loose tabs and the folders sharing one
+ * ordering. Each folder becomes its first tab (by order) carrying the folder name as custom_title
+ * (unless it equals the tab's title) with the remaining tabs as its children, in order. The new
+ * parent takes the folder's slot; empty folders vanish; the top level is renumbered densely.
+ * Finally every folder_id is NULLed and the folders table is emptied (the table stays).
+ */
+export function foldersToSubpages(db: Database): void {
+  const spaces = db.prepare('SELECT id FROM spaces').all() as { id: string }[]
+  const loose = db.prepare('SELECT id, space_id, folder_id, title, sort_order FROM tabs WHERE pinned = 0 AND folder_id IS NULL AND space_id = ?')
+  const folders = db.prepare('SELECT * FROM folders WHERE space_id = ?')
+  const members = db.prepare('SELECT id, space_id, folder_id, title, sort_order FROM tabs WHERE pinned = 0 AND folder_id = ? ORDER BY sort_order, created_at, id')
+  const setTop = db.prepare('UPDATE tabs SET sort_order = ?, parent_id = NULL WHERE id = ?')
+  const setChild = db.prepare('UPDATE tabs SET sort_order = ?, parent_id = ? WHERE id = ?')
+  const setParentMeta = db.prepare('UPDATE tabs SET custom_title = ?, collapsed = ? WHERE id = ?')
+
+  for (const { id: spaceId } of spaces) {
+    type Item = { kind: 't'; id: string; order: number } | { kind: 'f'; f: P2Folder; order: number }
+    const items: Item[] = [
+      ...(loose.all(spaceId) as P2Tab[]).map((t): Item => ({ kind: 't', id: t.id, order: t.sort_order })),
+      ...(folders.all(spaceId) as P2Folder[]).map((f): Item => ({ kind: 'f', f, order: f.sort_order })),
+    ].sort((a, b) => a.order - b.order || (a.kind === 'f' ? -1 : 1) - (b.kind === 'f' ? -1 : 1))
+
+    let next = 0
+    for (const item of items) {
+      if (item.kind === 't') {
+        setTop.run(next++, item.id)
+        continue
+      }
+      const tabs = members.all(item.f.id) as P2Tab[]
+      const first = tabs[0]
+      if (!first) continue // empty folder: dropped
+      setTop.run(next++, first.id)
+      const title = item.f.name === first.title ? null : item.f.name
+      const kids = tabs.slice(1)
+      setParentMeta.run(title, kids.length > 0 && item.f.collapsed === 1 ? 1 : 0, first.id)
+      kids.forEach((k, i) => setChild.run(i, first.id, k.id))
+    }
+  }
+  db.exec('UPDATE tabs SET folder_id = NULL; DELETE FROM folders;')
+}
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version
 
