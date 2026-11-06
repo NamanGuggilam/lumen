@@ -85,5 +85,7 @@ export interface SidebarActions {
   dropOnPage(p: { tabId: ID; x: number; y: number }): Maybe<void>
 
   /** Edge-hold: the floating sidebar must not auto-hide while any `reason` is on. */
+  /** ⌘, / gear: open (or focus) lumen://settings. */
+  openSettings(): Maybe<void>
   holdOpen(reason: string, on: boolean): void
 }

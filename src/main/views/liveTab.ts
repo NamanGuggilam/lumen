@@ -1,4 +1,18 @@
 import { join } from 'node:path'
+
+/** Lumen's internal pages live under lumen://… and are rendered from our own bundle. */
+export const INTERNAL_PARTITION = 'persist:lumen-internal'
+export const SETTINGS_URL = 'lumen://settings'
+export function isInternalUrl(url: string): boolean {
+  return /^lumen:\/\//i.test(url)
+}
+const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
+function loadInternalPage(wc: Electron.WebContents, url: string): void {
+  const page = url.replace(/^lumen:\/\//i, '').split(/[/?#]/)[0] || 'settings'
+  const name = page === 'settings' ? 'settings' : 'settings' // only Settings exists today
+  if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html`).catch(() => {})
+  else void wc.loadFile(join(__dirname, `../renderer/${name}.html`)).catch(() => {})
+}
 import { WebContentsView, type WebContents } from 'electron'
 import type { ID, Tab, TabRuntime } from '../../shared/model'
 
@@ -38,21 +52,38 @@ export class LiveTab {
     partition: string,
     private readonly cb: LiveTabCallbacks,
   ) {
+    this.internal = isInternalUrl(tab.url)
     this.view = new WebContentsView({
-      webPreferences: {
-        partition,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webSecurity: true,
-        // Media Session reader only: isolated world, exposes nothing to the page (see src/preload/media.ts).
-        preload: join(__dirname, '../preload/media.js'),
-      },
+      webPreferences: this.internal
+        ? {
+            // Lumen's own pages (lumen://settings): the UI bridge, in an isolated partition.
+            // Navigation is locked below so web content can never end up in this privileged view.
+            partition: INTERNAL_PARTITION,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            preload: join(__dirname, '../preload/index.js'),
+          }
+        : {
+            partition,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webSecurity: true,
+            // Media Session reader only: isolated world, exposes nothing to the page (see src/preload/media.ts).
+            preload: join(__dirname, '../preload/media.js'),
+          },
     })
-    this.view.setBackgroundColor('#ffffff')
+    this.view.setBackgroundColor(this.internal ? '#00000000' : '#ffffff')
     this.wire()
     cb.attachInput(this.wc)
     if (tab.zoom) this.wc.setZoomFactor(tab.zoom)
+
+    if (this.internal) {
+      this.lockNavigation()
+      loadInternalPage(this.wc, tab.url)
+      return
+    }
 
     const nav = tab.navHistory
     if (nav && nav.entries.length > 0) {
@@ -63,8 +94,23 @@ export class LiveTab {
     }
   }
 
+  /** Lumen's own privileged page (lumen://…). */
+  readonly internal: boolean
+
+  private isInternalView(): boolean {
+    return this.internal
+  }
+
   get wc(): WebContents {
     return this.view.webContents
+  }
+
+  /** A privileged internal view may only ever show its own bundled page. */
+  private lockNavigation(): void {
+    const own = this.wc
+    own.on('will-navigate', (e) => e.preventDefault())
+    own.on('will-redirect', (e) => e.preventDefault())
+    own.setWindowOpenHandler(() => ({ action: 'deny' }))
   }
 
   private set(patch: Partial<TabRuntime>): void {
@@ -93,6 +139,16 @@ export class LiveTab {
   private wire(): void {
     const wc = this.wc
     const id = this.id
+    if (this.isInternalView()) {
+      // Internal page: runtime state + title only. Its URL stays lumen://… and it's never in history.
+      wc.on('did-start-loading', () => this.set({ loading: true, progress: 0.1, crashed: false }))
+      wc.on('did-stop-loading', () => this.set({ loading: false, progress: 1 }))
+      wc.on('page-title-updated', (_e, title) => this.cb.onMeta(id, { title }))
+      wc.on('render-process-gone', (_e, d) => {
+        if (d.reason !== 'clean-exit') this.set({ crashed: true, loading: false })
+      })
+      return
+    }
     wc.on('did-start-loading', () => this.set({ loading: true, progress: 0.1, crashed: false }))
     wc.on('did-navigate', (_e, url) => {
       this.set({ ...this.navFlags(), progress: Math.max(this.runtime.progress, 0.3) })
@@ -132,6 +188,7 @@ export class LiveTab {
   }
 
   navigate(url: string): void {
+    if (this.internal) return // internal pages never navigate (privileged view)
     void this.wc.loadURL(url).catch(() => {})
   }
   back(): void {

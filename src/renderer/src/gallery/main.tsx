@@ -9,6 +9,7 @@ import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
 import { EdgeSection } from './sections/EdgeSection'
 import { PanelSection } from './sections/PanelSection'
+import { SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
 import { SplitSection } from './sections/SplitSection'
 import { Sidebar } from '../chrome/sidebar'
@@ -136,6 +137,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Right panel and Now Playing">
         <PanelSection />
+      </Section>
+
+      <Section title="Settings controls">
+        <SettingsSection />
       </Section>
 
       <Section title="Split view">

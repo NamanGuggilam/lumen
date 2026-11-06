@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArchivedTab } from '../../../../shared/model'
-import { IconArchive, IconInbox } from '../../icons'
+import { IconArchive, IconInbox, IconSettings } from '../../icons'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { ARCHIVE_FILTER_MS, faviconFor, inboxSpace, relativeTime, tabLabel } from './model'
@@ -125,6 +125,9 @@ export function BottomStrip() {
           <IconArchive />
         </span>
         <span className="sb-title">Archive</span>
+      </button>
+      <button className="icon-btn sb-gear" title="Settings (⌘,)" aria-label="Settings" onClick={() => actions.openSettings()}>
+        <IconSettings />
       </button>
       {open && <ArchivePopover onClose={close} />}
     </div>

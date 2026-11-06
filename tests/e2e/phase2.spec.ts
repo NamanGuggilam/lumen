@@ -171,7 +171,11 @@ test('auto-hide sidebar: the floating panel covers only its strip, and a hold bl
   await ev('w => w.edges.toggle(w.tabsSide)') // keyboard peek
   expect(await view()).toMatchObject({ visible: true, floating: true })
   const width = (await view()).width
-  expect(await ev<any>('w => w.overlay.getBounds()')).toMatchObject({ x: 0, y: 0, width })
+  // The floating card is inset with room for its shadow; the overlay covers just that strip.
+  const ob = await ev<any>('w => w.overlay.getBounds()')
+  expect(ob).toMatchObject({ x: 0, y: 0 })
+  expect(ob.width).toBeGreaterThanOrEqual(width)
+  expect(ob.width).toBeLessThan(width + 60)
   expect(await ev<number>('w => w.activeLive().view.getBounds().width')).toBeGreaterThan(width) // page untouched
 
   // Typing in the floating panel holds it open even after the pointer leaves.

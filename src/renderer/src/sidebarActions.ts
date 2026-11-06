@@ -51,6 +51,7 @@ export function useSidebarActions(): SidebarActions {
       stop: () => api.invoke('tab:stop', {}),
       setSidebarWidth: (width) => api.invoke('layout:setSidebar', { width }),
       windowControl: (action) => api.invoke('window:control', { action }),
+      openSettings: () => api.invoke('settings:open'),
       holdOpen: (reason, on) => void api.invoke('edge:hold', { side: tabsSide(), reason, on }),
     }),
     [],

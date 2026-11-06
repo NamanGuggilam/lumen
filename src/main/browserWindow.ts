@@ -21,7 +21,7 @@ import { OverlayHost } from './overlayHost'
 import { attachGoogleSignInCompat } from './compat/googleSignIn'
 import { getSession, getUaPolicy } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
-import type { LiveTab } from './views/liveTab'
+import { isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
@@ -987,7 +987,17 @@ export class BrowserWindowController {
 
   // ── intents ───────────────────────────────────────────────────────────────
 
+  /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
+  openSettings(): void {
+    const m = this.core.model
+    const existing = m.tabs.find((t) => isInternalUrl(t.url))
+    if (existing) return m.activateTab(existing.id)
+    m.createTab({ url: SETTINGS_URL })
+  }
+
   navigate(input: string, opts: { newTab?: boolean; tabId?: ID } = {}): void {
+    // lumen:// pages only ever open in their own privileged view, never inside a web tab.
+    if (isInternalUrl(input.trim())) return this.openSettings()
     const r = resolveInput(input, searchTemplate(this.core.settings))
     const model = this.core.model
     if (opts.newTab || !model.activeTabId) {
@@ -1109,6 +1119,8 @@ export class BrowserWindowController {
       case 'page.print':
         wc?.print()
         return
+      case 'settings.open':
+        return this.openSettings()
       case 'page.devtools':
         wc?.openDevTools({ mode: 'detach' })
         return
@@ -1122,7 +1134,13 @@ export class BrowserWindowController {
     else this.win.maximize()
   }
 
+  /** UI renderers: chrome, overlay, and Lumen's internal pages (lumen://settings) in this window. */
   isUiSender(sender: Electron.WebContents): boolean {
-    return sender === this.chrome.webContents || sender === this.overlay.webContents
+    if (sender === this.chrome.webContents || sender === this.overlay.webContents) return true
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      if (lt?.internal && lt.wc === sender) return true
+    }
+    return false
   }
 }

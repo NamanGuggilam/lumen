@@ -859,3 +859,9 @@ button.sb-space-name:not(:disabled):hover {
   width: calc(var(--tile-size) * 3);
   display: flex;
 }
+
+/* Quiet settings gear at the end of the bottom strip. */
+.sb-gear {
+  flex: none;
+  margin-left: auto;
+}
