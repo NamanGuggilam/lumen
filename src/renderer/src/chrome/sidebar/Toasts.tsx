@@ -9,7 +9,7 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -46,6 +46,20 @@ export function ToastCard({
             }}
           >
             Unlock
+          </button>
+        </>
+      )}
+      {toast.kind === 'snoozed' && toast.tabId && actions.activateTab && (
+        <>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button
+            className="link"
+            onClick={() => {
+              void actions.activateTab?.(toast.tabId!)
+              void actions.dismissToast(toast.id)
+            }}
+          >
+            Open
           </button>
         </>
       )}

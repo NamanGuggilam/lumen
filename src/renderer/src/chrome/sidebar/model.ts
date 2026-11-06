@@ -28,7 +28,8 @@ export interface SpaceView {
  * unlocked tab of the same Space; anything else (stale parentId, depth > 2) is shown at the top level.
  */
 export function buildSpaceView(data: { tabs: TabView[] }, spaceId: string): SpaceView {
-  const tabs = data.tabs.filter((t) => t.spaceId === spaceId)
+  // Snoozed tabs are parked: never part of the tree (Phase 4).
+  const tabs = data.tabs.filter((t) => t.spaceId === spaceId && t.snoozedUntil === undefined)
   const locked = byOrder(tabs.filter((t) => t.pinned))
   const loose = tabs.filter((t) => !t.pinned)
   const tops = new Set(loose.filter((t) => !t.parentId).map((t) => t.id))

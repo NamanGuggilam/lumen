@@ -6,6 +6,7 @@ import { useTabDrag } from './drag'
 import { BottomStrip } from './BottomStrip'
 import { LockedGrid } from './LockedGrid'
 import { ContextMenu } from './menu'
+import { SnoozePicker } from './SnoozePicker'
 import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
 import { Favicon, ResizeHandle, TopBar } from './parts'
 import { PageTree } from './PageTree'
@@ -48,6 +49,9 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
   const { state: drag, begin: beginDrag } = useTabDrag(rootRef, ghostRef, snapshot, actions)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
+  const [picker, setPicker] = useState<{ tabId: string; x: number; y: number } | null>(null)
+  const closePicker = useCallback(() => setPicker(null), [])
+  const openSnoozePicker = useCallback((tabId: string, x: number, y: number) => setPicker({ tabId, x, y }), [])
   const openMenu = useCallback((e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault()
     e.stopPropagation()
@@ -90,8 +94,8 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
   }, [dragging])
 
   const ctx = useMemo<SidebarCtxValue>(
-    () => ({ snapshot, actions, drag, beginDrag, openMenu }),
-    [snapshot, actions, drag, beginDrag, openMenu],
+    () => ({ snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker }),
+    [snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker],
   )
   const space = spaces.find((s) => s.id === activeSpaceId) ?? spaces[0]
   const view = useMemo(() => buildSpaceView(snapshot, activeSpaceId), [snapshot, activeSpaceId])
@@ -130,6 +134,17 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
             <Favicon url={drag.faviconUrl} />
             <span className="sb-title">{drag.label}</span>
           </div>
+        )}
+        {picker && (
+          <SnoozePicker
+            x={picker.x}
+            y={picker.y}
+            onClose={closePicker}
+            onPick={(until) => {
+              closePicker()
+              void actions.snoozeTab(picker.tabId, until)
+            }}
+          />
         )}
         {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
       </aside>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArchivedTab } from '../../../../shared/model'
-import { IconArchive, IconInbox, IconSettings } from '../../icons'
+import { IconArchive, IconInbox, IconSettings, IconSnooze } from '../../icons'
+import type { SnoozedItem } from './actions'
+import { wakeLabel } from './snooze'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { ARCHIVE_FILTER_MS, faviconFor, inboxSpace, relativeTime, tabLabel } from './model'
@@ -14,7 +16,12 @@ export function ArchivePanel({
   onQuery,
   onRestore,
   onClose,
+  snoozed = [],
+  onOpenNow,
 }: {
+  /** Snoozed tabs, shown in a section above the archive. */
+  snoozed?: SnoozedItem[]
+  onOpenNow?: (id: string) => void
   items: ArchivedTab[]
   query: string
   now: number
@@ -36,6 +43,26 @@ export function ArchivePanel({
           if (e.key === 'Escape') onClose()
         }}
       />
+      {snoozed.length > 0 && !query && (
+        <div className="sb-archive-list sb-snoozed" role="group" aria-label="Snoozed">
+          <span className="caps sb-section-label">Snoozed</span>
+          {snoozed.map((s) => (
+            <div key={s.id} className="sb-row sb-archive-row" title={s.url}>
+              <Favicon url={faviconFor(s)} />
+              <span className="sb-title">{tabLabel(s)}</span>
+              <span className="sb-time sb-wake">
+                <span className="sb-wake-icon">
+                  <IconSnooze />
+                </span>
+                {wakeLabel(s.snoozedUntil, now)}
+              </span>
+              <button className="sb-link" onClick={() => onOpenNow?.(s.id)}>
+                Open now
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="sb-archive-list">
         {items.length === 0 && <span className="sb-pinned-hint">{query ? 'No matches' : 'Nothing archived yet'}</span>}
         {items.map((a) => (
@@ -58,6 +85,7 @@ function ArchivePopover({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [items, setItems] = useState<ArchivedTab[]>([])
+  const [snoozed, setSnoozed] = useState<SnoozedItem[]>([])
   const seq = useRef(0)
   const [now] = useState(() => Date.now())
   useHold('archive', true)
@@ -76,6 +104,20 @@ function ArchivePopover({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(t)
   }, [query, actions])
 
+  useEffect(() => {
+    void Promise.resolve(actions.listSnoozed()).then((r) => setSnoozed(r ?? []))
+  }, [actions])
+
+  const openNow = useCallback(
+    async (id: string) => {
+      setSnoozed((xs) => xs.filter((x) => x.id !== id))
+      await actions.unsnoozeTab(id)
+      void actions.activateTab(id)
+      onClose()
+    },
+    [actions, onClose],
+  )
+
   const restore = useCallback(
     (id: string) => {
       void actions.restoreArchived([id])
@@ -86,7 +128,16 @@ function ArchivePopover({ onClose }: { onClose: () => void }) {
 
   return (
     <div ref={ref} className="sb-pop-anchor">
-      <ArchivePanel items={items} query={query} now={now} onQuery={setQuery} onRestore={restore} onClose={onClose} />
+      <ArchivePanel
+        items={items}
+        snoozed={snoozed}
+        onOpenNow={openNow}
+        query={query}
+        now={now}
+        onQuery={setQuery}
+        onRestore={restore}
+        onClose={onClose}
+      />
     </div>
   )
 }
@@ -97,7 +148,7 @@ export function BottomStrip() {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const inbox = inboxSpace(snapshot.spaces)
-  const count = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id).length : 0
+  const count = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id && t.snoozedUntil === undefined).length : 0
   const over = !!inbox && drag?.target?.zone === 'space' && drag.target.spaceId === inbox.id
 
   return (

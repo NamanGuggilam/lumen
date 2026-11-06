@@ -164,3 +164,38 @@ describe('migration 2: folders become subpages (from a Phase-2 database)', () =>
     d.close()
   })
 })
+
+describe('Phase 4: snooze + archived parent_id', () => {
+  it('snoozed_until round-trips and is omitted when unset', () => {
+    db.spaces.upsert(space('a'))
+    db.tabs.upsert(tab('s', 'a', { snoozedUntil: 12345 }))
+    db.tabs.upsert(tab('n', 'a'))
+    const all = db.tabs.all()
+    expect(all.find((t) => t.id === 's')).toEqual(tab('s', 'a', { snoozedUntil: 12345 }))
+    expect('snoozedUntil' in all.find((t) => t.id === 'n')!).toBe(false)
+    db.tabs.upsert(tab('s', 'a'))
+    expect('snoozedUntil' in db.tabs.all().find((t) => t.id === 's')!).toBe(false)
+  })
+  it('archived parentId round-trips; omitted when absent', () => {
+    db.spaces.upsert(space('a'))
+    db.archived.add([
+      { id: 'x', spaceId: 'a', url: 'u', title: 't', archivedAt: 2, reason: 'manual', parentId: 'p' },
+      { id: 'y', spaceId: 'a', url: 'u', title: 't', archivedAt: 1, reason: 'auto' },
+    ])
+    const list = db.archived.list()
+    expect(list.find((t) => t.id === 'x')?.parentId).toBe('p')
+    expect('parentId' in list.find((t) => t.id === 'y')!).toBe(false)
+  })
+  it('upgrade from v2 gains the new columns', () => {
+    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(3)
+    const old = new BetterSqlite3(':memory:')
+    runMigrations(old, MIGRATIONS.filter((m) => m.version <= 2))
+    old.prepare("INSERT INTO spaces (id,name,color,sort_order,created_at,partition) VALUES ('a','A','#112233',0,1,'p')").run()
+    old.prepare("INSERT INTO tabs (id,space_id,url,title,sort_order,created_at,last_focused_at) VALUES ('t','a','u','t',0,1,1)").run()
+    old.prepare("INSERT INTO archived_tabs (id,space_id,url,title,archived_at,reason) VALUES ('z','a','u','t',1,'auto')").run()
+    expect(runMigrations(old)).toBe(LATEST_SCHEMA_VERSION)
+    expect((old.prepare('SELECT snoozed_until FROM tabs').get() as { snoozed_until: number | null }).snoozed_until).toBeNull()
+    expect((old.prepare('SELECT parent_id FROM archived_tabs').get() as { parent_id: string | null }).parent_id).toBeNull()
+    old.close()
+  })
+})

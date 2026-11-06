@@ -116,6 +116,16 @@ export const MIGRATIONS: Migration[] = [
       foldersToSubpages(db)
     },
   },
+  {
+    // Phase 4: snooze (tabs.snoozed_until) + restore-under-old-parent (archived_tabs.parent_id).
+    version: 3,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tabs ADD COLUMN snoozed_until INTEGER;
+        ALTER TABLE archived_tabs ADD COLUMN parent_id TEXT;
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

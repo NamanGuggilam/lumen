@@ -146,7 +146,7 @@ export function useTabDrag(
           void latest.current.actions.dropOnPage({ tabId: tab.id, x: p.x, y: p.y })
         } else if (commit && target) {
           const { snapshot: snap, actions: act } = latest.current
-          const params = resolveMove(snap.tabs, tab.id, target)
+          const params = resolveMove(snap.tabs.filter((t) => t.snoozedUntil === undefined), tab.id, target)
           if (params) void act.moveTab(tab.id, params)
         }
       }

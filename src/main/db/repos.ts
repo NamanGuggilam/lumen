@@ -147,6 +147,7 @@ interface TabRow {
   parent_id: string | null
   collapsed: number
   custom_title: string | null
+  snoozed_until: number | null
 }
 
 export interface ChangeBatch {
@@ -186,6 +187,7 @@ export class TabsRepo {
       if (r.zoom !== null) t.zoom = r.zoom
       if (r.collapsed === 1) t.collapsed = true
       if (r.custom_title !== null) t.customTitle = r.custom_title
+      if (r.snoozed_until !== null) t.snoozedUntil = r.snoozed_until
       if (r.nav_history !== null) {
         try {
           t.navHistory = JSON.parse(r.nav_history)
@@ -201,14 +203,14 @@ export class TabsRepo {
     this.q
       .get(
         `INSERT INTO tabs (id, space_id, folder_id, url, title, favicon_url, pinned, pinned_url,
-        sort_order, created_at, last_focused_at, zoom, nav_history, parent_id, collapsed, custom_title)
+        sort_order, created_at, last_focused_at, zoom, nav_history, parent_id, collapsed, custom_title, snoozed_until)
       VALUES (@id, @spaceId, @folderId, @url, @title, @faviconUrl, @pinned, @pinnedUrl,
-        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory, @parentId, @collapsed, @customTitle)
+        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory, @parentId, @collapsed, @customTitle, @snoozedUntil)
       ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, folder_id=excluded.folder_id, url=excluded.url,
         title=excluded.title, favicon_url=excluded.favicon_url, pinned=excluded.pinned,
         pinned_url=excluded.pinned_url, sort_order=excluded.sort_order, created_at=excluded.created_at,
         last_focused_at=excluded.last_focused_at, zoom=excluded.zoom, nav_history=excluded.nav_history,
-        parent_id=excluded.parent_id, collapsed=excluded.collapsed, custom_title=excluded.custom_title`,
+        parent_id=excluded.parent_id, collapsed=excluded.collapsed, custom_title=excluded.custom_title, snoozed_until=excluded.snoozed_until`,
       )
       .run({
         id: t.id,
@@ -227,6 +229,7 @@ export class TabsRepo {
         parentId: t.parentId ?? null,
         collapsed: num(t.collapsed === true),
         customTitle: t.customTitle ?? null,
+        snoozedUntil: t.snoozedUntil ?? null,
       })
   }
 
@@ -261,6 +264,7 @@ interface ArchivedRow {
   favicon_url: string | null
   archived_at: number
   reason: 'auto' | 'manual'
+  parent_id: string | null
 }
 
 export class ArchivedRepo {
@@ -271,10 +275,10 @@ export class ArchivedRepo {
 
   add(tabs: ArchivedTab[]): void {
     this.db.transaction(() => {
-      const st = this.q.get(`INSERT INTO archived_tabs (id, space_id, url, title, favicon_url, archived_at, reason)
-        VALUES (@id, @spaceId, @url, @title, @faviconUrl, @archivedAt, @reason)
+      const st = this.q.get(`INSERT INTO archived_tabs (id, space_id, url, title, favicon_url, archived_at, reason, parent_id)
+        VALUES (@id, @spaceId, @url, @title, @faviconUrl, @archivedAt, @reason, @parentId)
         ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, url=excluded.url, title=excluded.title,
-          favicon_url=excluded.favicon_url, archived_at=excluded.archived_at, reason=excluded.reason`)
+          favicon_url=excluded.favicon_url, archived_at=excluded.archived_at, reason=excluded.reason, parent_id=excluded.parent_id`)
       for (const t of tabs) {
         st.run({
           id: t.id,
@@ -284,6 +288,7 @@ export class ArchivedRepo {
           faviconUrl: t.faviconUrl ?? null,
           archivedAt: t.archivedAt,
           reason: t.reason,
+          parentId: t.parentId ?? null,
         })
       }
     })()
@@ -304,6 +309,7 @@ export class ArchivedRepo {
         reason: r.reason,
       }
       if (r.favicon_url !== null) t.faviconUrl = r.favicon_url
+      if (r.parent_id !== null) t.parentId = r.parent_id
       return t
     })
   }

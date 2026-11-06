@@ -42,6 +42,10 @@ export function useSidebarActions(): SidebarActions {
       deleteSpace: (spaceId) => api.invoke('space:delete', { spaceId }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),
       openInbox: () => api.invoke('inbox:open'),
+      // Phase 4 snooze (channels exist; main handlers are wired by the integrator).
+      snoozeTab: (tabId, until) => api.invoke('tab:snooze', { tabId, until }),
+      unsnoozeTab: (tabId) => api.invoke('tab:unsnooze', { tabId }),
+      listSnoozed: () => api.invoke('snoozed:list'),
       listArchive: (query) => api.invoke('archive:list', { query }),
       restoreArchived: (ids) => api.invoke('archive:restore', { ids }),
       dismissToast: (id) => api.invoke('toast:dismiss', { id }),

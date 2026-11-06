@@ -25,13 +25,13 @@ export function assertDense(model: BrowserModel) {
     if (!sorted.every((o, i) => o === i)) errs.push(`${name}: ${sorted.join(',')}`)
   }
   for (const s of model.spaces) {
-    const mine = model.tabs.filter((t) => t.spaceId === s.id)
+    const mine = model.openTabs.filter((t) => t.spaceId === s.id)
     dense(`pinned ${s.id}`, mine.filter((t) => t.pinned).map((t) => t.order))
     dense(`top ${s.id}`, mine.filter((t) => !t.pinned && !t.parentId).map((t) => t.order))
   }
-  const parents = new Set(model.tabs.filter((t) => t.parentId).map((t) => t.parentId!))
-  for (const pid of parents) dense(`children of ${pid}`, model.tabs.filter((t) => t.parentId === pid).map((t) => t.order))
-  for (const t of model.tabs) {
+  const parents = new Set(model.openTabs.filter((t) => t.parentId).map((t) => t.parentId!))
+  for (const pid of parents) dense(`children of ${pid}`, model.openTabs.filter((t) => t.parentId === pid).map((t) => t.order))
+  for (const t of model.openTabs) {
     if (t.folderId) errs.push(`tab ${t.id} has folderId`)
     if (t.pinned !== (t.pinnedUrl !== undefined)) errs.push(`tab ${t.id} pinnedUrl mismatch`)
     if (t.pinned && t.parentId) errs.push(`locked tab ${t.id} has a parent`)
