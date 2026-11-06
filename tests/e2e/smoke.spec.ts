@@ -23,6 +23,12 @@ test.beforeAll(async () => {
   await app.evaluate(() => (globalThis as any).__lumen.focused().win.focus())
 })
 
+// Focus assertions need Lumen frontmost; re-take focus before each test in case another app grabbed it.
+test.beforeEach(async () => {
+  await app.evaluate(({ app }) => app.focus({ steal: true }))
+  await app.evaluate(() => (globalThis as any).__lumen?.focused()?.win.focus())
+})
+
 test.afterAll(async () => {
   await app?.close()
 })
