@@ -5,6 +5,7 @@ export type ModelErrorCode =
   | 'invalid_argument'
   | 'last_space'
   | 'no_spaces'
+  | 'locked'
 
 /** Typed error thrown by every BrowserModel operation on invalid input. */
 export class ModelError extends Error {

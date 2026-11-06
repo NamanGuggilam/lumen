@@ -30,6 +30,8 @@ interface SpaceRow {
   sort_order: number
   created_at: number
   partition: string
+  kind: string
+  private: number
 }
 
 export class SpacesRepo {
@@ -50,6 +52,8 @@ export class SpacesRepo {
         partition: r.partition,
       }
       if (r.icon !== null) s.icon = r.icon
+      if (r.kind === 'inbox') s.kind = 'inbox'
+      if (r.private === 1) s.private = true
       return s
     })
   }
@@ -57,10 +61,11 @@ export class SpacesRepo {
   upsert(s: Space): void {
     this.q
       .get(
-        `INSERT INTO spaces (id, name, color, icon, sort_order, created_at, partition)
-      VALUES (@id, @name, @color, @icon, @order, @createdAt, @partition)
+        `INSERT INTO spaces (id, name, color, icon, sort_order, created_at, partition, kind, private)
+      VALUES (@id, @name, @color, @icon, @order, @createdAt, @partition, @kind, @private)
       ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color, icon=excluded.icon,
-        sort_order=excluded.sort_order, created_at=excluded.created_at, partition=excluded.partition`,
+        sort_order=excluded.sort_order, created_at=excluded.created_at, partition=excluded.partition,
+        kind=excluded.kind, private=excluded.private`,
       )
       .run({
         id: s.id,
@@ -70,6 +75,8 @@ export class SpacesRepo {
         order: s.order,
         createdAt: s.createdAt,
         partition: s.partition,
+        kind: s.kind ?? 'normal',
+        private: num(s.private === true),
       })
   }
 
@@ -137,6 +144,9 @@ interface TabRow {
   last_focused_at: number
   zoom: number | null
   nav_history: string | null
+  parent_id: string | null
+  collapsed: number
+  custom_title: string | null
 }
 
 export interface ChangeBatch {
@@ -156,14 +166,14 @@ export class TabsRepo {
 
   all(): Tab[] {
     const rows = this.q
-      .get('SELECT * FROM tabs ORDER BY space_id, pinned DESC, folder_id, sort_order')
+      .get('SELECT * FROM tabs ORDER BY space_id, pinned DESC, parent_id, sort_order')
       .all() as TabRow[]
     return rows.map((r) => {
       const t: Tab = {
         id: r.id,
         spaceId: r.space_id,
         folderId: r.folder_id,
-        parentId: null, // Phase 2.75: column added by the subpage migration
+        parentId: r.parent_id,
         url: r.url,
         title: r.title,
         pinned: bool(r.pinned),
@@ -174,6 +184,8 @@ export class TabsRepo {
       if (r.favicon_url !== null) t.faviconUrl = r.favicon_url
       if (r.pinned_url !== null) t.pinnedUrl = r.pinned_url
       if (r.zoom !== null) t.zoom = r.zoom
+      if (r.collapsed === 1) t.collapsed = true
+      if (r.custom_title !== null) t.customTitle = r.custom_title
       if (r.nav_history !== null) {
         try {
           t.navHistory = JSON.parse(r.nav_history)
@@ -189,13 +201,14 @@ export class TabsRepo {
     this.q
       .get(
         `INSERT INTO tabs (id, space_id, folder_id, url, title, favicon_url, pinned, pinned_url,
-        sort_order, created_at, last_focused_at, zoom, nav_history)
+        sort_order, created_at, last_focused_at, zoom, nav_history, parent_id, collapsed, custom_title)
       VALUES (@id, @spaceId, @folderId, @url, @title, @faviconUrl, @pinned, @pinnedUrl,
-        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory)
+        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory, @parentId, @collapsed, @customTitle)
       ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, folder_id=excluded.folder_id, url=excluded.url,
         title=excluded.title, favicon_url=excluded.favicon_url, pinned=excluded.pinned,
         pinned_url=excluded.pinned_url, sort_order=excluded.sort_order, created_at=excluded.created_at,
-        last_focused_at=excluded.last_focused_at, zoom=excluded.zoom, nav_history=excluded.nav_history`,
+        last_focused_at=excluded.last_focused_at, zoom=excluded.zoom, nav_history=excluded.nav_history,
+        parent_id=excluded.parent_id, collapsed=excluded.collapsed, custom_title=excluded.custom_title`,
       )
       .run({
         id: t.id,
@@ -211,6 +224,9 @@ export class TabsRepo {
         lastFocusedAt: t.lastFocusedAt,
         zoom: t.zoom ?? null,
         navHistory: t.navHistory ? JSON.stringify(t.navHistory) : null,
+        parentId: t.parentId ?? null,
+        collapsed: num(t.collapsed === true),
+        customTitle: t.customTitle ?? null,
       })
   }
 
@@ -442,5 +458,15 @@ export class KvRepo {
 
   setWindowSession(ws: WindowSession): void {
     this.setRaw('window_session', ws)
+  }
+
+  /** The Done/closed stack (oldest first). Missing/corrupt -> []. */
+  getClosedStack(): Tab[] {
+    const raw = this.getRaw('closed_stack')
+    return Array.isArray(raw) ? (raw as Tab[]).filter((t) => t && typeof t === 'object' && typeof t.id === 'string') : []
+  }
+
+  setClosedStack(tabs: Tab[]): void {
+    this.setRaw('closed_stack', tabs.slice(-25))
   }
 }

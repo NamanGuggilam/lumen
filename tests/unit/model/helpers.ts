@@ -17,34 +17,34 @@ export function makeModel(opts: { init?: ModelInit; settings?: DeepPartial<Setti
   return { model, clock, settings }
 }
 
-/** Checks dense ordering of every container for every space. */
+/** Checks dense ordering of every container, depth <= 2, locking and parent invariants. */
 export function assertDense(model: BrowserModel) {
   const errs: string[] = []
-  for (const s of model.spaces) {
-    const pinned = model.tabs.filter((t) => t.spaceId === s.id && t.pinned).map((t) => t.order)
-    const loose = [
-      ...model.tabs.filter((t) => t.spaceId === s.id && !t.pinned && !t.folderId).map((t) => t.order),
-      ...model.folders.filter((f) => f.spaceId === s.id).map((f) => f.order),
-    ]
-    const groups: [string, number[]][] = [
-      [`pinned ${s.id}`, pinned],
-      [`loose ${s.id}`, loose],
-      ...model.folders
-        .filter((f) => f.spaceId === s.id)
-        .map((f): [string, number[]] => [
-          `folder ${f.id}`,
-          model.tabs.filter((t) => t.folderId === f.id).map((t) => t.order),
-        ]),
-    ]
-    for (const [name, orders] of groups) {
-      const sorted = [...orders].sort((a, b) => a - b)
-      if (!sorted.every((o, i) => o === i)) errs.push(`${name}: ${sorted.join(',')}`)
-    }
+  const dense = (name: string, orders: number[]) => {
+    const sorted = [...orders].sort((a, b) => a - b)
+    if (!sorted.every((o, i) => o === i)) errs.push(`${name}: ${sorted.join(',')}`)
   }
+  for (const s of model.spaces) {
+    const mine = model.tabs.filter((t) => t.spaceId === s.id)
+    dense(`pinned ${s.id}`, mine.filter((t) => t.pinned).map((t) => t.order))
+    dense(`top ${s.id}`, mine.filter((t) => !t.pinned && !t.parentId).map((t) => t.order))
+  }
+  const parents = new Set(model.tabs.filter((t) => t.parentId).map((t) => t.parentId!))
+  for (const pid of parents) dense(`children of ${pid}`, model.tabs.filter((t) => t.parentId === pid).map((t) => t.order))
   for (const t of model.tabs) {
-    if (t.pinned && t.folderId) errs.push(`pinned tab ${t.id} in folder`)
-    if (t.folderId && model.getFolder(t.folderId)?.spaceId !== t.spaceId) errs.push(`tab ${t.id} folder space mismatch`)
+    if (t.folderId) errs.push(`tab ${t.id} has folderId`)
     if (t.pinned !== (t.pinnedUrl !== undefined)) errs.push(`tab ${t.id} pinnedUrl mismatch`)
+    if (t.pinned && t.parentId) errs.push(`locked tab ${t.id} has a parent`)
+    if (t.pinned && parents.has(t.id)) errs.push(`locked tab ${t.id} has children`)
+    if (t.parentId) {
+      const p = model.getTab(t.parentId)
+      if (!p) errs.push(`tab ${t.id} orphaned (parent ${t.parentId} missing)`)
+      else {
+        if (p.parentId) errs.push(`depth > 2 at ${t.id}`)
+        if (p.spaceId !== t.spaceId) errs.push(`tab ${t.id} parent in other Space`)
+        if (p.pinned) errs.push(`tab ${t.id} under locked parent`)
+      }
+    }
   }
   if (errs.length) throw new Error('Ordering invariant violated: ' + errs.join(' | '))
 }
