@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ModifierTracker } from '../peek/triggers'
 
 /** Lumen's internal pages live under lumen://… and are rendered from our own bundle. */
 export const INTERNAL_PARTITION = 'persist:lumen-internal'
@@ -28,6 +29,12 @@ export interface LiveTabCallbacks {
   /** Shift+click ("Open link in split"). Chromium reports it as disposition 'new-window'. Falls back to onOpenWindow when absent. */
   onOpenInSplit?: (openerId: ID, url: string) => void
   attachInput: (wc: WebContents) => void
+  // --- Peek (clearly-marked addition) ---
+  /**
+   * Link-open intent Peek may want. Return true if handled (Peek opened): the default navigation/window is then suppressed.
+   * `modifierDown`: a ⌘⇧ mouse-down was tracked just before a 'foreground-tab' window-open.
+   */
+  onPeekIntent?: (openerId: ID, intent: { kind: 'navigate' | 'window'; url: string; disposition?: string; modifierDown: boolean }) => boolean
 }
 
 const MAX_NAV_ENTRIES = 50
@@ -51,9 +58,11 @@ export class LiveTab {
     tab: Pick<Tab, 'url' | 'navHistory' | 'zoom'>,
     partition: string,
     private readonly cb: LiveTabCallbacks,
+    /** Peek expand: take over an existing (already loaded) view instead of creating one. No reload. */
+    adopt?: WebContentsView,
   ) {
-    this.internal = isInternalUrl(tab.url)
-    this.view = new WebContentsView({
+    this.internal = adopt ? false : isInternalUrl(tab.url)
+    this.view = adopt ?? new WebContentsView({
       webPreferences: this.internal
         ? {
             // Lumen's own pages (lumen://settings): the UI bridge, in an isolated partition.
@@ -79,6 +88,14 @@ export class LiveTab {
     cb.attachInput(this.wc)
     if (tab.zoom) this.wc.setZoomFactor(tab.zoom)
 
+    if (adopt) {
+      // Already loaded by Peek: sync runtime/meta from the live WebContents, do not navigate.
+      const wc = this.wc
+      this.set({ ...this.navFlags(), loading: wc.isLoading(), progress: wc.isLoading() ? 0.7 : 1 })
+      this.cb.onMeta(id, { url: wc.getURL(), title: wc.getTitle(), navHistory: this.captureNav() })
+      return
+    }
+
     if (this.internal) {
       this.lockNavigation()
       loadInternalPage(this.wc, tab.url)
@@ -93,6 +110,8 @@ export class LiveTab {
       void this.wc.loadURL(tab.url).catch(() => {})
     }
   }
+
+  private readonly mods = new ModifierTracker(process.platform === 'darwin')
 
   /** Lumen's own privileged page (lumen://…). */
   readonly internal: boolean
@@ -180,7 +199,15 @@ export class LiveTab {
     wc.on('render-process-gone', (_e, details) => {
       if (details.reason !== 'clean-exit') this.set({ crashed: true, loading: false })
     })
+    // Peek: remember ⌘⇧ mouse-downs (no modifier info reaches setWindowOpenHandler).
+    wc.on('before-mouse-event', (_e, m) => this.mods.onMouse(m))
+    wc.on('will-navigate', (e) => {
+      if (!e.isMainFrame || e.isSameDocument) return
+      if (this.cb.onPeekIntent?.(id, { kind: 'navigate', url: e.url, modifierDown: false })) e.preventDefault()
+    })
     wc.setWindowOpenHandler(({ url, disposition }) => {
+      const modifierDown = disposition === 'foreground-tab' ? this.mods.consume() : false
+      if (this.cb.onPeekIntent?.(id, { kind: 'window', url, disposition, modifierDown })) return { action: 'deny' }
       if (disposition === 'new-window' && this.cb.onOpenInSplit) this.cb.onOpenInSplit(id, url)
       else this.cb.onOpenWindow(id, url, disposition)
       return { action: 'deny' }
