@@ -1,0 +1,80 @@
+import { useState, type ReactNode } from 'react'
+import { SPACE_PALETTE } from '../../../../shared/model'
+import { ColorSwatches, FolderRow, Keys, ListEditor, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
+import { ShortcutRecorder } from '../../settings/controls'
+import '../../settings/controls.css'
+import '../../settings/settings.css'
+
+function Demo({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+  return (
+    <div className="st-row">
+      <div className="st-row-text">
+        <div className="st-label">{label}</div>
+        <div className="st-desc">{hint}</div>
+      </div>
+      <div className="st-row-control">{children}</div>
+    </div>
+  )
+}
+
+/** Gallery: every Settings control in the current style (theme comes from the parent panel). */
+export function SettingsSection() {
+  const [on, setOn] = useState(true)
+  const [seg, setSeg] = useState('system')
+  const [sel, setSel] = useState('google')
+  const [blur, setBlur] = useState<number | null>(24)
+  const [sleep, setSleep] = useState<number | null>(null)
+  const [accent, setAccent] = useState('')
+  const [text, setText] = useState('Naman')
+  const [folder, setFolder] = useState('/Users/you/Downloads')
+  const [accel, setAccel] = useState('Alt+CmdOrCtrl+S')
+  const [list, setList] = useState(['example.com', 'news.example.org'])
+  const platform = 'darwin'
+  return (
+    <div className="st-card">
+      <Demo label="Toggle" hint="On and off.">
+        <Toggle checked={on} label="Demo toggle" onChange={setOn} />
+      </Demo>
+      <Demo label="Segmented control" hint="A few exclusive choices.">
+        <Segmented value={seg} label="Theme" options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={setSeg} />
+      </Demo>
+      <Demo label="Select" hint="Longer lists of choices.">
+        <Select value={sel} label="Search engine" options={[{ value: 'google', label: 'Google' }, { value: 'duckduckgo', label: 'DuckDuckGo' }, { value: 'kagi', label: 'Kagi' }]} onChange={setSel} />
+      </Demo>
+      <Demo label="Slider with value" hint="Live as you drag.">
+        <Slider value={blur} min={0} max={40} step={1} format={(v) => `${v} px`} label="Blur" onChange={setBlur} />
+      </Demo>
+      <Demo label="Slider with Never" hint="A nullable setting.">
+        <Slider value={sleep} min={5} max={240} step={5} fallback={30} neverLabel="Never" format={(v) => `${v} min`} label="Sleep" onChange={setSleep} />
+      </Demo>
+      <Demo label="Colour swatches" hint="Default, palette and a hex field.">
+        <ColorSwatches value={accent} colors={SPACE_PALETTE} label="Accent" defaultLabel="Default" onChange={setAccent} />
+      </Demo>
+      <Demo label="Text input" hint="Plain text.">
+        <TextField value={text} label="Name" onChange={setText} />
+      </Demo>
+      <Demo label="Folder picker" hint="Choose a folder or use the default.">
+        <FolderRow value={folder} emptyLabel="System Downloads folder" onChoose={() => setFolder('/Users/you/Documents')} onClear={() => setFolder('')} />
+      </Demo>
+      <Demo label="Shortcut recorder" hint="Click, then press keys. Try ⌘T to see a conflict.">
+        <ShortcutRecorder
+          accelerator={accel}
+          platform={platform}
+          label="Demo shortcut"
+          findConflict={(a) => (a === 'CmdOrCtrl+T' ? 'tab.new' : null)}
+          onAssign={(a) => setAccel(a)}
+        />
+      </Demo>
+      <Demo label="Keycaps" hint="Display only.">
+        <Keys accelerator="Alt+Shift+CmdOrCtrl+Down" platform={platform} />
+      </Demo>
+      <div className="st-row st-row-stack">
+        <div className="st-row-text">
+          <div className="st-label">List editor</div>
+          <div className="st-desc">Add and remove entries.</div>
+        </div>
+        <ListEditor items={list} onChange={setList} placeholder="example.com" label="Demo list" />
+      </div>
+    </div>
+  )
+}

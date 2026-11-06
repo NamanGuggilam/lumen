@@ -1,0 +1,252 @@
+/**
+ * The single settings registry: every leaf path of the zod schema maps to a
+ * control definition with hand-written, user-facing copy. Option values and
+ * numeric bounds are read from the schema so they cannot drift; the coverage
+ * test (tests/unit/settings/coverage.test.ts) fails when this and the schema
+ * disagree. Pure module: no React, importable from node tests.
+ */
+import { COMMANDS, COMMAND_IDS, type CommandId } from '../../../shared/commands'
+import type { Settings } from '../../../shared/settings'
+import { describeLeaf } from './schemaPaths'
+
+export type CategoryId =
+  | 'general'
+  | 'appearance'
+  | 'sidebars'
+  | 'tabs'
+  | 'spaces'
+  | 'rightPanel'
+  | 'shortcuts'
+  | 'privacy'
+  | 'advanced'
+
+export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
+  { id: 'general', label: 'General', blurb: 'You, your start page, search and downloads.' },
+  { id: 'appearance', label: 'Appearance', blurb: 'Colour, glass, density and motion.' },
+  { id: 'sidebars', label: 'Sidebars', blurb: 'How the side panels appear and behave.' },
+  { id: 'tabs', label: 'Tabs', blurb: 'Closing, sleeping and archiving.' },
+  { id: 'spaces', label: 'Spaces', blurb: 'Names, colours and order.' },
+  { id: 'rightPanel', label: 'Right panel', blurb: 'Web panels, music and Now Playing.' },
+  { id: 'shortcuts', label: 'Shortcuts', blurb: 'Click a shortcut, then press the keys you want.' },
+  { id: 'privacy', label: 'Privacy & security', blurb: 'Blocking, permissions and clearing data.' },
+  { id: 'advanced', label: 'Advanced', blurb: 'Custom CSS, import, export and reset.' },
+]
+
+export interface Option {
+  value: string
+  label: string
+}
+
+export type Control =
+  | { kind: 'toggle'; invert?: boolean }
+  | { kind: 'segmented'; options: Option[] }
+  | { kind: 'select'; options: Option[] }
+  | {
+      kind: 'slider'
+      min: number
+      max: number
+      step: number
+      format: (v: number) => string
+      /** Labels under the ends of the track, e.g. ['Faster', 'Slower']. */
+      ends?: [string, string]
+      /** Nullable settings: a "Never" option (value null) with this label. */
+      neverLabel?: string
+      /** Value to use when switching "Never" off. */
+      fallback?: number
+    }
+  | { kind: 'text'; placeholder?: string; maxLength?: number; mono?: boolean }
+  | { kind: 'accent' }
+  | { kind: 'folder' }
+  | { kind: 'list'; placeholder: string; maxItems?: number }
+  | { kind: 'shortcut'; command: CommandId }
+  | { kind: 'css' }
+  | { kind: 'onboarding' }
+  | { kind: 'section'; section: SectionId }
+
+/** Settings-page blocks that are not a single schema value. */
+export type SectionId =
+  | 'spaces'
+  | 'panels'
+  | 'adblockStatus'
+  | 'permissions'
+  | 'clearData'
+  | 'importExport'
+  | 'resetAll'
+  | 'shortcutsReset'
+
+export interface Entry {
+  /** Schema path ("appearance.glass.blur") for settings; "section.<id>" for blocks. */
+  id: string
+  category: CategoryId
+  label: string
+  description: string
+  keywords: string[]
+  control: Control
+  /** Hide the row unless this holds (e.g. custom search template). */
+  visibleIf?: (s: Settings) => boolean
+}
+
+// ── builders ────────────────────────────────────────────────────────────────
+
+function optionsFor(path: string, labels: Record<string, string>): Option[] {
+  const info = describeLeaf(path)
+  const values = info?.options ?? []
+  return values.map((value) => ({ value, label: labels[value] ?? value }))
+}
+
+function bounds(path: string): { min: number; max: number } {
+  const info = describeLeaf(path)
+  return { min: info?.min ?? 0, max: info?.max ?? 100 }
+}
+
+const px = (v: number) => `${Math.round(v)} px`
+const pct = (v: number) => `${Math.round(v * 100)}%`
+const ms = (v: number) => `${Math.round(v)} ms`
+
+interface Def {
+  label: string
+  description: string
+  keywords?: string[]
+  visibleIf?: Entry['visibleIf']
+}
+
+const REG: Entry[] = []
+function add(path: string, category: CategoryId, d: Def, control: Control): void {
+  REG.push({ id: path, category, label: d.label, description: d.description, keywords: d.keywords ?? [], control, visibleIf: d.visibleIf })
+}
+const toggle = (path: string, c: CategoryId, d: Def, invert = false) => add(path, c, d, { kind: 'toggle', invert })
+const segmented = (path: string, c: CategoryId, d: Def, labels: Record<string, string>) =>
+  add(path, c, d, { kind: 'segmented', options: optionsFor(path, labels) })
+const select = (path: string, c: CategoryId, d: Def, labels: Record<string, string>) =>
+  add(path, c, d, { kind: 'select', options: optionsFor(path, labels) })
+function slider(
+  path: string,
+  c: CategoryId,
+  d: Def,
+  o: { step: number; format: (v: number) => string; min?: number; max?: number; ends?: [string, string]; neverLabel?: string; fallback?: number },
+): void {
+  const b = bounds(path)
+  add(path, c, d, {
+    kind: 'slider',
+    min: o.min ?? b.min,
+    max: o.max ?? b.max,
+    step: o.step,
+    format: o.format,
+    ends: o.ends,
+    neverLabel: o.neverLabel,
+    fallback: o.fallback,
+  })
+}
+
+// ── General ─────────────────────────────────────────────────────────────────
+add('profile.name', 'general', { label: 'Your name', description: 'Used in the greeting on a new tab.', keywords: ['profile', 'greeting', 'welcome'] }, { kind: 'text', placeholder: 'Optional', maxLength: 60 })
+add('startup.homeUrl', 'general', { label: 'Start page', description: 'The page Lumen opens as home.', keywords: ['home', 'homepage', 'url', 'launch'] }, { kind: 'text', placeholder: 'https://www.google.com', mono: true })
+select('search.engine', 'general', { label: 'Search engine', description: 'Used when you type words into the address bar.', keywords: ['google', 'duckduckgo', 'kagi', 'bing', 'brave', 'omnibox'] }, {
+  google: 'Google',
+  duckduckgo: 'DuckDuckGo',
+  kagi: 'Kagi',
+  bing: 'Bing',
+  brave: 'Brave Search',
+  custom: 'Custom…',
+})
+add('search.customTemplate', 'general', { label: 'Custom search address', description: 'Put %s where the search words go.', keywords: ['template', 'url', 'query'], visibleIf: (s) => s.search.engine === 'custom' }, { kind: 'text', placeholder: 'https://example.com/search?q=%s', mono: true })
+toggle('search.suggestions', 'general', { label: 'Search suggestions', description: 'Show suggestions while you type in the address bar.', keywords: ['autocomplete', 'omnibox'] })
+add('downloads.directory', 'general', { label: 'Downloads folder', description: 'Where downloaded files are saved.', keywords: ['save', 'location', 'directory', 'path'] }, { kind: 'folder' })
+toggle('downloads.askWhereToSave', 'general', { label: 'Ask where to save each file', description: 'Choose a location every time you download something.', keywords: ['prompt', 'save as'] })
+add('startup.onboardingDone', 'general', { label: 'Welcome tour', description: 'Replay the first-run welcome the next time Lumen starts.', keywords: ['onboarding', 'intro', 'first run', 'show again'] }, { kind: 'onboarding' })
+
+// ── Appearance ──────────────────────────────────────────────────────────────
+segmented('appearance.theme', 'appearance', { label: 'Theme', description: 'Follow the system, or always use light or dark.', keywords: ['dark mode', 'light mode', 'colour scheme'] }, { system: 'System', light: 'Light', dark: 'Dark' })
+add('appearance.accent', 'appearance', { label: 'Accent colour', description: 'Used for focus rings, markers and progress. Default follows the theme.', keywords: ['color', 'highlight', 'terracotta'] }, { kind: 'accent' })
+slider('appearance.glass.blur', 'appearance', { label: 'Glass blur', description: 'How frosted the window and overlays look.', keywords: ['frosted', 'vibrancy', 'transparency'] }, { step: 1, format: px })
+slider('appearance.glass.tintOpacity', 'appearance', { label: 'Glass tint', description: 'How much warm colour sits over the glass.', keywords: ['opacity', 'transparency'] }, { step: 0.01, format: pct })
+segmented('appearance.glass.overlayStyle', 'appearance', { label: 'Overlay style', description: 'Glass blurs the page behind menus; Solid uses an opaque card.', keywords: ['peek', 'palette', 'blur'] }, { glass: 'Glass', solid: 'Solid' })
+slider('appearance.glass.snapshotScale', 'appearance', { label: 'Overlay snapshot quality', description: 'Lower is faster; higher is sharper behind glass overlays.', keywords: ['performance', 'resolution', 'scale'] }, { step: 0.025, format: pct, ends: ['Faster', 'Sharper'] })
+select('appearance.glass.macVibrancy', 'appearance', { label: 'macOS window material', description: 'The system blur behind the window. macOS only.', keywords: ['mac', 'vibrancy', 'sidebar', 'under-window'] }, { sidebar: 'Sidebar', 'under-window': 'Under window' })
+select('appearance.glass.winMaterial', 'appearance', { label: 'Windows window material', description: 'The system material behind the window. Windows only.', keywords: ['windows', 'mica', 'acrylic'] }, { mica: 'Mica', acrylic: 'Acrylic' })
+segmented('appearance.density', 'appearance', { label: 'Density', description: 'Row and tile height in the sidebar.', keywords: ['compact', 'spacing', 'size'] }, { compact: 'Compact', comfortable: 'Comfortable' })
+slider('appearance.pageInset', 'appearance', { label: 'Page inset', description: 'Gap around the page card. Zero runs the page edge to edge.', keywords: ['margin', 'padding', 'card', 'gap'] }, { step: 1, format: px })
+slider('appearance.radius', 'appearance', { label: 'Corner radius', description: 'Roundness of the page card, rows and dialogs.', keywords: ['rounded', 'corners'] }, { step: 1, format: px })
+add('appearance.font.ui', 'appearance', { label: 'Interface font', description: 'A font installed on your computer. Falls back to the default if missing.', keywords: ['typeface', 'inter'] }, { kind: 'text', placeholder: 'Inter Variable', maxLength: 100 })
+slider('appearance.font.size', 'appearance', { label: 'Interface text size', description: 'Base size for sidebar and settings text.', keywords: ['font size', 'zoom', 'bigger', 'smaller'] }, { step: 1, format: px })
+slider('appearance.motionScale', 'appearance', { label: 'Animation speed', description: 'Scales every animation. Left is quicker, right is slower.', keywords: ['motion', 'duration', 'speed', 'transitions'] }, {
+  step: 0.05,
+  format: (v) => (Math.abs(v - 1) < 0.001 ? 'Normal' : v < 1 ? `${(1 / v).toFixed(1)}× faster` : `${v.toFixed(2).replace(/\.?0+$/, '')}× slower`),
+  ends: ['Faster', 'Slower'],
+})
+segmented('appearance.reduceMotion', 'appearance', { label: 'Reduce motion', description: 'Turn animations off. System follows your OS accessibility setting.', keywords: ['accessibility', 'animation', 'a11y'] }, { system: 'System', on: 'On', off: 'Off' })
+
+// ── Sidebars ────────────────────────────────────────────────────────────────
+segmented('sidebar.mode', 'sidebars', { label: 'Left sidebar', description: 'Auto-hide slides in when you reach the edge; Pinned stays docked.', keywords: ['pin', 'dock', 'auto-hide', 'tabs'] }, { auto: 'Auto-hide', pinned: 'Pinned' })
+segmented('sidebar.side', 'sidebars', { label: 'Sidebar side', description: 'Which window edge holds your tabs.', keywords: ['left', 'right', 'position'] }, { left: 'Left', right: 'Right' })
+slider('sidebar.width', 'sidebars', { label: 'Sidebar width', description: 'Drag to make the tab list wider or narrower.', keywords: ['size', 'resize'] }, { step: 2, format: px })
+select('sidebar.titleDisplay', 'sidebars', { label: 'Tab titles', description: 'How tab titles show in the sidebar.', keywords: ['favicon', 'truncate', 'names'] }, { full: 'Full title', truncate: 'Shortened', 'favicon-only': 'Icon only' })
+toggle('sidebar.showSpaceNames', 'sidebars', { label: 'Show Space names', description: 'Show names next to Space icons.', keywords: ['labels'] })
+toggle('sidebar.collapsed', 'sidebars', { label: 'Start collapsed', description: 'Keep the sidebar contents tucked away until you ask for them.', keywords: ['hide', 'minimise'] })
+segmented('rightPanel.mode', 'sidebars', { label: 'Right panel', description: 'Auto-hide slides in at the right edge; Pinned stays docked.', keywords: ['pin', 'dock', 'auto-hide', 'web panel'] }, { auto: 'Auto-hide', pinned: 'Pinned' })
+slider('rightPanel.width', 'sidebars', { label: 'Right panel width', description: 'How wide the right panel opens.', keywords: ['size', 'resize'] }, { step: 2, format: px })
+slider('edges.revealDelayMs', 'sidebars', { label: 'Reveal delay', description: 'How long the pointer rests at an edge before a sidebar slides in.', keywords: ['hover', 'edge', 'wait'] }, { step: 10, format: ms })
+slider('edges.hideDelayMs', 'sidebars', { label: 'Hide delay', description: 'How long a sidebar lingers after the pointer leaves.', keywords: ['hover', 'edge', 'wait'] }, { step: 10, format: ms })
+slider('edges.hotZonePx', 'sidebars', { label: 'Edge hot zone', description: 'Width of the invisible strip at each window edge.', keywords: ['trigger', 'edge', 'sensitivity'] }, { step: 1, format: px })
+toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Show a thin sliver where a hidden sidebar lives.', keywords: ['sliver', 'indicator'] })
+
+// ── Tabs ────────────────────────────────────────────────────────────────────
+segmented('tabs.closeBehavior', 'tabs', { label: 'Closing a tab', description: 'Done moves it to the Archive so you can restore it; Close discards it.', keywords: ['done', 'close', 'archive', 'cmd w'] }, { done: 'Done', close: 'Close' })
+segmented('tabs.newTabPosition', 'tabs', { label: 'New tabs go', description: 'Where new tabs appear in the list.', keywords: ['top', 'bottom', 'order'] }, { top: 'Top', bottom: 'Bottom' })
+slider('tabs.discardAfterMin', 'tabs', { label: 'Put idle tabs to sleep', description: 'Free memory from tabs you have not used for a while.', keywords: ['suspend', 'discard', 'memory', 'ram', 'sleep'] }, { min: 5, max: 240, step: 5, format: (v) => `${Math.round(v)} min`, neverLabel: 'Never', fallback: 30 })
+toggle('tabs.restoreOnLaunch', 'tabs', { label: 'Restore tabs on launch', description: 'Reopen your tabs when Lumen starts.', keywords: ['startup', 'session'] })
+toggle('archive.enabled', 'tabs', { label: 'Auto-archive idle tabs', description: 'Move tabs you have not touched into the Archive.', keywords: ['clean up', 'old tabs'] })
+slider('archive.afterHours', 'tabs', { label: 'Archive after', description: 'How long a tab can sit unused before it is archived.', keywords: ['hours', 'timer', 'idle'] }, { max: 72, step: 0.25, format: (v) => (v === 1 ? '1 hour' : `${v} hours`) })
+toggle('archive.countClosedTime', 'tabs', { label: 'Count time while Lumen is closed', description: 'Let the archive timer keep running when the browser is quit.', keywords: ['wall clock', 'offline'] })
+toggle('archive.exemptAudible', 'tabs', { label: 'Keep tabs that are playing sound', description: 'Never archive a tab while it is playing audio.', keywords: ['music', 'video', 'audible'] })
+slider('archive.keepDays', 'tabs', { label: 'Keep archived tabs for', description: 'Older archived tabs are removed.', keywords: ['retention', 'delete', 'days'] }, { min: 1, max: 365, step: 1, format: (v) => (v === 1 ? '1 day' : `${Math.round(v)} days`), neverLabel: 'Forever', fallback: 30 })
+
+// ── Right panel ─────────────────────────────────────────────────────────────
+select('panels.musicPreset', 'rightPanel', { label: 'Music panel', description: 'The service shown in the Music panel.', keywords: ['spotify', 'youtube music', 'apple music', 'soundcloud', 'player'] }, {
+  spotify: 'Spotify',
+  'youtube-music': 'YouTube Music',
+  'apple-music': 'Apple Music',
+  soundcloud: 'SoundCloud',
+  custom: 'Custom address…',
+})
+add('panels.musicCustomUrl', 'rightPanel', { label: 'Custom music address', description: 'A web player to use instead of the presets.', keywords: ['url', 'music'], visibleIf: (s) => s.panels.musicPreset === 'custom' }, { kind: 'text', placeholder: 'https://music.example.com', mono: true })
+toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description: 'Show a small pill at the right edge while audio plays and the panel is hidden.', keywords: ['media', 'music', 'floating'] })
+
+// ── Privacy & security ──────────────────────────────────────────────────────
+toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })
+add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is off', description: 'A site like example.com also covers its subdomains.', keywords: ['allowlist', 'whitelist', 'exceptions', 'hostnames'] }, { kind: 'list', placeholder: 'example.com', maxItems: 500 })
+toggle('advanced.googleSignInCompat', 'privacy', { label: 'Google sign-in compatibility', description: 'Google blocks sign-in from embedded browsers; this makes accounts.google.com see a different browser.', keywords: ['google', 'login', 'account', 'user agent', 'firefox'] })
+
+// ── Advanced ────────────────────────────────────────────────────────────────
+add('appearance.customCSS', 'advanced', { label: 'Custom CSS', description: 'Style Lumen’s own interface. Applies as you type.', keywords: ['stylesheet', 'theme', 'style', 'userstyle'] }, { kind: 'css' })
+toggle('developer.slowMotion', 'advanced', { label: 'Slow motion', description: 'Run every animation ten times slower so it can be inspected.', keywords: ['developer', 'debug', 'animation', 'x10'] })
+
+// ── Shortcuts: one entry per command ────────────────────────────────────────
+for (const id of COMMAND_IDS) {
+  const def = COMMANDS[id]
+  add(
+    `shortcuts.${id}`,
+    'shortcuts',
+    { label: def.label, description: `${def.menu} menu`, keywords: ['shortcut', 'keybinding', 'hotkey', 'keyboard', id] },
+    { kind: 'shortcut', command: id },
+  )
+}
+
+/** Entries that map one-to-one onto schema leaf paths. */
+export const REGISTRY: readonly Entry[] = REG
+
+export const REGISTRY_BY_ID: ReadonlyMap<string, Entry> = new Map(REG.map((e) => [e.id, e]))
+
+/** Blocks that are not schema values (lists from the snapshot, actions). Searchable, not part of the coverage test. */
+export const EXTRA_ENTRIES: readonly Entry[] = [
+  { id: 'section.spaces', category: 'spaces', label: 'Your Spaces', description: 'Rename, recolour, reorder or delete Spaces.', keywords: ['workspace', 'emoji', 'icon', 'colour', 'private', 'order'], control: { kind: 'section', section: 'spaces' } },
+  { id: 'section.panels', category: 'rightPanel', label: 'Web panels', description: 'Sites that live in the right panel. Rename, reorder, remove or add.', keywords: ['sidebar', 'bookmark', 'add url', 'sites'], control: { kind: 'section', section: 'panels' } },
+  { id: 'section.shortcutsReset', category: 'shortcuts', label: 'Reset all shortcuts', description: 'Put every shortcut back to its default.', keywords: ['restore', 'defaults', 'keybindings'], control: { kind: 'section', section: 'shortcutsReset' } },
+  { id: 'section.adblockStatus', category: 'privacy', label: 'Ad blocker status', description: 'Whether blocking is ready, and how much it has blocked.', keywords: ['blocked', 'count', 'ready', 'filters'], control: { kind: 'section', section: 'adblockStatus' } },
+  { id: 'section.permissions', category: 'privacy', label: 'Site permissions', description: 'Camera, microphone, location and notification requests.', keywords: ['camera', 'microphone', 'location', 'notifications', 'prompt'], control: { kind: 'section', section: 'permissions' } },
+  { id: 'section.clearData', category: 'privacy', label: 'Clear browsing data', description: 'Remove history, cookies, cache or the archive for a time range.', keywords: ['delete', 'history', 'cookies', 'cache', 'wipe', 'erase'], control: { kind: 'section', section: 'clearData' } },
+  { id: 'section.importExport', category: 'advanced', label: 'Import and export settings', description: 'Copy your settings as JSON, or paste some in.', keywords: ['backup', 'json', 'restore', 'transfer'], control: { kind: 'section', section: 'importExport' } },
+  { id: 'section.resetAll', category: 'advanced', label: 'Reset all settings', description: 'Return every setting to its default.', keywords: ['defaults', 'factory', 'restore'], control: { kind: 'section', section: 'resetAll' } },
+]
+
+export const ALL_ENTRIES: readonly Entry[] = [...REG, ...EXTRA_ENTRIES]
