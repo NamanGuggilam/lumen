@@ -1,5 +1,39 @@
 # Changelog
 
+## Phase 2.9 — Smooth sidebar motion + Settings page (2026-11-06)
+**Motion**
+- Sidebars now visibly slide away. The exit animation plays fully, the overlay reports `transitionend`, and only then is the view hidden (with a safety timeout).
+- Interruptible: coming back mid-close reverses from the current position. CSS transitions retarget, and native animations are never cancelled by identical re-layouts (memoized `setBounds`).
+- Tokens: open 240ms decelerate (`--dur-open/--ease-open`), close 200ms accelerate (`--dur-close/--ease-close`).
+- Only transform and opacity animate, with `will-change` only while moving.
+- Reduced motion: fade only (`--slide: 0`).
+- `appearance.motionScale` sets animation speed. Developer slow motion ×10 is in Settings, plus a dev-only View menu item.
+- Pinned mode: the page card glides with Electron's native `View.setBounds({ animate })` (compositor-driven), and the card frame and docked sidebar animate in sync.
+- Right panel: native slide in/out from past the edge.
+- Measured on YouTube (`scripts/measure-motion.mjs`, rAF intervals in page, overlay and chrome):
+
+| Animation | Max frame | Frames > 20ms |
+|---|---|---|
+| Peek open+close | 17.8ms | 0 |
+| Pin/unpin page glide | 17.7ms | 0 |
+| Right panel | 17.7ms | 0 |
+| Per-frame `setBounds` (rejected) | 33.3ms | 1 |
+
+- The floating sidebar and right panel are now rounded inset cards that curve with the window corners.
+
+**Settings page** (`lumen://settings`, ⌘, or the sidebar gear)
+- Search across everything, a category list, live changes, reset per setting and "Reset all".
+- Every schema key has a control. `tests/unit/settings/coverage.test.ts` fails if one is ever missing (or stale).
+- Shortcut recorder with conflict detection, Spaces and panels management, custom CSS with live preview, import/export JSON, clear browsing data, and ad-blocker exceptions.
+- Hosted in a privileged, navigation-locked internal view (own partition). Typing `lumen://settings` in a web tab opens the real Settings tab instead.
+
+**Privacy back ends**
+- **Ad and tracker blocker:** `@ghostery/adblocker-electron`, network-level only (no injected frame scripts, so pages still see no extra globals). Cached lists, refreshed daily. Per-site exceptions match on the real top-level page.
+- **Downloads:** folder setting, ask-where-to-save, unique filenames.
+- **Clear data:** history and archive honor the time range. Cookies and cache can only be cleared fully (Electron limitation, surfaced to the UI).
+
+**Tests**: 364 unit, 29 e2e (incl. settings security).
+
 ## Phase 2.75 — SigmaOS interaction model, auto-hiding sidebars, right panel (2026-11-06)
 The look is unchanged (Phase 2.5 design system). The setup and interaction model now follow SigmaOS.
 Research: `docs/research/sigmaos/` (4 agents → SIGMAOS-SPEC.md, GAP-ANALYSIS.md). DRM: `docs/research/DRM.md`, `docs/DRM-SETUP.md`.
