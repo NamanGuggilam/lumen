@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, components } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
 import { AppCore } from './core'
@@ -28,7 +28,22 @@ function createWindow(): BrowserWindowController {
   return w
 }
 
-void app.whenReady().then(() => {
+/**
+ * castLabs Electron (ECS): the Widevine CDM is a component downloaded on first launch and
+ * auto-updated. Wait briefly so DRM sites work immediately, but never block startup on the
+ * network: installation continues in the background past the timeout.
+ */
+async function prepareWidevine(maxWaitMs = 3000): Promise<void> {
+  if (!components) return // stock Electron: no component updater
+  const ready = components
+    .whenReady([])
+    .then((r) => console.log('[widevine]', r.map((c) => `${c.id}:${c.status}`).join(', ') || 'no components'))
+    .catch((e) => console.error('[widevine] install failed', e))
+  await Promise.race([ready, new Promise((r) => setTimeout(r, maxWaitMs))])
+}
+
+void app.whenReady().then(async () => {
+  await prepareWidevine()
   core = new AppCore({
     userDataDir: app.getPath('userData'),
     startUrl: process.env.LUMEN_START_URL,

@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run",
     "test:e2e": "npm run build && playwright test",
-    "postinstall": "electron-rebuild -f -w better-sqlite3"
+    "postinstall": "node node_modules/electron/install.js && electron-rebuild -f -w better-sqlite3",
+    "vmp:sign-dev": "bash scripts/vmp-sign-dev.sh"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -23,7 +24,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
-    "electron": "^45.2.3",
+    "electron": "github:castlabs/electron-releases#v45.2.1+wvcus",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
