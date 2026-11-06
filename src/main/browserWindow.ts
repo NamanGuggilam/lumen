@@ -1,9 +1,9 @@
-import { BaseWindow, clipboard, Menu, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import type { EdgeSide, EdgeView, ID, PanelDef, SplitLayout, Tab, TabRuntime } from '../shared/model'
-import { webRectFor } from '../shared/panels'
+import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { closeMs, openMs, reducedMotion } from '../shared/motion'
 import type { PaletteAction } from '../shared/palette'
@@ -216,7 +216,17 @@ export class BrowserWindowController {
 
     // ── right panel: web panels (Music by default), shared partition, never discarded ──
     const factories = createElectronPanelFactories({
-      onView: (view) => this.trackPointer(view.webContents, () => view.getBounds()),
+      onView: (view) => {
+        this.trackPointer(view.webContents, () => view.getBounds())
+        // Esc in an expanded panel steps it down a size (Full → Wide → Mini).
+        view.webContents.on('before-input-event', (e, input) => {
+          if (input.type !== 'keyDown' || input.key !== 'Escape' || !this.edges.view(this.panelSide).visible) return
+          const size = this.panelShownSize()
+          if (size === 'mini') return
+          e.preventDefault()
+          this.panels.setSize(smallerPanelSize(size))
+        })
+      },
       mediaPreload: join(__dirname, '../preload/media.js'),
       framePreload: join(__dirname, '../preload/index.js'),
       loadFrame: (wc) => {
@@ -246,8 +256,19 @@ export class BrowserWindowController {
       getSettings: () => core.settings.panels,
       onChange: () => this.broadcastState(),
       onResize: (width) => {
-        this.edges.setWidth(this.panelSide, width)
+        const { width: W } = this.win.getContentBounds()
+        const max = Math.round(W * core.settings.rightPanel.maxFraction)
+        this.edges.setWidth(this.panelSide, Math.min(width, max))
         core.setSettings({ rightPanel: { width: this.edges.view(this.panelSide).width } })
+      },
+      shownSize: () => this.panelShownSize(),
+      onSizeChange: () => {
+        this.panelDismissed = false
+        this.layout()
+        this.broadcastState()
+      },
+      onOpenAsTab: (url) => {
+        core.model.createTab({ url })
       },
       onReveal: (source) => {
         if (source.kind === 'tab') core.model.activateTab(source.id)
@@ -847,21 +868,76 @@ export class BrowserWindowController {
    * hides the views (music keeps playing). Coming back mid-slide retargets from where it is.
    */
   private layoutPanel(pageAnim?: BoundsAnimation): void {
+    this.layoutPanelInner(pageAnim)
+    const shown = this.panelShownSize()
+    if (shown !== this.sentPanelSize) {
+      this.sentPanelSize = shown
+      this.panels?.refresh() // the Expand button follows the shown size
+    }
+  }
+  private sentPanelSize: PanelSize | null = null
+
+  /** Panel size state: what was last laid out, the expanded-hold, and a page click dismissing it. */
+  /** Last target frame of the right panel (window coordinates). */
+  panelFrame: Rect | null = null
+  private lastPanelSize: PanelSize = 'mini'
+  private panelHeld = false
+  private panelDismissed = false
+
+  /** Remembered size of the active panel, except Mini while a pinned panel's expansion is dismissed. */
+  panelShownSize(): PanelSize {
+    if (!this.panels) return 'mini'
+    const size = this.panels.activeSize()
+    if (this.panelDismissed && this.edges.view(this.panelSide).mode === 'pinned') return 'mini'
+    return size
+  }
+
+  /** Expanded panels never auto-hide: hold the edge open until collapsed or dismissed. */
+  private syncPanelHold(want: boolean): void {
+    if (want === this.panelHeld) return
+    this.panelHeld = want
+    this.edges.hold(this.panelSide, 'expanded', want)
+  }
+
+  /** A click on the page dismisses an expanded panel (auto: lets it hide; pinned: back to Mini). */
+  private onPageMouseDown(): void {
+    if (this.panelDismissed || !this.edges.view(this.panelSide).visible || this.panels.activeSize() === 'mini') return
+    this.panelDismissed = true
+    this.layout() // releases the expanded hold
+    this.edges.endPeek(this.panelSide) // a keyboard peek ends too
+  }
+
+  private layoutPanelInner(pageAnim?: BoundsAnimation): void {
     if (!this.panels) return
     const { width, height } = this.win.getContentBounds()
     const v = this.edges.view(this.panelSide)
-    const w = Math.min(Math.round(v.width), width)
-    // Floating: an inset rounded card that curves with the window corners. Docked: flush with the edge.
-    const inset = v.floating ? this.core.settings.appearance.pageInset : 0
-    const frame = {
-      x: this.panelSide === 'right' ? width - w - inset : inset,
-      y: inset,
-      width: w,
-      height: height - inset * 2,
-    }
-    const off = { ...frame, x: this.panelSide === 'right' ? width + inset : -w - inset }
-    this.panels.setCornerRadius(v.floating ? this.core.settings.appearance.radius : 0)
+    const rp = this.core.settings.rightPanel
+    const size = this.panelShownSize()
+    // Floating (and every expanded size): an inset rounded card that curves with the window corners.
+    // Docked Mini: flush with the edge.
+    const floating = v.floating || size !== 'mini'
+    const inset = floating ? this.core.settings.appearance.pageInset : 0
+    const frame = panelFrameRect({
+      size,
+      side: this.panelSide,
+      window: { width, height },
+      inset,
+      miniWidth: v.width,
+      content: this.contentRect,
+      wideFraction: rp.wideFraction,
+      maxFraction: rp.maxFraction,
+    })
+    const off = { ...frame, x: this.panelSide === 'right' ? width + inset : -frame.width - inset }
+    this.panelFrame = frame
+    this.panels.setCornerRadius(floating ? this.core.settings.appearance.radius : 0)
     const slide = !this.reduced()
+    // A size change on screen glides with the sidebar motion (grow = open curve, shrink = close curve).
+    const order: PanelSize[] = ['mini', 'wide', 'full']
+    const prevSize = this.lastPanelSize
+    this.lastPanelSize = size
+    if (v.visible && this.panelShown && prevSize !== size && slide && !pageAnim)
+      pageAnim = this.motion(order.indexOf(size) > order.indexOf(prevSize))
+    this.syncPanelHold(v.visible && size !== 'mini' && !this.panelDismissed)
 
     if (v.visible) {
       if (this.panelHideTimer) {
@@ -885,6 +961,7 @@ export class BrowserWindowController {
         }, closeMs(this.core.settings) + 30)
       } else if (!this.panelHideTimer) {
         this.panelShown = false
+        this.panelDismissed = false // next reveal opens at the remembered size again
         const np = this.media.current()
         const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
         if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
@@ -966,6 +1043,10 @@ export class BrowserWindowController {
       const st = this.snapshot()
       this.send(this.chrome, 'state:update', st)
       this.send(this.overlay, 'state:update', st)
+      // The panel frame mirrors settings too (theme, accent, motion), read-only.
+      const fid = this.panels.frameWebContentsId()
+      const frame = fid !== null ? webContents.fromId(fid) : undefined
+      if (frame && !frame.isDestroyed()) frame.send('state:update', st)
     })
   }
 
@@ -1303,7 +1384,7 @@ export class BrowserWindowController {
     if (this.inputWired.has(wc)) return
     this.inputWired.add(wc)
     this.deps.shortcuts.attach(wc)
-    this.trackPointer(wc, () => this.originOf(wc))
+    this.trackPointer(wc, () => this.originOf(wc), true)
     const ua = getUaPolicy()
     if (ua) attachGoogleSignInCompat(wc, ua)
   }
@@ -1323,8 +1404,9 @@ export class BrowserWindowController {
    * Edge reveal input: every mouse event a view of this window receives, in window coordinates,
    * straight from the main process (before-mouse-event). No polling and no renderer round trip.
    */
-  private trackPointer(wc: Electron.WebContents, origin: () => { x: number; y: number } | null): void {
+  private trackPointer(wc: Electron.WebContents, origin: () => { x: number; y: number } | null, page = false): void {
     wc.on('before-mouse-event', (_e, m) => {
+      if (page && m.type === 'mouseDown') this.onPageMouseDown()
       if (this.testCursor !== undefined || this.win.isDestroyed()) return // tests drive the cursor directly
       if (m.type !== 'mouseMove' && m.type !== 'mouseLeave' && m.type !== 'mouseEnter') return
       const o = origin()

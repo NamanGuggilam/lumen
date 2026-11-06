@@ -46,9 +46,9 @@ describe('geometry + payloads', () => {
     })
     expect(webRectFor({ x: 0, y: 0, width: 360, height: 10 }).height).toBe(0)
   })
-  it('clamps widths to 280..520', () => {
+  it('clamps widths to 280..60% of the window', () => {
     expect(clampPanelWidth(100)).toBe(280)
-    expect(clampPanelWidth(9999)).toBe(520)
+    expect(clampPanelWidth(9999, 1000, 0.6)).toBe(600)
     expect(clampPanelWidth(400.4)).toBe(400)
   })
   it('validates payloads', () => {

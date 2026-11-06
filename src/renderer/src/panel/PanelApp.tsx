@@ -39,7 +39,7 @@ export function PanelApp() {
     if (pending.current !== null) cancelAnimationFrame(pending.current)
     pending.current = requestAnimationFrame(() => {
       pending.current = null
-      void api.invoke('panel:resize', { width: clampPanelWidth(w) })
+      void api.invoke('panel:resize', { width: clampPanelWidth(w) }) // main applies the window-relative cap
     })
   }
 
@@ -58,6 +58,8 @@ export function PanelApp() {
       onAddMusic={() => void api.invoke('panel:addMusic')}
       onRename={(id, title) => void api.invoke('panel:rename', { id, title })}
       onResize={resize}
+      size={state.activeSize}
+      onSetSize={(size) => void api.invoke('panel:setSize', { size })}
     />
   )
 }

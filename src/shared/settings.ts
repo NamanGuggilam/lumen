@@ -74,6 +74,10 @@ export const SettingsSchema = z.object({
       mode: z.enum(['auto', 'pinned']).default('auto'),
       /** Mini width. Wide/Full sizes are relative to the window (see shared/panels.ts). */
       width: z.number().min(280).max(2400).default(360),
+      /** Wide size, as a fraction of the window. */
+      wideFraction: z.number().min(0.3).max(0.8).default(0.5),
+      /** Drag-resize cap for the Mini width, as a fraction of the window. */
+      maxFraction: z.number().min(0.4).max(0.8).default(0.6),
     })
     .prefault({}),
   panels: z

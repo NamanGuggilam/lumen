@@ -168,6 +168,8 @@ export interface PanelDef {
   order: number
   /** The built-in Music panel follows settings.panels.musicPreset. */
   kind: 'music' | 'web'
+  /** Remembered size (Mini / Wide / Full). Unset: Music opens Wide, others Mini. */
+  size?: 'mini' | 'wide' | 'full'
 }
 
 /** Media Session state reported by a tab or panel (metadata + playback state only). */

@@ -48,7 +48,7 @@ export function musicUrl(preset: MusicPreset, customUrl: string): string {
 export const PANEL_STRIP_HEIGHT = 40
 /** Mirrors settings.rightPanel.width bounds (zod enforces them in main). */
 export const PANEL_WIDTH_MIN = 280
-export const PANEL_WIDTH_MAX = 520
+export const PANEL_WIDTH_MAX = 2400 // hard ceiling; the real cap is settings.rightPanel.maxFraction of the window
 
 /** Where the web view goes inside a panel frame rect (below the strip). Pure helper for the integrator. */
 export function webRectFor(frame: Rect): Rect {
@@ -56,8 +56,59 @@ export function webRectFor(frame: Rect): Rect {
   return { x: frame.x, y: frame.y + h, width: frame.width, height: Math.max(0, frame.height - h) }
 }
 
-export function clampPanelWidth(width: number): number {
-  return Math.min(PANEL_WIDTH_MAX, Math.max(PANEL_WIDTH_MIN, Math.round(width)))
+/** Drag-resize cap: a fraction of the window (settings.rightPanel.maxFraction, default 60%). */
+export function maxPanelWidth(windowWidth: number, maxFraction: number): number {
+  return Math.max(PANEL_WIDTH_MIN, Math.round(windowWidth * maxFraction))
+}
+
+export function clampPanelWidth(width: number, windowWidth = Infinity, maxFraction = 0.6): number {
+  const max = Number.isFinite(windowWidth) ? Math.min(PANEL_WIDTH_MAX, maxPanelWidth(windowWidth, maxFraction)) : PANEL_WIDTH_MAX
+  return Math.min(max, Math.max(PANEL_WIDTH_MIN, Math.round(width)))
+}
+
+// ── panel sizes ─────────────────────────────────────────────────────────────
+export type PanelSize = 'mini' | 'wide' | 'full'
+export const PANEL_SIZE_LABELS: Record<PanelSize, string> = { mini: 'Mini', wide: 'Wide', full: 'Full' }
+
+/** Expand button: Mini → Wide → Full → Mini. */
+export function nextPanelSize(s: PanelSize): PanelSize {
+  return s === 'mini' ? 'wide' : s === 'wide' ? 'full' : 'mini'
+}
+/** Esc: one step down (Full → Wide → Mini). */
+export function smallerPanelSize(s: PanelSize): PanelSize {
+  return s === 'full' ? 'wide' : 'mini'
+}
+/** Remembered size, or the default: Music (Spotify & co. need room) opens Wide, others Mini. */
+export function panelSizeOf(def: Pick<PanelDef, 'kind' | 'size'> | undefined): PanelSize {
+  return def?.size ?? (def?.kind === 'music' ? 'wide' : 'mini')
+}
+
+export interface PanelGeometryInput {
+  size: PanelSize
+  side: 'left' | 'right'
+  window: { width: number; height: number }
+  /** Inset from the window edge (page inset when floating, 0 when docked flush). */
+  inset: number
+  /** The Mini width (settings.rightPanel.width). */
+  miniWidth: number
+  /** The page card area (window coordinates). Full covers it. */
+  content: Rect
+  wideFraction: number
+  maxFraction: number
+}
+
+/** The panel frame rect for a size. Wide floats over the page; Full covers the whole page area. */
+export function panelFrameRect(i: PanelGeometryInput): Rect {
+  const { width: W, height: H } = i.window
+  const y = i.inset
+  const h = Math.max(0, H - i.inset * 2)
+  const mini = Math.min(clampPanelWidth(i.miniWidth, W, i.maxFraction), Math.max(0, W - i.inset * 2))
+  if (i.size === 'full') {
+    if (i.side === 'right') return { x: i.content.x, y, width: Math.max(mini, W - i.inset - i.content.x), height: h }
+    return { x: i.inset, y, width: Math.max(mini, i.content.x + i.content.width - i.inset), height: h }
+  }
+  const w = i.size === 'wide' ? Math.min(Math.max(mini, Math.round(W * i.wideFraction)), Math.max(0, W - i.inset * 2)) : mini
+  return { x: i.side === 'right' ? W - w - i.inset : i.inset, y, width: w, height: h }
 }
 
 // ── media preload ⇄ main (raw ipc, not browserAPI) ──────────────────────────
@@ -76,6 +127,8 @@ export interface PanelUiState {
   form: PanelForm
   /** True when no Music panel exists (the add form then offers "Add Music"). */
   canAddMusic: boolean
+  /** Size the active panel is shown at right now (drives the Expand button). */
+  activeSize: PanelSize
   nowPlaying: NowPlaying | null
 }
 
@@ -95,6 +148,8 @@ export interface PanelInvokeMap {
   /** Resize handle drag: the width the user is asking for (main clamps + persists via settings). */
   'panel:resize': [{ width: number }, void]
   'panel:pill': [{ action: PillAction }, void]
+  /** Expand button: show the active panel at this size (remembered per panel). */
+  'panel:setSize': [{ size: PanelSize }, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -119,6 +174,7 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:contextMenu': z.object({ id }),
   'panel:resize': z.object({ width: z.number().finite() }),
   'panel:pill': z.object({ action: z.enum(['toggle', 'next', 'reveal']) }),
+  'panel:setSize': z.object({ size: z.enum(['mini', 'wide', 'full']) }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

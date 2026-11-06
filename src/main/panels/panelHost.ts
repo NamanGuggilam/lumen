@@ -6,7 +6,9 @@ import {
   PANEL_PAYLOAD_SCHEMAS,
   normalizePanelUrl,
   musicUrl,
+  panelSizeOf,
   type MediaAction,
+  type PanelSize,
   type PanelForm,
   type PanelInvokeChannel,
   type PanelUiState,
@@ -82,6 +84,12 @@ export interface PanelHostOptions {
   /** Play/pause/next for a *tab* source (panel sources are handled here). */
   onControlTab?: (tabId: ID, action: MediaAction) => void
   getNowPlaying?: () => NowPlaying | null
+  /** The size the active panel is SHOWN at (may be Mini while an expansion is dismissed). */
+  shownSize?: () => PanelSize
+  /** A panel's remembered size changed (relayout with animation). */
+  onSizeChange?: (id: ID, size: PanelSize) => void
+  /** "Open as tab" from the panel menu: open this URL in a new tab in the current Space. */
+  onOpenAsTab?: (url: string) => void
 }
 
 const FRAME_HIDDEN: Rect = { x: 0, y: 0, width: 0, height: 0 }
@@ -142,7 +150,29 @@ export class PanelHost {
       form: this.form,
       canAddMusic: !this.defs.some((d) => d.kind === 'music'),
       nowPlaying: this.nowPlaying,
+      activeSize: this.o.shownSize?.() ?? this.activeSize(),
     }
+  }
+
+  /** Remembered size of the active panel. */
+  activeSize(): PanelSize {
+    return panelSizeOf(this.defs.find((d) => d.id === this.active))
+  }
+
+  /** Remember a size for a panel (default: the active one). */
+  setSize(size: PanelSize, id: ID | null = this.active): void {
+    const d = this.defs.find((x) => x.id === id)
+    if (!d) return
+    const changed = panelSizeOf(d) !== size
+    d.size = size
+    this.persist()
+    this.pushState()
+    if (changed) this.o.onSizeChange?.(d.id, size)
+  }
+
+  /** Re-send UI state (e.g. the shown size changed without the remembered size changing). */
+  refresh(): void {
+    this.pushState()
   }
 
   // ── CRUD ──────────────────────────────────────────────────────────────
@@ -351,6 +381,8 @@ export class PanelHost {
         return this.o.onResize?.((p as { width: number }).width)
       case 'panel:pill':
         return this.pill((p as { action: PillAction }).action)
+      case 'panel:setSize':
+        return this.setSize((p as { size: PanelSize }).size)
     }
   }
 
@@ -358,7 +390,10 @@ export class PanelHost {
   contextMenu(id: ID): PanelMenuItem[] {
     const i = this.defs.findIndex((d) => d.id === id)
     if (i < 0) return []
+    const def = this.defs[i]!
     return [
+      { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) },
+      { label: '', separator: true },
       { label: 'Rename', run: () => this.openForm({ kind: 'rename', id }) },
       { label: 'Remove', run: () => this.remove(id) },
       { label: '', separator: true },

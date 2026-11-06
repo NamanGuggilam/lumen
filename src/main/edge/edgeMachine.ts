@@ -88,7 +88,11 @@ export class EdgeMachine {
   setApproachSpeed(pxPerMs: number): void {
     this.approach = Number.isFinite(pxPerMs) ? pxPerMs : 0
   }
-  setPointerInside(inside: boolean): void {
+  /** End a keyboard peek (a click elsewhere dismisses it); it then hides like a hover reveal. */
+  endPeek(): void {
+    this.peeked = false
+  }
+    setPointerInside(inside: boolean): void {
     this.pointerIn = inside
   }
   setForceHidden(on: boolean): void {

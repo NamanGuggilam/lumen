@@ -275,6 +275,12 @@ export function registerIpc(
 
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {
+      // The right-panel frame (our own UI, not web content) may read state, so it follows the theme.
+      // It gets no other UI channel.
+      if (channel === 'state:get') {
+        const pw = [...windows()].find((x) => x.ownsPanelFrame(event.sender))
+        if (pw) return pw.snapshot()
+      }
       const w = findWindow(event.sender)
       if (!w || !w.isUiSender(event.sender)) throw new Error(`IPC ${channel}: unknown sender`)
       const parsed = schemas[channel].safeParse(payload)

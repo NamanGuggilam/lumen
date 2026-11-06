@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { ID, PanelDef } from '../../../shared/model'
-import { PANEL_STRIP_HEIGHT, type PanelForm } from '../../../shared/panels'
-import { IconAdd, IconMusic, IconSite } from './icons'
+import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
+import { IconAdd, IconCollapse, IconExpand, IconMusic, IconSite } from './icons'
 
 export interface StripProps {
   panels: PanelDef[]
@@ -18,6 +18,9 @@ export interface StripProps {
   /** Drag on the left-edge handle; `width` is the requested panel width. */
   onResize?(width: number): void
   currentWidth?: number
+  /** Size the active panel is shown at; the Expand button cycles Mini → Wide → Full → Mini. */
+  size?: PanelSize
+  onSetSize?(size: PanelSize): void
 }
 
 function Favicon({ def }: { def: PanelDef }) {
@@ -93,6 +96,17 @@ function RenameForm({ def, onSubmit, onCancel }: { def: PanelDef; onSubmit(title
   )
 }
 
+/** Mini → Wide → Full → Mini. At Full the icon flips to "collapse". Esc also steps down (handled in main). */
+export function ExpandButton({ size, onSetSize }: { size: PanelSize; onSetSize(size: PanelSize): void }) {
+  const next = nextPanelSize(size)
+  const label = next === 'mini' ? 'Back to Mini' : `Expand to ${PANEL_SIZE_LABELS[next]}`
+  return (
+    <button className="icon-btn" title={`${label} (Esc steps down)`} aria-label={label} data-size={size} onClick={() => onSetSize(next)}>
+      {size === 'full' ? <IconCollapse /> : <IconExpand />}
+    </button>
+  )
+}
+
 /** The panel frame: switcher strip on top, form area / web view area below. */
 export function PanelStrip(p: StripProps) {
   const drag = useRef<{ x: number; w: number } | null>(null)
@@ -134,6 +148,12 @@ export function PanelStrip(p: StripProps) {
         <button className="icon-btn" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
           <IconAdd />
         </button>
+        {p.size && p.onSetSize && (
+          <>
+            <span className="pn-spacer" />
+            <ExpandButton size={p.size} onSetSize={p.onSetSize} />
+          </>
+        )}
       </div>
       {p.form?.kind === 'add' && (
         <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />

@@ -23,8 +23,10 @@ const np = (state: NowPlaying['playbackState']): NowPlaying => ({
   playbackState: state,
 })
 
-const strip = (form: Parameters<typeof PanelStrip>[0]['form']) => (
+const strip = (form: Parameters<typeof PanelStrip>[0]['form'], size: 'mini' | 'wide' | 'full' = 'mini') => (
   <PanelStrip
+    size={size}
+    onSetSize={noop}
     panels={panels}
     activeId="m"
     form={form}
@@ -46,6 +48,12 @@ export function PanelSection() {
       <div className="g-line">
         <div style={{ width: 360, height: 72 }}>{strip(null)}</div>
         <div style={{ width: 360, height: 220 }}>{strip({ kind: 'add' })}</div>
+      </div>
+      <h2 className="caps">Panel sizes (Expand button: Mini → Wide → Full)</h2>
+      <div className="g-line">
+        <div style={{ width: 360, height: 48 }}>{strip(null, 'mini')}</div>
+        <div style={{ width: 520, height: 48 }}>{strip(null, 'wide')}</div>
+        <div style={{ width: 640, height: 48 }}>{strip(null, 'full')}</div>
       </div>
       <h2 className="caps">Now Playing pill</h2>
       <div className="g-line">

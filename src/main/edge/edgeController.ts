@@ -173,7 +173,11 @@ export class EdgeController {
     for (const n of this.holds[side].values()) t += n
     return t
   }
-  pointerInside(side: EdgeSide, inside: boolean): void {
+  endPeek(side: EdgeSide): void {
+    this.machines[side].endPeek()
+    this.tick()
+  }
+    pointerInside(side: EdgeSide, inside: boolean): void {
     this.machines[side].setPointerInside(inside)
     this.tick()
   }

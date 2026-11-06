@@ -1,11 +1,13 @@
 /* Right-panel frame + Now Playing pill. Tokens only. */
 
-/* Frame: frosted glass behind the strip; the web view is laid over the area below it. */
+/* Frame: the strip's glass tint over a solid base (a separate native view can't blur the page behind
+   it, so a translucent frame would show raw page text through the strip when floating over a page).
+   The web view is laid over the area below the strip. */
 .pn-frame {
   position: relative;
   height: 100%;
   border-radius: var(--radius-dialog);
-  background: var(--glass-bg);
+  background: var(--bg);
   box-shadow: 0 0 0 1px var(--hairline);
   overflow: hidden;
 }
