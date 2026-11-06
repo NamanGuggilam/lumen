@@ -85,10 +85,15 @@
 
 /* ── floating sidebar (auto-hide reveal) ─────────────────────────────── */
 /* Closed: off the edge, faded. Open: in place. Close = accelerate out; open = decelerate in. */
+/* A rounded glass card that follows the window's curved corners (same inset + radius as the page card). */
 .sidebar-float {
   position: fixed;
-  inset: 0;
+  inset: var(--page-inset);
   overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
   opacity: 0;
   transform: translateX(calc(-100% * var(--slide)));
   transition:
@@ -97,6 +102,13 @@
 }
 .sidebar-float.from-right {
   transform: translateX(calc(100% * var(--slide)));
+}
+/* Closed position must clear the inset too, so it slides fully out past the window edge. */
+.sidebar-float:not(.from-right):not(.is-open) {
+  transform: translateX(calc((-100% - var(--page-inset) * 2) * var(--slide)));
+}
+.sidebar-float.from-right:not(.is-open) {
+  transform: translateX(calc((100% + var(--page-inset) * 2) * var(--slide)));
 }
 .sidebar-float.is-open {
   opacity: 1;
@@ -118,7 +130,6 @@
   background:
     linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-alpha) * 100%), transparent) 0 0),
     rgb(var(--bg-rgb) / 0.9);
-  border-right: 1px solid var(--hairline);
 }
 .sidebar-float-glass.solid {
   background: var(--bg);

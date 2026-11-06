@@ -64,6 +64,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
         webContentsId: wc.id,
         setBounds: memoBounds(view),
         setVisible: (v) => view.setVisible(v),
+        setBorderRadius: (r) => view.setBorderRadius(r),
         loadURL: (url) => void wc.loadURL(url).catch(() => {}),
         getURL: () => wc.getURL(),
         getTitle: () => wc.getTitle(),
@@ -85,6 +86,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
         webContentsId: view.webContents.id,
         setBounds: memoBounds(view),
         setVisible: (v) => view.setVisible(v),
+        setBorderRadius: (r) => view.setBorderRadius(r),
         send: (state: PanelUiState) => {
           if (!view.webContents.isDestroyed()) view.webContents.send('panel:state', state)
         },

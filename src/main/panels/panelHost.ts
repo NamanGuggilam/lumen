@@ -29,6 +29,7 @@ export interface PanelViewHandle {
   readonly webContentsId: number
   setBounds(r: Rect, opts?: BoundsAnim): void
   setVisible(v: boolean): void
+  setBorderRadius?(r: number): void
   loadURL(url: string): void
   getURL(): string
   /** Page title as the view currently reports it. */
@@ -48,6 +49,7 @@ export interface FrameHandle {
   readonly webContentsId: number
   setBounds(r: Rect, opts?: BoundsAnim): void
   setVisible(v: boolean): void
+  setBorderRadius?(r: number): void
   send(state: PanelUiState): void
   popupMenu(items: PanelMenuItem[]): void
 }
@@ -292,6 +294,15 @@ export class PanelHost {
     this.pushState()
   }
 
+  /** Rounded corners for the floating panel card (0 when docked). Frame gets all four; web view the bottom two visually via the frame. */
+  setCornerRadius(radius: number): void {
+    if (radius === this.radius) return
+    this.radius = radius
+    this.frame?.setBorderRadius?.(radius)
+    for (const v of this.views.values()) v.setBorderRadius?.(radius)
+  }
+  private radius = 0
+
   /** Never destroys anything; hides everything (music keeps playing). */
   setVisible(visible: boolean): void {
     this.visible = visible && this.mode === 'frame'
@@ -440,6 +451,7 @@ export class PanelHost {
           onFavicon: (u) => this.onFavicon(d.id, u),
         })
         this.views.set(d.id, v)
+        v.setBorderRadius?.(this.radius)
         this.addToParent(v.view, true)
         v.loadURL(d.url)
       }

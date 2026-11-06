@@ -154,10 +154,11 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'settings:export': ({ core }) => core.exportSettings(),
   'settings:import': ({ core }, p) => core.importSettings(p.json),
   'settings:open': ({ w }) => w.run('settings.open'),
-  'data:clear': () => {
-    throw new Error('data:clear not wired yet') // privacy module (integration)
+  'data:clear': async (_c, p) => {
+    if (!privacy) throw new Error('privacy handlers not registered')
+    await privacy.clearData(p)
   },
-  'downloads:chooseDirectory': () => null, // privacy module (integration)
+  'downloads:chooseDirectory': ({ w }) => privacy?.chooseDirectory(w) ?? null,
   'panels:list': ({ w }) => w.panels.list(),
   'panels:add': ({ w }, p) => {
     w.panels.add(p.url, p.title)
@@ -165,8 +166,8 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'panels:rename': ({ w }, p) => w.panels.rename(p.id, p.title),
   'panels:remove': ({ w }, p) => w.panels.remove(p.id),
   'panels:reorder': ({ w }, p) => w.panels.reorder(p.ids),
-  'adblock:status': ({ core }) => ({ enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 }), // privacy module (integration)
-  'permissions:list': () => [], // Phase 6 adds prompts + remembered decisions; today every request is denied
+  'adblock:status': ({ core }) => privacy?.adblockStatus() ?? { enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 },
+  'permissions:list': () => privacy?.listPermissions() ?? [], // Phase 6 adds prompts; today every request is denied
   'tab:back': ({ w }, p) => w.liveOrActive(p?.tabId)?.back(),
   'tab:forward': ({ w }, p) => w.liveOrActive(p?.tabId)?.forward(),
   'tab:reload': ({ w }, p) => w.reload(p?.tabId),
@@ -179,11 +180,22 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'window:control': ({ w }, p) => w.windowControl(p.action),
 }
 
+export interface PrivacyHandlers {
+  adblockStatus(): { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }
+  clearData(opts: InvokeMap['data:clear'][0]): Promise<void>
+  chooseDirectory(w: BrowserWindowController): Promise<string | null>
+  listPermissions(): InvokeMap['permissions:list'][1]
+}
+
+let privacy: PrivacyHandlers | null = null
+
 export function registerIpc(
   core: AppCore,
   findWindow: (sender: Electron.WebContents) => BrowserWindowController | null,
   windows: () => Iterable<BrowserWindowController>,
+  privacyHandlers?: PrivacyHandlers,
 ): void {
+  privacy = privacyHandlers ?? null
   // Right-panel frame renderer: validated by PanelHost.handleInvoke (zod), sender must be a panel frame.
   for (const channel of PANEL_INVOKE_CHANNELS) {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {

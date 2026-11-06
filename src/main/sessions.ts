@@ -12,6 +12,12 @@ export function getUaPolicy(): UaPolicy | null {
   return uaPolicy
 }
 
+/** Per-session hooks installed once per partition (ad blocker, downloads). Set at startup. */
+let sessionHooks: ((s: Session, partition: string) => void) | null = null
+export function setSessionHooks(fn: (s: Session, partition: string) => void): void {
+  sessionHooks = fn
+}
+
 /**
  * Permissions granted without asking (Chrome does the same for these).
  * Everything else is denied until Phase 6 adds styled prompts. Never a silent grant
@@ -26,6 +32,7 @@ export function getSession(partition: string): Session {
   configured.add(s)
 
   if (uaPolicy) configureSessionUserAgent(s, uaPolicy)
+  sessionHooks?.(s, partition)
   s.setPermissionRequestHandler((_wc, permission, callback) => callback(AUTO_ALLOW.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => AUTO_ALLOW.has(permission))
   return s

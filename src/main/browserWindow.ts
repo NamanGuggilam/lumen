@@ -740,8 +740,16 @@ export class BrowserWindowController {
     const { width, height } = this.win.getContentBounds()
     const v = this.edges.view(this.panelSide)
     const w = Math.min(Math.round(v.width), width)
-    const frame = { x: this.panelSide === 'right' ? width - w : 0, y: 0, width: w, height }
-    const off = { ...frame, x: this.panelSide === 'right' ? width : -w }
+    // Floating: an inset rounded card that curves with the window corners. Docked: flush with the edge.
+    const inset = v.floating ? this.core.settings.appearance.pageInset : 0
+    const frame = {
+      x: this.panelSide === 'right' ? width - w - inset : inset,
+      y: inset,
+      width: w,
+      height: height - inset * 2,
+    }
+    const off = { ...frame, x: this.panelSide === 'right' ? width + inset : -w - inset }
+    this.panels.setCornerRadius(v.floating ? this.core.settings.appearance.radius : 0)
     const slide = !this.reduced()
 
     if (v.visible) {
@@ -853,8 +861,14 @@ export class BrowserWindowController {
   /** Where the floating tab sidebar sits, in window coordinates. */
   floatingSidebarRect(): Rect {
     const { width, height } = this.win.getContentBounds()
-    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width), width)
+    // The card sits inset inside this strip; extra room on the page side keeps its soft shadow unclipped.
+    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + this.floatShadowRoom(), width)
     return { x: this.tabsSide === 'left' ? 0 : width - w, y: 0, width: w, height }
+  }
+
+  /** Inset on the page side of a floating card + room for its shadow. */
+  private floatShadowRoom(): number {
+    return this.core.settings.appearance.pageInset + 16
   }
 
   /** Floating panel renderers report holds/hover so auto-hide never hides mid-drag or mid-typing. */

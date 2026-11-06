@@ -82,6 +82,11 @@ export class ContentBlocker {
   }
 
   /** Test seam: install an engine directly (no disk, no network). */
+  /** Test/verification seam: replace the engine with an inline filter list (no network). */
+  loadFilters(text: string): void {
+    this.useEngine(ElectronBlocker.parse(text, { loadCosmeticFilters: false, loadNetworkFilters: true }))
+  }
+
   useEngine(engine: ElectronBlocker): void {
     this.engine = engine
     this.error = undefined

@@ -2,7 +2,8 @@ import { app, BrowserWindow, components } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
 import { cleanUserAgent } from './compat/userAgent'
-import { setUaPolicy } from './sessions'
+import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, listPermissions } from './privacy'
+import { getSession, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
@@ -48,8 +49,16 @@ async function prepareWidevine(maxWaitMs = 3000): Promise<void> {
   await Promise.race([ready, new Promise((r) => setTimeout(r, maxWaitMs))])
 }
 
+let blocker: ContentBlocker | null = null
+
 void app.whenReady().then(async () => {
   await prepareWidevine()
+  // Ad & tracker blocking (network-level, per session; lists cached in userData, never blocks startup).
+  blocker = new ContentBlocker({ cacheDir: join(app.getPath('userData'), 'adblock') })
+  setSessionHooks((s) => {
+    blocker?.attach(s)
+    configureDownloads(s, () => core.settings, { defaultDirectory: () => app.getPath('downloads') })
+  })
   core = new AppCore({
     userDataDir: app.getPath('userData'),
     startUrl: process.env.LUMEN_START_URL,
@@ -59,6 +68,9 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+  blocker.setEnabled(core.settings.privacy.adblock)
+  blocker.setExceptions(core.settings.privacy.adblockExceptions)
+  if (!process.env.LUMEN_TEST) blocker.start() // tests stay offline-deterministic
 
   const applyShortcuts = () => {
     shortcuts.setBindings(core.settings.shortcuts)
@@ -71,11 +83,23 @@ void app.whenReady().then(async () => {
   core.onSettings((next, prev) => {
     if (JSON.stringify(next.shortcuts) !== JSON.stringify(prev.shortcuts) || next.developer.slowMotion !== prev.developer.slowMotion)
       applyShortcuts()
+    blocker?.setEnabled(next.privacy.adblock)
+    blocker?.setExceptions(next.privacy.adblockExceptions)
   })
 
-  registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows)
+  registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows, {
+    adblockStatus: () => blocker!.status(),
+    // Every Lumen session: all Spaces (incl. Inbox, not-yet-opened ones), private Spaces, panels.
+    clearData: (opts) =>
+      clearBrowsingData(opts, {
+        db: core.db,
+        sessions: () => [...new Set([...core.model.spaces.map((s) => s.partition), 'persist:panels'])].map((p) => getSession(p)),
+      }).then(() => undefined),
+    chooseDirectory: (w) => chooseDirectory(w.win as unknown as Electron.BrowserWindow, core.settings.downloads.directory || undefined),
+    listPermissions: () => listPermissions(),
+  })
   if (process.env.LUMEN_GALLERY) return openGallery()
-  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core }
+  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker }
   createWindow()
 
   app.on('activate', () => {
@@ -85,6 +109,7 @@ void app.whenReady().then(async () => {
 
 let shutDown = false
 app.on('before-quit', () => {
+  blocker?.stop()
   if (shutDown || !core) return
   shutDown = true
   core.shutdown([...windows].flatMap((w) => w.focusedTabIds()))
