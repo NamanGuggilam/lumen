@@ -1,0 +1,370 @@
+/** Settings blocks that aren't a single schema value: Spaces, panels, privacy tools, import/export, resets. */
+import { useRef, useState } from 'react'
+import { normalizePanelUrl } from '../../../shared/panels'
+import { SPACE_PALETTE, type Space, type PanelDef } from '../../../shared/model'
+import type { Settings } from '../../../shared/settings'
+import { IconCopy, IconDown, IconLock, IconPlus, IconTrash, IconUp } from '../icons'
+import { ColorSwatches, TextField, Segmented, useFlash } from './controls'
+import { changedShortcuts, resetSetting, useAsync } from './EntryControl'
+import type { SectionId } from './registry'
+
+const api = () => window.browserAPI
+
+function move<T>(list: T[], i: number, d: -1 | 1): T[] | null {
+  const j = i + d
+  if (j < 0 || j >= list.length) return null
+  const next = list.slice()
+  ;[next[i], next[j]] = [next[j]!, next[i]!]
+  return next
+}
+
+/** Inline two-step confirm button (never window.confirm). */
+function ConfirmButton({ label, prompt, confirmLabel, onConfirm, icon, danger, disabled }: { label: string; prompt: string; confirmLabel: string; onConfirm: () => void; icon?: boolean; danger?: boolean; disabled?: boolean }) {
+  const [asking, setAsking] = useState(false)
+  if (asking)
+    return (
+      <span className="st-confirm" role="group" aria-label={prompt}>
+        <span className="st-note">{prompt}</span>
+        <button
+          type="button"
+          className="btn btn-secondary st-small st-danger"
+          autoFocus
+          onClick={() => {
+            setAsking(false)
+            onConfirm()
+          }}
+        >
+          {confirmLabel}
+        </button>
+        <button type="button" className="btn btn-ghost st-small" onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </span>
+    )
+  return icon ? (
+    <button type="button" className="icon-btn" aria-label={label} title={label} disabled={disabled} onClick={() => setAsking(true)}>
+      <IconTrash />
+    </button>
+  ) : (
+    <button type="button" className={`btn btn-secondary st-small${danger ? ' st-danger' : ''}`} disabled={disabled} onClick={() => setAsking(true)}>
+      {label}
+    </button>
+  )
+}
+
+// ── Spaces ──────────────────────────────────────────────────────────────────
+
+function SpaceRow({ space, index, list }: { space: Space; index: number; list: Space[] }) {
+  const [open, setOpen] = useState(false)
+  const update = (patch: { name?: string; color?: string; icon?: string | null }) => void api().invoke('space:update', { spaceId: space.id, ...patch })
+  const reorder = (d: -1 | 1) => {
+    const next = move(list, index, d)
+    if (next) void api().invoke('space:reorder', { spaceIds: next.map((s) => s.id) })
+  }
+  return (
+    <div className="st-item">
+      <div className="st-item-main">
+        <input
+          className="input st-emoji"
+          defaultValue={space.icon ?? ''}
+          key={space.icon ?? ''}
+          aria-label={`${space.name} emoji`}
+          placeholder="🙂"
+          onBlur={(e) => {
+            const v = Array.from(e.target.value.trim()).slice(0, 2).join('')
+            if (v !== (space.icon ?? '')) update({ icon: v || null })
+          }}
+        />
+        <TextField value={space.name} label={`Name of ${space.name}`} onChange={(v) => v.trim() && update({ name: v.trim() })} />
+        {space.private && (
+          <span className="st-badge">
+            <IconLock />
+            Private
+          </span>
+        )}
+        <button type="button" className="st-dot" style={{ background: space.color }} aria-label={`Colour of ${space.name}`} aria-expanded={open} onClick={() => setOpen(!open)} />
+        <button type="button" className="icon-btn" aria-label={`Move ${space.name} up`} disabled={index === 0} onClick={() => reorder(-1)}>
+          <IconUp />
+        </button>
+        <button type="button" className="icon-btn" aria-label={`Move ${space.name} down`} disabled={index === list.length - 1} onClick={() => reorder(1)}>
+          <IconDown />
+        </button>
+        <ConfirmButton icon label={`Delete ${space.name}`} prompt={`Delete ${space.name} and its tabs?`} confirmLabel="Delete" disabled={list.length <= 1} onConfirm={() => void api().invoke('space:delete', { spaceId: space.id })} />
+      </div>
+      {open && <ColorSwatches value={space.color} colors={SPACE_PALETTE} label={`Colour of ${space.name}`} onChange={(c) => update({ color: c })} />}
+    </div>
+  )
+}
+
+export function SpacesBlock({ spaces }: { spaces: Space[] }) {
+  const list = spaces.filter((s) => s.kind !== 'inbox')
+  const [name, setName] = useState('')
+  const add = () => {
+    const n = name.trim()
+    if (!n) return
+    void api().invoke('space:create', { name: n, color: SPACE_PALETTE[list.length % SPACE_PALETTE.length]! })
+    setName('')
+  }
+  return (
+    <div className="st-items">
+      {list.map((s, i) => (
+        <SpaceRow key={s.id} space={s} index={i} list={list} />
+      ))}
+      <form
+        className="st-list-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <input className="input st-text" value={name} placeholder="New Space name" aria-label="New Space name" onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn btn-secondary st-small" disabled={!name.trim()}>
+          <IconPlus />
+          Add Space
+        </button>
+      </form>
+    </div>
+  )
+}
+
+// ── Right-panel web panels ──────────────────────────────────────────────────
+
+export function PanelsBlock({ panels }: { panels: PanelDef[] }) {
+  const [url, setUrl] = useState('')
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const sorted = panels.slice().sort((a, b) => a.order - b.order)
+  const add = () => {
+    const u = normalizePanelUrl(url)
+    if (!u) return setError('That does not look like a web address. Try something like example.com.')
+    setError(null)
+    void api().invoke('panels:add', { url: u, title: title.trim() || undefined })
+    setUrl('')
+    setTitle('')
+  }
+  return (
+    <div className="st-items">
+      {sorted.map((p, i) => (
+        <div key={p.id} className="st-item">
+          <div className="st-item-main">
+            <TextField value={p.title} label={`Name of ${p.title}`} onChange={(v) => v.trim() && void api().invoke('panels:rename', { id: p.id, title: v.trim() })} />
+            <span className="st-item-url st-dim" title={p.url}>
+              {p.kind === 'music' ? 'Follows the Music panel setting' : p.url}
+            </span>
+            <button type="button" className="icon-btn" aria-label={`Move ${p.title} up`} disabled={i === 0} onClick={() => { const n = move(sorted, i, -1); if (n) void api().invoke('panels:reorder', { ids: n.map((x) => x.id) }) }}>
+              <IconUp />
+            </button>
+            <button type="button" className="icon-btn" aria-label={`Move ${p.title} down`} disabled={i === sorted.length - 1} onClick={() => { const n = move(sorted, i, 1); if (n) void api().invoke('panels:reorder', { ids: n.map((x) => x.id) }) }}>
+              <IconDown />
+            </button>
+            {p.kind === 'web' ? (
+              <ConfirmButton icon label={`Remove ${p.title}`} prompt={`Remove ${p.title}?`} confirmLabel="Remove" onConfirm={() => void api().invoke('panels:remove', { id: p.id })} />
+            ) : (
+              <span className="st-spacer" />
+            )}
+          </div>
+        </div>
+      ))}
+      <form
+        className="st-list-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <input className="input st-text" value={url} placeholder="Add a site, e.g. notion.so" aria-label="Panel web address" aria-invalid={error ? true : undefined} onChange={(e) => setUrl(e.target.value)} />
+        <input className="input st-text st-short" value={title} placeholder="Name (optional)" aria-label="Panel name" onChange={(e) => setTitle(e.target.value)} />
+        <button type="submit" className="btn btn-secondary st-small" disabled={!url.trim()}>
+          <IconPlus />
+          Add
+        </button>
+      </form>
+      {error && <span className="st-note st-note-error">{error}</span>}
+    </div>
+  )
+}
+
+// ── Privacy ─────────────────────────────────────────────────────────────────
+
+export function AdblockStatus({ settings }: { settings: Settings }) {
+  const s = useAsync(() => api().invoke('adblock:status'), [settings.privacy.adblock])
+  let text = 'Checking…'
+  if (!settings.privacy.adblock) text = 'Off. Ads and trackers are not being blocked.'
+  else if (s) text = s.error ? `Not working: ${s.error}` : s.ready ? `On and ready. ${s.blockedTotal.toLocaleString()} blocked so far.` : 'Starting up. Filters are still loading.'
+  return <p className="st-body">{text}</p>
+}
+
+export function PermissionsBlock() {
+  const list = useAsync(() => api().invoke('permissions:list'), [])
+  if (list && list.length > 0)
+    return (
+      <div className="st-items">
+        {list.map((p, i) => (
+          <div key={i} className="st-item st-item-main">
+            <span className="st-grow">{p.origin}</span>
+            <span className="st-dim">{p.permission}</span>
+            <span className="st-badge">{p.decision === 'allow' ? 'Allowed' : 'Blocked'}</span>
+          </div>
+        ))}
+      </div>
+    )
+  return <p className="st-body">Lumen blocks camera, microphone, location and notification requests for now. Per-site choices arrive with permission prompts.</p>
+}
+
+type Range = 'hour' | 'day' | 'week' | 'all'
+const RANGES = [
+  { value: 'hour', label: 'Last hour' },
+  { value: 'day', label: 'Last day' },
+  { value: 'week', label: 'Last week' },
+  { value: 'all', label: 'All time' },
+]
+
+export function ClearDataBlock() {
+  const [what, setWhat] = useState({ history: true, cookies: false, cache: true, archive: false })
+  const [range, setRange] = useState<Range>('day')
+  const [done, setDone] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const picked = (Object.keys(what) as (keyof typeof what)[]).filter((k) => what[k])
+  const run = async () => {
+    setBusy(true)
+    try {
+      await api().invoke('data:clear', { ...what, range })
+      const when = RANGES.find((r) => r.value === range)!.label.toLowerCase()
+      setDone(`Done. Cleared ${picked.join(', ')} (${when}).`)
+    } catch {
+      setDone('Something went wrong, nothing was cleared.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const row = (k: keyof typeof what, label: string, hint: string) => (
+    <label className="st-check st-check-row" key={k}>
+      <input type="checkbox" checked={what[k]} onChange={(e) => { setWhat({ ...what, [k]: e.target.checked }); setDone(null) }} />
+      <span>
+        {label} <span className="st-dim">{hint}</span>
+      </span>
+    </label>
+  )
+  return (
+    <div className="st-clear">
+      {row('history', 'History', 'visited pages')}
+      {row('cookies', 'Cookies', 'you will be signed out of sites')}
+      {row('cache', 'Cache', 'saved images and files')}
+      {row('archive', 'Archive', 'tabs marked Done')}
+      <Segmented value={range} options={RANGES} label="Time range" onChange={(v) => { setRange(v as Range); setDone(null) }} />
+      <div className="st-actions">
+        <ConfirmButton label="Clear data…" prompt="Clear the selected data?" confirmLabel="Clear" disabled={!picked.length || busy} onConfirm={() => void run()} />
+        {done && (
+          <span className="st-note" role="status">
+            {done}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Advanced ────────────────────────────────────────────────────────────────
+
+export function ImportExportBlock() {
+  const [exported, setExported] = useState<string | null>(null)
+  const [incoming, setIncoming] = useState('')
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [copied, flash] = useFlash()
+  const file = useRef<HTMLInputElement>(null)
+
+  const doExport = async () => setExported(await api().invoke('settings:export'))
+  const copy = async () => {
+    if (!exported) return
+    try {
+      await api().invoke('clipboard:writeText', { text: exported })
+      flash()
+    } catch {
+      /* ignore */
+    }
+  }
+  const doImport = async () => {
+    const r = await api().invoke('settings:import', { json: incoming })
+    setResult(r.ok ? { ok: true, text: 'Imported. Your settings are updated.' } : { ok: false, text: r.error ?? 'Those settings could not be imported.' })
+  }
+  const readFile = (f: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      setIncoming(String(reader.result ?? ''))
+      setResult(null)
+    }
+    reader.onerror = () => setResult({ ok: false, text: 'That file could not be read.' })
+    reader.readAsText(f)
+  }
+  return (
+    <div className="st-ie">
+      <div className="st-actions">
+        <button type="button" className="btn btn-secondary st-small" onClick={() => void doExport()}>
+          Export settings
+        </button>
+        {exported && (
+          <button type="button" className="btn btn-ghost st-small" onClick={() => void copy()}>
+            <IconCopy />
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        )}
+      </div>
+      {exported && <textarea className="input st-css" readOnly value={exported} rows={8} aria-label="Exported settings JSON" onFocus={(e) => e.currentTarget.select()} />}
+      <div className="st-actions">
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} />
+        <button type="button" className="btn btn-secondary st-small" onClick={() => file.current?.click()}>
+          Choose a file…
+        </button>
+        <span className="st-dim">or paste JSON below</span>
+      </div>
+      <textarea className="input st-css" value={incoming} rows={5} placeholder='{ "version": 4, … }' aria-label="Settings JSON to import" onChange={(e) => { setIncoming(e.target.value); setResult(null) }} />
+      <div className="st-actions">
+        <button type="button" className="btn btn-primary st-small" disabled={!incoming.trim()} onClick={() => void doImport()}>
+          Import
+        </button>
+        {result && (
+          <span className={`st-note${result.ok ? '' : ' st-note-error'}`} role={result.ok ? 'status' : 'alert'}>
+            {result.text}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function ResetAllBlock() {
+  return (
+    <ConfirmButton label="Reset all settings…" prompt="Return every setting to its default?" confirmLabel="Reset all" onConfirm={() => resetSetting()} />
+  )
+}
+
+export function ShortcutsResetBlock({ settings }: { settings: Settings }) {
+  const changed = Object.keys(changedShortcuts(settings)).length
+  return (
+    <div className="st-actions">
+      <ConfirmButton label="Reset all shortcuts…" prompt="Restore every shortcut to its default?" confirmLabel="Reset shortcuts" disabled={!changed} onConfirm={() => void api().invoke('settings:set', { patch: { shortcuts: changedShortcuts(settings) } })} />
+      <span className="st-dim">{changed ? `${changed} changed` : 'All shortcuts are at their defaults'}</span>
+    </div>
+  )
+}
+
+export function SectionBlock({ section, settings, spaces, panels }: { section: SectionId; settings: Settings; spaces: Space[]; panels: PanelDef[] }) {
+  switch (section) {
+    case 'spaces':
+      return <SpacesBlock spaces={spaces} />
+    case 'panels':
+      return <PanelsBlock panels={panels} />
+    case 'adblockStatus':
+      return <AdblockStatus settings={settings} />
+    case 'permissions':
+      return <PermissionsBlock />
+    case 'clearData':
+      return <ClearDataBlock />
+    case 'importExport':
+      return <ImportExportBlock />
+    case 'resetAll':
+      return <ResetAllBlock />
+    case 'shortcutsReset':
+      return <ShortcutsResetBlock settings={settings} />
+  }
+}

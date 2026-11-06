@@ -11,6 +11,11 @@ import {
   Copy,
   CornerUpLeft,
   Archive,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  Trash2,
+  Undo2,
   Folder,
   FolderPlus,
   Inbox,
@@ -56,3 +61,8 @@ export const IconUnlock = make(LockOpen)
 export const IconInbox = make(Inbox)
 export const IconArchive = make(Archive)
 export const IconSplit = make(Columns2)
+export const IconSearch = make(Search)
+export const IconUp = make(ChevronUp)
+export const IconDown = make(ChevronDown)
+export const IconTrash = make(Trash2)
+export const IconUndo = make(Undo2)
