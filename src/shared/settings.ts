@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 6
+export const SETTINGS_VERSION = 7
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -56,8 +56,13 @@ export const SettingsSchema = z.object({
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
   edges: z
     .object({
-      revealDelayMs: z.number().min(0).max(1000).default(120),
-      hideDelayMs: z.number().min(0).max(3000).default(300),
+      revealDelayMs: z.number().min(0).max(1000).default(40),
+      hideDelayMs: z.number().min(0).max(3000).default(150),
+      /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
+      flickPxPerMs: z.number().min(0.3).max(10).default(1.5),
+      /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
+      openMs: z.number().min(60).max(600).default(180),
+      closeMs: z.number().min(60).max(600).default(150),
       /** Width of the invisible trigger strip at each window edge. */
       hotZonePx: z.number().min(1).max(24).default(6),
       /** Thin glass sliver at a hidden edge so you know something's there. */
@@ -67,7 +72,8 @@ export const SettingsSchema = z.object({
   rightPanel: z
     .object({
       mode: z.enum(['auto', 'pinned']).default('auto'),
-      width: z.number().min(280).max(520).default(360),
+      /** Mini width. Wide/Full sizes are relative to the window (see shared/panels.ts). */
+      width: z.number().min(280).max(2400).default(360),
     })
     .prefault({}),
   panels: z
@@ -190,6 +196,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   4: (s) => ({ ...s, version: 5 }),
   // v5 → v6: adds `peek` (defaults fill it in).
   5: (s) => ({ ...s, version: 6 }),
+  // v6 → v7: snappier edges. Old default delays move to the new defaults; custom values are kept.
+  6: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.revealDelayMs === 120) edges.revealDelayMs = 40
+    if (edges.hideDelayMs === 300) edges.hideDelayMs = 150
+    return { ...s, edges, version: 7 }
+  },
 }
 
 /**

@@ -27,6 +27,8 @@ export function useTheme(): void {
       '--user-font': a.font.ui,
       '--user-font-size': `${a.font.size}px`,
       '--user-motion-scale': String(a.motionScale * (settings.developer.slowMotion ? 10 : 1)),
+      '--user-dur-open': `${settings.edges.openMs}ms`,
+      '--user-dur-close': `${settings.edges.closeMs}ms`,
     }
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
 

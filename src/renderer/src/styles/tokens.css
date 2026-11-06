@@ -161,9 +161,10 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --nudge: 6px; /* translate distance for enter/exit */
   /* Panels/sidebars: glide in (decelerate), slide away (accelerate). No springs, no bounce. */
-  --dur-open: calc(240ms * var(--motion-scale));
+  /* Base durations come from Settings → Sidebars (edges.openMs / closeMs). */
+  --dur-open: calc(var(--user-dur-open, 180ms) * var(--motion-scale));
   --ease-open: cubic-bezier(0, 0, 0.2, 1);
-  --dur-close: calc(200ms * var(--motion-scale));
+  --dur-close: calc(var(--user-dur-close, 150ms) * var(--motion-scale));
   --ease-close: cubic-bezier(0.4, 0, 1, 1);
   /* Slide multiplier: 1 = slide + fade, 0 = fade only (reduced motion). */
   --slide: 1;

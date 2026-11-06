@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
@@ -35,7 +35,26 @@ export function Overlay() {
     return () => offs.forEach((off) => off())
   }, [])
 
-  if (!open) return null
+  // The floating sidebar is always mounted (closed, off the edge), so a reveal is just a class flip.
+  const sidebarOpen = open?.kind === 'sidebar' ? open : null
+  const warm = (
+    <SlidingPanel open={sidebarOpen}>
+      {sidebarOpen?.style === 'glass' && snap?.seq === sidebarOpen.seq && (
+        <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />
+      )}
+      <div className={`sidebar-float-glass ${sidebarOpen?.style === 'glass' ? '' : 'solid'}`} />
+      <FloatingSidebar />
+    </SlidingPanel>
+  )
+  return (
+    <>
+      {warm}
+      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} />}
+    </>
+  )
+}
+
+function OverlayBody({ open, snap }: { open: OverlayShowPayload; snap: OverlaySnapshot | null }) {
   const r = open.contentRect
   const close = () => api.invoke('overlay:close')
   const glass = open.style === 'glass'
@@ -46,16 +65,6 @@ export function Overlay() {
     return <DropZones active={open.dropzone ?? null} contentRect={open.contentRect} edgeFraction={open.edgeFraction} />
 
   if (open.kind === 'peek') return <PeekLayer />
-
-  if (open.kind === 'sidebar') {
-    return (
-      <SlidingPanel key={open.seq} seq={open.seq}>
-        {glass && snap?.seq === open.seq && <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />}
-        <div className={`sidebar-float-glass ${glass ? '' : 'solid'}`} />
-        <FloatingSidebar />
-      </SlidingPanel>
-    )
-  }
 
   return (
     <div className="overlay-root" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -129,7 +138,7 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
 }
 
 /** The real sidebar, rendered in the overlay layer while the docked one is collapsed. */
-function FloatingSidebar() {
+const FloatingSidebar = memo(function FloatingSidebar() {
   const state = useUi((s) => s.state)
   const actions = useSidebarActions()
   const root = useRef<HTMLDivElement>(null)
@@ -147,7 +156,7 @@ function FloatingSidebar() {
       <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} focused />
     </div>
   )
-}
+})
 
 /** Bottom-centre toast stack (the overlay view is sized to just this strip). */
 function ToastLayer() {
@@ -168,38 +177,56 @@ function ToastLayer() {
  * CSS transitions retarget from the computed value, so nothing snaps or restarts.
  * Only transform + opacity animate (compositor-only); will-change is set just while moving.
  */
-function SlidingPanel({ seq, children }: { seq: number; children: ReactNode }) {
+/**
+ * The floating sidebar card. Mounted for the overlay's whole life at the closed pose (already laid
+ * out and styled), so opening starts the slide on the very frame the reveal arrives.
+ */
+function SlidingPanel({ open, children }: { open: OverlayShowPayload | null; children: ReactNode }) {
+  const seq = open?.seq ?? -1
   const [shown, setShown] = useState(false)
-  const [moving, setMoving] = useState(true)
+  const [moving, setMoving] = useState(false)
   const side = useUi((s) => s.state?.settings.sidebar.side ?? 'left')
   const exiting = useRef(false)
+  const seqRef = useRef(seq)
+  seqRef.current = seq
+  const el = useRef<HTMLDivElement>(null)
+
+  // Reveal / hide follow the overlay state directly: no mount, no extra frames.
+  useLayoutEffect(() => {
+    exiting.current = false
+    setMoving(true)
+    setShown(open !== null)
+  }, [open, seq])
 
   useEffect(() => {
-    // Mount at the closed position, then flip to open on the next frame so the transition runs.
-    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
     const offs = [
+      // Start the slide in the IPC handler itself, before React renders anything. React then
+      // reconciles to the same classes.
+      api.on('overlay:show', (p) => {
+        if (p.kind === 'sidebar') el.current?.classList.add('is-open', 'is-moving')
+      }),
       api.on('overlay:exit', (p) => {
-        if (p.seq !== seq) return
+        if (p.seq !== seqRef.current) return
         exiting.current = true
         setMoving(true)
         setShown(false)
       }),
       api.on('overlay:enter', (p) => {
-        if (p.seq !== seq) return
+        if (p.seq !== seqRef.current) return
         exiting.current = false
         setMoving(true)
         setShown(true)
       }),
     ]
-    return () => {
-      cancelAnimationFrame(raf)
-      offs.forEach((off) => off())
-    }
-  }, [seq])
+    return () => offs.forEach((off) => off())
+  }, [])
 
   return (
     <div
+      ref={el}
       className={['sidebar-float', `from-${side}`, shown ? 'is-open' : '', moving ? 'is-moving' : ''].join(' ')}
+      inert={!shown}
+      aria-hidden={!shown}
       onTransitionEnd={(e) => {
         if (e.target !== e.currentTarget) return
         // transform ends the slide; under reduced motion only opacity transitions.
@@ -207,7 +234,7 @@ function SlidingPanel({ seq, children }: { seq: number; children: ReactNode }) {
         setMoving(false)
         if (exiting.current && !shown) {
           exiting.current = false
-          void api.invoke('overlay:exited', { seq })
+          void api.invoke('overlay:exited', { seq: seqRef.current })
         }
       }}
     >

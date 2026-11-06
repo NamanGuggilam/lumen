@@ -17,6 +17,8 @@ export interface ElectronViewDeps {
   loadFrame(wc: Electron.WebContents): void
   /** Window used to anchor native context menus. */
   getWindow(): BrowserWindow | null
+  /** Every view created (panel pages and the frame): lets the window track the pointer over them. */
+  onView?(view: WebContentsView): void
 }
 
 /** Real WebContentsView factories for PanelHost. Not unit-tested (needs a window); see tests/e2e/panels.spec.ts. */
@@ -49,6 +51,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       })
       getSession(PANELS_PARTITION) // apply Lumen's permission policy once
       view.setBackgroundColor('#ffffff')
+      d.onView?.(view)
       const wc = view.webContents
       wc.on('page-title-updated', (_e, title) => cb.onTitle(title))
       wc.on('page-favicon-updated', (_e, icons) => {
@@ -80,6 +83,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
         webPreferences: { preload: d.framePreload, sandbox: true, contextIsolation: true, nodeIntegration: false },
       })
       view.setBackgroundColor('#00000000')
+      d.onView?.(view)
       d.loadFrame(view.webContents)
       return {
         view,

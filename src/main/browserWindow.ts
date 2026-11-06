@@ -216,6 +216,7 @@ export class BrowserWindowController {
 
     // ── right panel: web panels (Music by default), shared partition, never discarded ──
     const factories = createElectronPanelFactories({
+      onView: (view) => this.trackPointer(view.webContents, () => view.getBounds()),
       mediaPreload: join(__dirname, '../preload/media.js'),
       framePreload: join(__dirname, '../preload/index.js'),
       loadFrame: (wc) => {
@@ -269,6 +270,8 @@ export class BrowserWindowController {
 
     deps.shortcuts.attach(this.chrome.webContents)
     deps.shortcuts.attach(this.overlay.webContents)
+    this.trackPointer(this.chrome.webContents, () => this.chrome.getBounds())
+    this.trackPointer(this.overlay.webContents, () => this.overlay.getBounds())
 
     rendererEntry(this.chrome, 'chrome')
     rendererEntry(this.overlay, 'overlay')
@@ -329,6 +332,7 @@ export class BrowserWindowController {
       },
     })
     this.unsubs.push(this.edges.onChange(() => this.onEdgesChanged()))
+    this.unsubs.push(this.edges.onPrime((side, on) => this.onEdgePrimed(side, on)))
     this.unsubs.push(
       this.edges.onPersist(() => {
         core.updateSession({
@@ -382,6 +386,42 @@ export class BrowserWindowController {
   get sidebar(): { width: number; collapsed: boolean } {
     const v = this.edges.view(this.tabsSide)
     return { width: v.width, collapsed: !this.docked(this.tabsSide) }
+  }
+
+  /** Overlay shown off-screen (warm) while the cursor is near the tab sidebar's hidden edge. */
+  private overlayPrimed = false
+  /** Panel views shown off-screen (warm) while the cursor is near the panel's hidden edge. */
+  private panelPrimed = false
+
+  /** Same size as the floating sidebar, parked just outside the window: painting, but covering nothing. */
+  private primedOverlayRect(): Rect {
+    const f = this.floatingSidebarRect()
+    const { width } = this.win.getContentBounds()
+    return { ...f, x: this.tabsSide === 'left' ? -f.width - 64 : width + 64 }
+  }
+
+  /**
+   * Pre-warm a hidden edge: a hidden WebContentsView needs a frame or two before it paints again,
+   * so near the edge we make the views visible off-screen. The reveal then only moves them.
+   */
+  private onEdgePrimed(side: EdgeSide, on: boolean): void {
+    if (side === this.tabsSide) {
+      if (on && this.overlayHost.kind === null && !this.exiting) {
+        this.overlayPrimed = true
+        this.overlay.setBounds(this.primedOverlayRect())
+        this.overlay.setVisible(true)
+      } else if (!on && this.overlayPrimed) {
+        this.overlayPrimed = false
+        if (this.overlayHost.kind === null) {
+          this.overlay.setVisible(false)
+          this.layout()
+        }
+      }
+    }
+    if (side === this.panelSide && on !== this.panelPrimed) {
+      this.panelPrimed = on
+      if (!this.edges.view(this.panelSide).visible) this.layoutPanel()
+    }
   }
 
   /** Edge state changed: re-layout, float/unfloat the tab sidebar in the overlay layer. */
@@ -761,7 +801,9 @@ export class BrowserWindowController {
     const full = { x: 0, y: 0, width, height }
     this.chrome.setBounds(full)
     const k = this.overlayHost.kind
-    this.overlay.setBounds(k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : full)
+    this.overlay.setBounds(
+      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
+    )
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
     // A side docking/undocking resizes the page card: glide it in sync with the sidebar.
@@ -846,6 +888,7 @@ export class BrowserWindowController {
         const np = this.media.current()
         const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
         if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
+        else if (this.panelPrimed && slide) this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // warm, off-screen
         else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
       }
     }
@@ -978,6 +1021,7 @@ export class BrowserWindowController {
       contentRect = { x: 0, y: 0, width: f.width, height: f.height }
     }
     const seq = this.overlayHost.open(kind)
+    this.overlayPrimed = false
     this.pendingOpen = { seq, t0 }
     this.layout()
     const url = mode === 'navigate' ? (this.activeTab()?.url ?? '') : ''
@@ -1032,6 +1076,8 @@ export class BrowserWindowController {
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
     if (!wasToast) this.syncToast() // a toast that stepped aside comes back
+    // Cursor still near the hidden edge: keep the overlay warm for the next reveal.
+    if (this.overlayHost.kind === null && this.edges.primed(this.tabsSide)) this.onEdgePrimed(this.tabsSide, true)
   }
 
   overlayPainted(seq: number): void {
@@ -1257,8 +1303,36 @@ export class BrowserWindowController {
     if (this.inputWired.has(wc)) return
     this.inputWired.add(wc)
     this.deps.shortcuts.attach(wc)
+    this.trackPointer(wc, () => this.originOf(wc))
     const ua = getUaPolicy()
     if (ua) attachGoogleSignInCompat(wc, ua)
+  }
+
+  /** Window-content origin of a tab or Peek page (its view's bounds), for pointer coordinates. */
+  private originOf(wc: Electron.WebContents): { x: number; y: number } | null {
+    const pv = this.peek?.view()
+    if (pv && pv.webContents === wc) return pv.getBounds()
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      if (lt && lt.wc === wc) return lt.view.getBounds()
+    }
+    return null
+  }
+
+  /**
+   * Edge reveal input: every mouse event a view of this window receives, in window coordinates,
+   * straight from the main process (before-mouse-event). No polling and no renderer round trip.
+   */
+  private trackPointer(wc: Electron.WebContents, origin: () => { x: number; y: number } | null): void {
+    wc.on('before-mouse-event', (_e, m) => {
+      if (this.testCursor !== undefined || this.win.isDestroyed()) return // tests drive the cursor directly
+      if (m.type !== 'mouseMove' && m.type !== 'mouseLeave' && m.type !== 'mouseEnter') return
+      const o = origin()
+      if (!o) return
+      const p = { x: o.x + m.x, y: o.y + m.y }
+      if (m.type === 'mouseLeave') this.edges.pointer(null, { leaving: p })
+      else this.edges.pointer(p)
+    })
   }
 
   /** Open (or replace) Peek over the opener's page, in the opener's Space partition. */

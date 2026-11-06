@@ -3,16 +3,26 @@ import type { EdgeMode, EdgeSide, EdgeView } from '../../shared/model'
 /** Allowed widths per side (matches settings.sidebar.width / settings.rightPanel.width). */
 export const EDGE_WIDTH_LIMITS: Record<EdgeSide, { min: number; max: number }> = {
   left: { min: 180, max: 480 },
-  right: { min: 280, max: 520 },
+  // Right: the real cap is 60% of the window (applied at layout, see clampToWindow).
+  right: { min: 280, max: 2400 },
 }
 
 export interface EdgeTiming {
   revealDelayMs: number
   hideDelayMs: number
   hotZonePx: number
+  /** Approach speed toward the edge (px/ms) that reveals with no delay. */
+  flickPxPerMs: number
 }
 
-export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 120, hideDelayMs: 300, hotZonePx: 6 }
+export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 40, hideDelayMs: 150, hotZonePx: 6, flickPxPerMs: 1.5 }
+
+/**
+ * Within this distance of a hidden edge the window "primes" that side: the overlay / panel views are
+ * made visible off-screen so the compositor is already producing frames when the reveal fires.
+ * (A hidden view needs 1–2 frames to start painting; priming removes that from the reveal path.)
+ */
+export const PRIME_DISTANCE_PX = 160
 
 export function clampEdgeWidth(side: EdgeSide, w: number): number {
   const { min, max } = EDGE_WIDTH_LIMITS[side]
@@ -50,6 +60,8 @@ export class EdgeMachine {
   private forced = false
   private pointerIn = false
   private holds = 0
+  /** Cursor speed toward THIS edge (px/ms) from the latest pointer events; 0 when unknown. */
+  private approach = 0
 
   constructor(
     readonly side: EdgeSide,
@@ -72,6 +84,9 @@ export class EdgeMachine {
   }
   setHoldCount(n: number): void {
     this.holds = Math.max(0, n)
+  }
+  setApproachSpeed(pxPerMs: number): void {
+    this.approach = Number.isFinite(pxPerMs) ? pxPerMs : 0
   }
   setPointerInside(inside: boolean): void {
     this.pointerIn = inside
@@ -165,6 +180,20 @@ export class EdgeMachine {
     return { mode: this._mode, width: this._width, visible: pinned || floating, floating }
   }
 
+  /** Cursor is near this hidden edge (or a reveal is pending): warm the views up. */
+  primed(): boolean {
+    if (this.effectiveMode === 'pinned' || this.revealed || !this.focused) return false
+    return this.dwellSince !== null || this.inColumn(this.cursor, PRIME_DISTANCE_PX)
+  }
+
+  /** When the next timed transition is due (reveal dwell / hide linger), or null if nothing is pending. */
+  nextDeadline(): number | null {
+    const t = this.timing()
+    if (this.dwellSince !== null) return this.dwellSince + t.revealDelayMs
+    if (this.leftAt !== null) return this.leftAt + t.hideDelayMs
+    return null
+  }
+
   /** True when a tick could change something soon (drives the fast poll rate). */
   isActive(): boolean {
     return this.dwellSince !== null || this.revealed
@@ -202,7 +231,8 @@ export class EdgeMachine {
       if (!hot) this.dwellSince = null
       else {
         this.dwellSince ??= now
-        if (now - this.dwellSince >= t.revealDelayMs) {
+        const flick = this.approach >= t.flickPxPerMs
+        if (flick || now - this.dwellSince >= t.revealDelayMs) {
           this.revealed = true
           this.dwellSince = null
         }

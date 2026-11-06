@@ -1,7 +1,9 @@
 import type { Settings } from './settings'
 
-/** Base durations (ms) before the user's speed multiplier. Mirror --dur-open / --dur-close in tokens.css. */
-export const MOTION = { openMs: 240, closeMs: 200 } as const
+/**
+ * Sidebar / right panel / Peek slides. Durations come from settings.edges.openMs / closeMs
+ * (defaults 180 / 150) times the speed multiplier; the renderer mirrors them as --dur-open / --dur-close.
+ */
 
 /** settings.appearance.motionScale × (developer slow motion ? 10 : 1). */
 export function motionScale(s: Settings): number {
@@ -9,11 +11,11 @@ export function motionScale(s: Settings): number {
 }
 
 export function openMs(s: Settings): number {
-  return Math.round(MOTION.openMs * motionScale(s))
+  return Math.round(s.edges.openMs * motionScale(s))
 }
 
 export function closeMs(s: Settings): number {
-  return Math.round(MOTION.closeMs * motionScale(s))
+  return Math.round(s.edges.closeMs * motionScale(s))
 }
 
 /** Reduced motion: 'on' / 'off' explicit, 'system' follows the OS flag passed in. */

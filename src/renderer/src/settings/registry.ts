@@ -188,9 +188,12 @@ select('sidebar.titleDisplay', 'sidebars', { label: 'Tab titles', description: '
 toggle('sidebar.showSpaceNames', 'sidebars', { label: 'Show Space names', description: 'Show names next to Space icons.', keywords: ['labels'] })
 toggle('sidebar.collapsed', 'sidebars', { label: 'Start collapsed', description: 'Keep the sidebar contents tucked away until you ask for them.', keywords: ['hide', 'minimise'] })
 segmented('rightPanel.mode', 'sidebars', { label: 'Right panel', description: 'Auto-hide slides in at the right edge; Pinned stays docked.', keywords: ['pin', 'dock', 'auto-hide', 'web panel'] }, { auto: 'Auto-hide', pinned: 'Pinned' })
-slider('rightPanel.width', 'sidebars', { label: 'Right panel width', description: 'How wide the right panel opens.', keywords: ['size', 'resize'] }, { step: 2, format: px })
+slider('rightPanel.width', 'sidebars', { label: 'Right panel width', description: 'How wide the right panel opens at its Mini size.', keywords: ['size', 'resize'] }, { step: 2, max: 1600, format: px })
 slider('edges.revealDelayMs', 'sidebars', { label: 'Reveal delay', description: 'How long the pointer rests at an edge before a sidebar slides in.', keywords: ['hover', 'edge', 'wait'] }, { step: 10, format: ms })
 slider('edges.hideDelayMs', 'sidebars', { label: 'Hide delay', description: 'How long a sidebar lingers after the pointer leaves.', keywords: ['hover', 'edge', 'wait'] }, { step: 10, format: ms })
+slider('edges.flickPxPerMs', 'sidebars', { label: 'Flick sensitivity', description: 'Throw the pointer at an edge faster than this and the sidebar opens instantly.', keywords: ['fast', 'instant', 'speed', 'edge'] }, { step: 0.1, format: (v) => `${v.toFixed(1)} px/ms` })
+slider('edges.openMs', 'sidebars', { label: 'Open animation', description: 'How long a sidebar or the right panel takes to slide in.', keywords: ['speed', 'animation', 'duration', 'motion'] }, { step: 10, format: ms })
+slider('edges.closeMs', 'sidebars', { label: 'Close animation', description: 'How long a sidebar or the right panel takes to slide away.', keywords: ['speed', 'animation', 'duration', 'motion'] }, { step: 10, format: ms })
 slider('edges.hotZonePx', 'sidebars', { label: 'Edge hot zone', description: 'Width of the invisible strip at each window edge.', keywords: ['trigger', 'edge', 'sensitivity'] }, { step: 1, format: px })
 toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Show a thin sliver where a hidden sidebar lives.', keywords: ['sliver', 'indicator'] })
 

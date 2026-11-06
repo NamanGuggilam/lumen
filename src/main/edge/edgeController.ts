@@ -14,10 +14,17 @@ export interface EdgeControllerOptions {
   initial?: Partial<Record<EdgeSide, Partial<EdgeSideState>>>
   /** Read on every tick, so settings changes apply live. */
   timing?: () => EdgeTiming
-  /** Poll intervals in ms (active = something may change; idle otherwise). */
-  activeIntervalMs?: number
-  idleIntervalMs?: number
+  /**
+   * Fallback poll interval (ms). Pointer events (`pointer()`) are the trigger; the poll only reads
+   * `env.cursor()` when no event arrived for `staleAfterMs` (cursor left the window, app switch).
+   */
+  fallbackIntervalMs?: number
+  staleAfterMs?: number
 }
+
+/** Velocity window for flick detection. */
+const VELOCITY_WINDOW_MS = 40
+const MIN_VELOCITY_DT_MS = 4
 
 const SIDES: EdgeSide[] = ['left', 'right']
 
@@ -26,17 +33,24 @@ export class EdgeController {
   private holds: Record<EdgeSide, Map<string, number>> = { left: new Map(), right: new Map() }
   private last: Record<EdgeSide, string> = { left: '', right: '' }
   private changeCbs = new Set<(side: EdgeSide, view: EdgeView) => void>()
+  private primeCbs = new Set<(side: EdgeSide, primed: boolean) => void>()
+  private lastPrimed: Record<EdgeSide, boolean> = { left: false, right: false }
   private persistCbs = new Set<(side: EdgeSide, state: EdgeSideState) => void>()
   private timer: ReturnType<typeof setTimeout> | null = null
+  private deadlineTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
   private readonly env: EdgeEnv
-  private readonly activeMs: number
-  private readonly idleMs: number
+  private readonly fallbackMs: number
+  private readonly staleMs: number
+  /** Latest pointer from events (window content coords; null = left the window) and when it came. */
+  private eventCursor: Point | null = null
+  private lastEventAt = -Infinity
+  private samples: { t: number; x: number }[] = []
 
   constructor(opts: EdgeControllerOptions) {
     this.env = opts.env
-    this.activeMs = opts.activeIntervalMs ?? 16
-    this.idleMs = opts.idleIntervalMs ?? 50
+    this.fallbackMs = opts.fallbackIntervalMs ?? 100
+    this.staleMs = opts.staleAfterMs ?? 300
     const timing = opts.timing ?? (() => DEFAULT_EDGE_TIMING)
     const mk = (side: EdgeSide) =>
       new EdgeMachine(
@@ -49,32 +63,55 @@ export class EdgeController {
   }
 
   // ── lifecycle ─────────────────────────────────────────────────────────────
-  /** Begin polling (~16ms while something can change, ~50ms idle). Safe to call twice. */
+  /** Start the fallback poll. Safe to call twice. */
   start(): void {
     if (this.timer || this.disposed) return
     this.schedule()
   }
   private schedule(): void {
-    const active = SIDES.some((s) => this.machines[s].isActive())
-    this.timer = setTimeout(
-      () => {
-        this.timer = null
-        if (this.disposed) return
-        this.tick()
-        this.schedule()
-      },
-      active ? this.activeMs : this.idleMs,
-    )
+    this.timer = setTimeout(() => {
+      this.timer = null
+      if (this.disposed) return
+      if (this.env.now() - this.lastEventAt >= this.staleMs) this.tick()
+      this.schedule()
+    }, this.fallbackMs)
   }
   dispose(): void {
     this.disposed = true
     if (this.timer) clearTimeout(this.timer)
-    this.timer = null
+    if (this.deadlineTimer) clearTimeout(this.deadlineTimer)
+    this.timer = this.deadlineTimer = null
     this.changeCbs.clear()
+    this.primeCbs.clear()
     this.persistCbs.clear()
   }
 
-  /** Poll the env once and advance both machines. Public so tests/integrator can force a step. */
+  /**
+   * A pointer event from any view in the window (window content coordinates; null = left the window).
+   * Advances the machines immediately (no poll in the path) and arms an exact timer for any pending
+   * reveal/hide deadline.
+   */
+  pointer(p: Point | null, opts: { leaving?: Point } = {}): void {
+    if (this.disposed) return
+    const now = this.env.now()
+    this.lastEventAt = now
+    this.eventCursor = p
+    // A leave keeps its position as a velocity sample: crossing from one view into another
+    // (page → chrome gutter at the edge) must not reset a flick in progress.
+    const sample = p ?? opts.leaving
+    if (sample) {
+      this.samples.push({ t: now, x: sample.x })
+      while (this.samples.length > 1 && now - this.samples[0]!.t > VELOCITY_WINDOW_MS) this.samples.shift()
+    } else this.samples = []
+    const first = this.samples[0]
+    const dt = first && p ? now - first.t : 0
+    const vx = dt >= MIN_VELOCITY_DT_MS ? (p!.x - first!.x) / dt : 0
+    this.machines.left.setApproachSpeed(-vx)
+    this.machines.right.setApproachSpeed(vx)
+    this.tick()
+  }
+
+  /** Advance both machines with the current cursor. Public so tests/integrator can force a step. */
   tick(): void {
     const now = this.env.now()
     this.syncEnv()
@@ -84,6 +121,23 @@ export class EdgeController {
       m.tick(now)
     }
     this.emit()
+    this.armDeadline(now)
+  }
+
+  /** One timer for the soonest pending transition (reveal dwell or hide linger). */
+  private armDeadline(now: number): void {
+    if (this.deadlineTimer) clearTimeout(this.deadlineTimer)
+    this.deadlineTimer = null
+    let due: number | null = null
+    for (const s of SIDES) {
+      const d = this.machines[s].nextDeadline()
+      if (d !== null && (due === null || d < due)) due = d
+    }
+    if (due === null || this.disposed) return
+    this.deadlineTimer = setTimeout(() => {
+      this.deadlineTimer = null
+      if (!this.disposed) this.tick()
+    }, Math.max(0, due - now))
   }
 
   // ── commands ──────────────────────────────────────────────────────────────
@@ -112,6 +166,7 @@ export class EdgeController {
     else if (n <= 1) map.delete(reason)
     else map.set(reason, n - 1)
     this.machines[side].setHoldCount(this.holdCount(side))
+    this.tick() // releasing the last hold starts the hide linger now
   }
   private holdCount(side: EdgeSide): number {
     let t = 0
@@ -120,6 +175,7 @@ export class EdgeController {
   }
   pointerInside(side: EdgeSide, inside: boolean): void {
     this.machines[side].setPointerInside(inside)
+    this.tick()
   }
   setWidth(side: EdgeSide, w: number): void {
     if (this.machines[side].setWidth(w)) {
@@ -147,14 +203,28 @@ export class EdgeController {
     this.changeCbs.add(cb)
     return () => this.changeCbs.delete(cb)
   }
+  /** The cursor came near (or left) a hidden edge: pre-warm (or release) that side's views. */
+  onPrime(cb: (side: EdgeSide, primed: boolean) => void): () => void {
+    this.primeCbs.add(cb)
+    return () => this.primeCbs.delete(cb)
+  }
+  primed(side: EdgeSide): boolean {
+    return this.lastPrimed[side]
+  }
+
   /** Fires only when mode or width changed (not on reveal/hide). */
   onPersist(cb: (side: EdgeSide, state: EdgeSideState) => void): () => void {
     this.persistCbs.add(cb)
     return () => this.persistCbs.delete(cb)
   }
 
+  /** Event cursor while events are fresh; otherwise ask the environment (real OS cursor). */
+  private currentCursor(): Point | null {
+    return this.env.now() - this.lastEventAt < this.staleMs ? this.eventCursor : this.env.cursor()
+  }
+
   private syncEnv(): void {
-    const cursor = this.env.cursor()
+    const cursor = this.currentCursor()
     const size = this.env.contentSize()
     const focused = this.env.windowFocused()
     for (const s of SIDES) {
@@ -169,6 +239,17 @@ export class EdgeController {
     for (const cb of this.persistCbs) cb(side, { mode, width })
   }
   private emit(): void {
+    this.emitViews()
+    // After view changes: a reveal un-primes its side, and the reveal must already own the views.
+    for (const s of SIDES) {
+      const p = this.machines[s].primed()
+      if (p !== this.lastPrimed[s]) {
+        this.lastPrimed[s] = p
+        for (const cb of this.primeCbs) cb(s, p)
+      }
+    }
+  }
+  private emitViews(): void {
     for (const s of SIDES) {
       const key = JSON.stringify(this.machines[s].view())
       if (key === this.last[s]) continue

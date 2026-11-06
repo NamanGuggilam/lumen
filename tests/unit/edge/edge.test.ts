@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EdgeController, type EdgeEnv } from '../../../src/main/edge/edgeController'
 import { clampEdgeWidth } from '../../../src/main/edge/edgeMachine'
 import type { EdgeSide, EdgeSideState } from '../../../src/shared/model'
@@ -53,20 +53,20 @@ describe('edge reveal', () => {
     expect(c.view('right').visible).toBe(false)
   })
 
-  it('hides 300ms after leaving; re-entering cancels', () => {
+  it('hides 150ms after leaving; re-entering cancels', () => {
     const { st, c, run } = setup()
     st.cursor = L_EDGE
     run(130)
     st.cursor = MID
-    run(200)
+    run(100)
     expect(c.view('left').visible).toBe(true)
     st.cursor = L_PANEL
     run(500)
     expect(c.view('left').visible).toBe(true)
     st.cursor = MID
-    run(250)
+    run(120)
     expect(c.view('left').visible).toBe(true)
-    run(100)
+    run(50)
     expect(c.view('left').visible).toBe(false)
   })
 
@@ -93,9 +93,9 @@ describe('edge reveal', () => {
       run(2000)
       expect(c.view('left').visible).toBe(true)
       c.hold('left', reason, false)
-      run(250)
+      run(120)
       expect(c.view('left').visible).toBe(true)
-      run(100)
+      run(50)
       expect(c.view('left').visible).toBe(false)
     })
   }
@@ -258,9 +258,9 @@ describe('width and persistence', () => {
     expect(clampEdgeWidth('left', 100)).toBe(180)
     expect(clampEdgeWidth('left', 900)).toBe(480)
     expect(clampEdgeWidth('right', 100)).toBe(280)
-    expect(clampEdgeWidth('right', 900)).toBe(520)
+    expect(clampEdgeWidth('right', 900)).toBe(900) // the 60%-of-window cap is applied at layout
     const { c } = setup({ right: { width: 9999 } })
-    expect(c.view('right').width).toBe(520)
+    expect(c.view('right').width).toBe(2400)
   })
 
   it('persists only on mode/width change', () => {
@@ -292,5 +292,83 @@ describe('width and persistence', () => {
     st.cursor = MID
     run(400)
     expect(seen).toEqual(['left:true', 'left:false'])
+  })
+})
+
+describe('event-driven pointer', () => {
+  afterEach(() => vi.useRealTimers())
+  function evSetup() {
+    vi.useFakeTimers()
+    const st = { t: 1000, cursor: MID as { x: number; y: number } | null }
+    const env: EdgeEnv = { now: () => st.t, cursor: () => st.cursor, contentSize: () => ({ width: 1200, height: 800 }), windowFocused: () => true }
+    const c = new EdgeController({ env })
+    c.start()
+    // Move the clock and the timers together, 1ms at a time.
+    const advance = (ms: number) => {
+      for (let i = 0; i < ms; i++) {
+        st.t += 1
+        vi.advanceTimersByTime(1)
+      }
+    }
+    return { st, c, advance }
+  }
+
+  it('a pointer event at the edge reveals after the 40ms reveal delay (exact timer, no poll in the path)', () => {
+    const { c, advance } = evSetup()
+    c.pointer(L_EDGE)
+    expect(c.view('left').visible).toBe(false)
+    advance(39)
+    expect(c.view('left').visible).toBe(false)
+    advance(1)
+    expect(c.view('left')).toMatchObject({ visible: true, floating: true })
+  })
+
+  it('a fast flick toward the edge reveals on the same event', () => {
+    const { c, advance } = evSetup()
+    c.pointer({ x: 80, y: 300 })
+    advance(8)
+    c.pointer({ x: 40, y: 300 }) // 5 px/ms
+    advance(8)
+    c.pointer({ x: 1, y: 300 })
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('a slow drift to the edge still waits for the reveal delay', () => {
+    const { c, advance } = evSetup()
+    c.pointer({ x: 12, y: 300 })
+    advance(20)
+    c.pointer({ x: 2, y: 300 }) // 0.5 px/ms
+    expect(c.view('left').visible).toBe(false)
+    advance(40)
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('leaving starts the 150ms hide on the event, not on a poll', () => {
+    const { c, advance } = evSetup()
+    c.pointer(L_EDGE)
+    advance(40)
+    c.pointer(MID)
+    advance(149)
+    expect(c.view('left').visible).toBe(true)
+    advance(1)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('right edge flick works the same way', () => {
+    const { c, advance } = evSetup()
+    c.pointer({ x: 1120, y: 300 })
+    advance(8)
+    c.pointer({ x: 1198, y: 300 })
+    expect(c.view('right').visible).toBe(true)
+  })
+
+  it('when events go quiet, the fallback poll reads the real cursor (e.g. it left the window)', () => {
+    const { st, c, advance } = evSetup()
+    c.pointer(L_EDGE)
+    advance(40)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = null // OS says: outside the window; no more events arrive
+    advance(300 + 100 + 150 + 100)
+    expect(c.view('left').visible).toBe(false)
   })
 })
