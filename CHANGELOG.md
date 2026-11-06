@@ -1,5 +1,29 @@
 # Changelog
 
+## Fixes — snappier edges, expandable right panel, Google sign-in identity (2026-11-06)
+
+- **Edges react to events, not polling.** `before-mouse-event` on every view (page, chrome, overlay, panels, Peek) feeds the edge controller in the main process. Reveal and hide each run on one exact timer, and a slow poll only covers the cursor leaving the window.
+  - **Flick:** throwing the pointer at an edge (≥ 1.5 px/ms, configurable) reveals with no delay.
+  - **Warm views:** near a hidden edge, the overlay and panel views are made visible off-screen, so the compositor is already painting. The floating sidebar stays mounted, and opening it is a class flip.
+  - **Defaults (settings v7):** reveal 40ms, hide 150ms, open slide 180ms, close slide 150ms. Old default values migrate; custom ones are kept. Flick sensitivity and both slide durations are in Settings → Sidebars.
+  - **Measured** (`scripts/measure-edge.mjs`), median:
+    - left edge → first moving frame: 232ms → 73ms (40ms of that is the reveal delay); flick: 23–34ms
+    - leave → close starts: 340ms → 172ms
+    - right edge → slide starts: 161ms → 41ms
+    - no dropped frames
+- **Right panel sizes: Mini / Wide / Full.**
+  - An Expand button in the panel strip cycles the sizes, and Esc steps down.
+  - Size is remembered per panel; Music opens Wide.
+  - Wide (50% of the window) floats over the page. Full covers the page area.
+  - Expanded panels stay open until you collapse them or click the page.
+  - Drag-resize cap: 60% of the window (was 520px). "Open as tab" is in the panel menu.
+- **Panel frame follows the theme.** It never received UI state, so it was always light; it now gets read-only state. Its strip has a solid base, so page text no longer shows through when it floats.
+- **Google sign-in:** `advanced.googleSignInMode`, Chrome (default) or Firefox, behind the existing compatibility toggle.
+  - **Chrome:** a matching UA, Sec-CH-UA with "Google Chrome", full version list, and `navigator.userAgentData` that all agree on accounts.google.com.
+  - **Firefox:** the Firefox UA, with `userAgentData` and `window.chrome` hidden.
+  - **Mechanism:** an identity-only main-world script via `contextBridge.executeInMainWorld`. Main is the authority over the new `lumen:identity` channel, which only answers for exactly `https://accounts.google.com`.
+- Tests: unit 516; e2e `edge.spec.ts` (5), `panelSize.spec.ts` (6), `googleIdentity.spec.ts`, updated `useragent.spec.ts`.
+
 ## Phase 4 — Peek, Snooze, restore under parent, external links → Inbox (2026-11-06)
 Two agents in parallel (Peek; Snooze + restore), then integration.
 
