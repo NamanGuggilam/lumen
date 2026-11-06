@@ -1,0 +1,226 @@
+import type { EdgeMode, EdgeSide, EdgeView } from '../../shared/model'
+
+/** Allowed widths per side (matches settings.sidebar.width / settings.rightPanel.width). */
+export const EDGE_WIDTH_LIMITS: Record<EdgeSide, { min: number; max: number }> = {
+  left: { min: 180, max: 480 },
+  right: { min: 280, max: 520 },
+}
+
+export interface EdgeTiming {
+  revealDelayMs: number
+  hideDelayMs: number
+  hotZonePx: number
+}
+
+export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 120, hideDelayMs: 300, hotZonePx: 6 }
+
+export function clampEdgeWidth(side: EdgeSide, w: number): number {
+  const { min, max } = EDGE_WIDTH_LIMITS[side]
+  if (!Number.isFinite(w)) return min
+  return Math.min(max, Math.max(min, Math.round(w)))
+}
+
+export interface Point {
+  x: number
+  y: number
+}
+export interface Size {
+  width: number
+  height: number
+}
+
+/**
+ * State machine for ONE window edge. No timers: the owner calls `tick(now)`.
+ * Cursor coordinates are relative to the window content; null = outside the window.
+ */
+export class EdgeMachine {
+  private _mode: EdgeMode
+  private _width: number
+  /** Floating panel currently revealed (only meaningful in effective auto mode). */
+  private revealed = false
+  /** Revealed by keyboard; sticky until the cursor enters and leaves, or the next toggle. */
+  private peeked = false
+  /** Shortcut is being held (auto-repeat seen): peek until key-up. */
+  private keyHeld = false
+  private dwellSince: number | null = null
+  private leftAt: number | null = null
+  private cursor: Point | null = null
+  private size: Size = { width: 0, height: 0 }
+  private focused = true
+  private forced = false
+  private pointerIn = false
+  private holds = 0
+
+  constructor(
+    readonly side: EdgeSide,
+    init: { mode: EdgeMode; width: number },
+    private timing: () => EdgeTiming = () => DEFAULT_EDGE_TIMING,
+  ) {
+    this._mode = init.mode
+    this._width = clampEdgeWidth(side, init.width)
+  }
+
+  // ── inputs ────────────────────────────────────────────────────────────────
+  setCursor(p: Point | null): void {
+    this.cursor = p
+  }
+  setWindowSize(s: Size): void {
+    this.size = s
+  }
+  setFocused(f: boolean): void {
+    this.focused = f
+  }
+  setHoldCount(n: number): void {
+    this.holds = Math.max(0, n)
+  }
+  setPointerInside(inside: boolean): void {
+    this.pointerIn = inside
+  }
+  setForceHidden(on: boolean): void {
+    if (this.forced === on) return
+    this.forced = on
+    if (on) {
+      // Entering focus mode hides whatever was floating or peeked.
+      this.revealed = false
+      this.peeked = false
+      this.dwellSince = this.leftAt = null
+    }
+  }
+  /** Returns true if the persisted state (mode) changed. */
+  setMode(mode: EdgeMode): boolean {
+    if (mode === this._mode) return false
+    this._mode = mode
+    this.revealed = false
+    this.peeked = false
+    this.keyHeld = false
+    this.dwellSince = this.leftAt = null
+    return true
+  }
+  /** Returns true if the width changed after clamping. */
+  setWidth(w: number): boolean {
+    const c = clampEdgeWidth(this.side, w)
+    if (c === this._width) return false
+    this._width = c
+    return true
+  }
+
+  /**
+   * The shortcut was pressed (`repeat` = key auto-repeat). A fresh press cycles
+   * auto+hidden → peek → pinned → auto+hidden. Repeats peek while held; key-up
+   * after a repeat hides again. Returns true if the persisted mode changed.
+   */
+  keyDown(repeat: boolean): boolean {
+    if (repeat) {
+      if (this.effectiveMode === 'auto') {
+        this.keyHeld = true
+        if (!this.revealed) {
+          this.revealed = true
+          this.leftAt = null
+        }
+      }
+      return false
+    }
+    this.keyHeld = false
+    if (this.forced) {
+      // Focus mode: the shortcut only peeks / dismisses; it never changes the stored mode.
+      this.peeked = this.revealed = !this.revealed
+      this.leftAt = null
+      return false
+    }
+    if (this._mode === 'pinned') return this.setMode('auto')
+    if (!this.revealed) {
+      this.revealed = true
+      this.peeked = true
+      this.leftAt = null
+      return false
+    }
+    return this.setMode('pinned')
+  }
+
+  keyUp(): void {
+    if (!this.keyHeld) return
+    this.keyHeld = false
+    this.peeked = false // a held press was a peek, not a tap
+    // Hide now unless something else keeps it open.
+    if (this.revealed && !this.occupied(this.cursor)) {
+      this.revealed = false
+      this.leftAt = null
+    }
+  }
+
+  // ── derived ───────────────────────────────────────────────────────────────
+  get mode(): EdgeMode {
+    return this._mode
+  }
+  get width(): number {
+    return this._width
+  }
+  private get effectiveMode(): EdgeMode {
+    return this.forced ? 'auto' : this._mode
+  }
+
+  view(): EdgeView {
+    const pinned = this.effectiveMode === 'pinned'
+    const floating = !pinned && this.revealed
+    return { mode: this._mode, width: this._width, visible: pinned || floating, floating }
+  }
+
+  /** True when a tick could change something soon (drives the fast poll rate). */
+  isActive(): boolean {
+    return this.dwellSince !== null || this.revealed
+  }
+
+  private edgeDistance(p: Point): number {
+    return this.side === 'left' ? p.x : this.size.width - p.x
+  }
+  private inColumn(p: Point | null, depth: number): boolean {
+    if (!p) return false
+    if (p.y < 0 || p.y > this.size.height) return false
+    const d = this.edgeDistance(p)
+    return d >= 0 && d <= depth
+  }
+  private occupied(p: Point | null): boolean {
+    return (
+      this.pointerIn ||
+      this.holds > 0 ||
+      this.peeked ||
+      this.keyHeld ||
+      this.inColumn(p, this._width) // over the floating panel (or its hot strip)
+    )
+  }
+
+  /** Advance time. Returns true if the view changed. */
+  tick(now: number): boolean {
+    const before = this.view()
+    const t = this.timing()
+    if (this.effectiveMode === 'pinned') {
+      this.revealed = this.peeked = false
+      this.dwellSince = this.leftAt = null
+    } else if (!this.revealed) {
+      this.leftAt = null
+      const hot = this.focused && this.inColumn(this.cursor, t.hotZonePx)
+      if (!hot) this.dwellSince = null
+      else {
+        this.dwellSince ??= now
+        if (now - this.dwellSince >= t.revealDelayMs) {
+          this.revealed = true
+          this.dwellSince = null
+        }
+      }
+    } else {
+      this.dwellSince = null
+      // Cursor taking over from a keyboard peek: from now on it hides like a hover reveal.
+      if (this.peeked && (this.pointerIn || this.inColumn(this.cursor, this._width))) this.peeked = false
+      if (this.occupied(this.cursor)) this.leftAt = null
+      else {
+        this.leftAt ??= now
+        if (now - this.leftAt >= t.hideDelayMs) {
+          this.revealed = false
+          this.leftAt = null
+        }
+      }
+    }
+    const after = this.view()
+    return before.visible !== after.visible || before.floating !== after.floating
+  }
+}

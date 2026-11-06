@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import { EdgeController, type EdgeEnv } from '../../../src/main/edge/edgeController'
+import { clampEdgeWidth } from '../../../src/main/edge/edgeMachine'
+import type { EdgeSide, EdgeSideState } from '../../../src/shared/model'
+
+function setup(initial?: Parameters<typeof mk>[0]) {
+  return mk(initial)
+}
+function mk(initial?: { left?: Partial<EdgeSideState>; right?: Partial<EdgeSideState> }) {
+  const st = {
+    t: 1000,
+    cursor: null as { x: number; y: number } | null,
+    focused: true,
+  }
+  const env: EdgeEnv = {
+    now: () => st.t,
+    cursor: () => st.cursor,
+    contentSize: () => ({ width: 1200, height: 800 }),
+    windowFocused: () => st.focused,
+  }
+  const c = new EdgeController({ env, initial })
+  const persisted: [EdgeSide, EdgeSideState][] = []
+  c.onPersist((s, v) => persisted.push([s, v]))
+  /** advance by ms in 10ms ticks */
+  const run = (ms: number) => {
+    for (let i = 0; i < ms / 10; i++) {
+      st.t += 10
+      c.tick()
+    }
+  }
+  return { st, c, run, persisted }
+}
+const L_EDGE = { x: 2, y: 300 }
+const L_PANEL = { x: 100, y: 300 }
+const MID = { x: 600, y: 300 }
+const R_EDGE = { x: 1198, y: 300 }
+
+describe('edge reveal', () => {
+  it('brushing past does not reveal', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(60)
+    st.cursor = MID
+    run(200)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('dwelling reveals, floating', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(130)
+    expect(c.view('left')).toMatchObject({ visible: true, floating: true })
+    expect(c.view('right').visible).toBe(false)
+  })
+
+  it('hides 300ms after leaving; re-entering cancels', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(130)
+    st.cursor = MID
+    run(200)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = L_PANEL
+    run(500)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = MID
+    run(250)
+    expect(c.view('left').visible).toBe(true)
+    run(100)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('pointerInside keeps it open', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(130)
+    c.pointerInside('left', true)
+    st.cursor = MID
+    run(1000)
+    expect(c.view('left').visible).toBe(true)
+    c.pointerInside('left', false)
+    run(350)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  for (const reason of ['drag', 'typing', 'menu', 'rename']) {
+    it(`hold "${reason}" blocks hiding and releases`, () => {
+      const { st, c, run } = setup()
+      st.cursor = L_EDGE
+      run(130)
+      c.hold('left', reason, true)
+      st.cursor = MID
+      run(2000)
+      expect(c.view('left').visible).toBe(true)
+      c.hold('left', reason, false)
+      run(250)
+      expect(c.view('left').visible).toBe(true)
+      run(100)
+      expect(c.view('left').visible).toBe(false)
+    })
+  }
+
+  it('holds are ref-counted per reason', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(130)
+    c.hold('left', 'menu', true)
+    c.hold('left', 'menu', true)
+    c.hold('left', 'drag', true)
+    st.cursor = MID
+    c.hold('left', 'menu', false)
+    c.hold('left', 'drag', false)
+    run(1000)
+    expect(c.view('left').visible).toBe(true)
+    c.hold('left', 'menu', false)
+    run(350)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('holds are per side', () => {
+    const { st, c, run } = setup()
+    st.cursor = R_EDGE
+    run(130)
+    c.hold('left', 'menu', true)
+    st.cursor = MID
+    run(400)
+    expect(c.view('right').visible).toBe(false)
+  })
+
+  it('pinned never hides and never floats', () => {
+    const { st, c, run } = setup({ left: { mode: 'pinned' } })
+    st.cursor = MID
+    run(2000)
+    expect(c.view('left')).toMatchObject({ visible: true, floating: false, mode: 'pinned' })
+  })
+
+  it('unfocused window does not reveal', () => {
+    const { st, c, run } = setup()
+    st.focused = false
+    st.cursor = L_EDGE
+    run(500)
+    expect(c.view('left').visible).toBe(false)
+    st.focused = true
+    run(130)
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('cursor outside window (null) never reveals', () => {
+    const { c, run } = setup()
+    run(500)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('right edge reveals independently', () => {
+    const { st, c, run } = setup()
+    st.cursor = R_EDGE
+    run(130)
+    expect(c.view('right').floating).toBe(true)
+    expect(c.view('left').floating).toBe(false)
+  })
+})
+
+describe('keyboard', () => {
+  it('cycles hidden -> peek -> pinned -> hidden', () => {
+    const { st, c, run, persisted } = setup()
+    st.cursor = MID
+    c.toggle('left')
+    expect(c.view('left')).toMatchObject({ visible: true, floating: true, mode: 'auto' })
+    run(1000) // peek is sticky while the cursor is elsewhere
+    expect(c.view('left').floating).toBe(true)
+    c.toggle('left')
+    expect(c.view('left')).toMatchObject({ visible: true, floating: false, mode: 'pinned' })
+    c.toggle('left')
+    expect(c.view('left')).toMatchObject({ visible: false, mode: 'auto' })
+    expect(persisted.map(([, v]) => v.mode)).toEqual(['pinned', 'auto'])
+  })
+
+  it('peek hides after hover enters and leaves', () => {
+    const { st, c, run } = setup()
+    st.cursor = MID
+    c.toggle('left')
+    st.cursor = L_PANEL
+    run(50)
+    st.cursor = MID
+    run(350)
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('holding the key peeks and key-up hides', () => {
+    const { st, c, run } = setup({ left: { mode: 'pinned' } })
+    st.cursor = MID
+    c.keyDown('left', false) // pinned -> auto hidden
+    expect(c.view('left').visible).toBe(false)
+    c.keyDown('left', true)
+    run(500)
+    expect(c.view('left').floating).toBe(true)
+    c.keyUp('left')
+    expect(c.view('left').visible).toBe(false)
+  })
+
+  it('held press from a hidden state peeks then hides on key-up', () => {
+    const { st, c, run } = setup()
+    st.cursor = MID
+    c.keyDown('right', false)
+    c.keyDown('right', true)
+    run(200)
+    c.keyUp('right')
+    expect(c.view('right').visible).toBe(false)
+  })
+
+  it('key-up stays open if hovered or held', () => {
+    const { st, c, run } = setup({ left: { mode: 'pinned' } })
+    st.cursor = MID
+    c.keyDown('left', false)
+    c.keyDown('left', true)
+    c.hold('left', 'menu', true)
+    c.keyUp('left')
+    run(50)
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('sides cycle independently', () => {
+    const { c } = setup()
+    c.toggle('right')
+    expect(c.view('right').floating).toBe(true)
+    expect(c.view('left').visible).toBe(false)
+  })
+})
+
+describe('forceHidden', () => {
+  it('treats pinned as hidden but edge reveal still works', () => {
+    const { st, c, run } = setup({ left: { mode: 'pinned' } })
+    c.forceHidden(true)
+    expect(c.view('left')).toMatchObject({ visible: false, mode: 'pinned' })
+    st.cursor = L_EDGE
+    run(130)
+    expect(c.view('left')).toMatchObject({ visible: true, floating: true })
+    st.cursor = MID
+    run(350)
+    expect(c.view('left').visible).toBe(false)
+    c.forceHidden(false)
+    expect(c.view('left')).toMatchObject({ visible: true, floating: false })
+  })
+
+  it('shortcut only peeks while forced and never changes mode', () => {
+    const { c, persisted } = setup()
+    c.forceHidden(true)
+    c.toggle('left')
+    expect(c.view('left').floating).toBe(true)
+    c.toggle('left')
+    expect(c.view('left').visible).toBe(false)
+    expect(persisted).toEqual([])
+  })
+})
+
+describe('width and persistence', () => {
+  it('clamps per side', () => {
+    expect(clampEdgeWidth('left', 100)).toBe(180)
+    expect(clampEdgeWidth('left', 900)).toBe(480)
+    expect(clampEdgeWidth('right', 100)).toBe(280)
+    expect(clampEdgeWidth('right', 900)).toBe(520)
+    const { c } = setup({ right: { width: 9999 } })
+    expect(c.view('right').width).toBe(520)
+  })
+
+  it('persists only on mode/width change', () => {
+    const { st, c, run, persisted } = setup()
+    st.cursor = L_EDGE
+    run(130) // reveal: no persist
+    c.hold('left', 'menu', true)
+    c.hold('left', 'menu', false)
+    expect(persisted).toEqual([])
+    c.setWidth('left', 300)
+    c.setWidth('left', 300) // no-op
+    c.setWidth('left', 50) // clamps to 180
+    c.setMode('right', 'pinned')
+    c.setMode('right', 'pinned') // no-op
+    expect(persisted).toEqual([
+      ['left', { mode: 'auto', width: 300 }],
+      ['left', { mode: 'auto', width: 180 }],
+      ['right', { mode: 'pinned', width: 360 }],
+    ])
+  })
+
+  it('onChange fires on view changes only', () => {
+    const { st, c, run } = setup()
+    const seen: string[] = []
+    c.onChange((s, v) => seen.push(`${s}:${v.visible}`))
+    st.cursor = L_EDGE
+    run(130)
+    run(100)
+    st.cursor = MID
+    run(400)
+    expect(seen).toEqual(['left:true', 'left:false'])
+  })
+})
