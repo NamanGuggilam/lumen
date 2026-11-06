@@ -14,7 +14,7 @@ Two agents in parallel (search engine; palette UI), then integration.
 - **Ranking:** a pure, precomputed fuzzy matcher (`src/shared/paletteRank.ts`) runs in the overlay on every keystroke against an index main pushes when tabs, history or settings change.
 - **Measured** (e2e, real app, 10,000 real history rows):
   - ⌘T → visible: median 28–34ms
-  - keystroke → DOM updated: max 11.8–15.6ms, median ~5ms
+  - keystroke → DOM updated: max 8.5–8.8ms, median ~5ms (1–2 character queries rank the top 2,000 history rows by frecency; longer queries search all)
   - unit bench: ~5ms per keystroke, prepare 9–13ms
 - Execute path is strictly validated (zod discriminated union).
 - New settings: `palette.maxPerSection` and `palette.includeArchived` (schema v5; Settings coverage test enforced their controls).

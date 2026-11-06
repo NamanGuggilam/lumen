@@ -259,11 +259,16 @@ function searchable(title: string, url: string): Searchable {
 }
 
 /** Precompute lowercase fields, hosts and open-tab dedupe flags. Call once per index push. */
+/** Queries this short only search the top SHORT_QUERY_HISTORY history rows (by frecency). */
+export const SHORT_QUERY_CHARS = 2
+export const SHORT_QUERY_HISTORY = 2000
+
 export function prepareIndex(index: PaletteIndex): PreparedIndex {
   const tabs = index.tabs.map((e) => ({ e, ...searchable(e.title, e.url) }))
   const openKeys = new Set<string>()
   for (const t of tabs) openKeys.add(t.urlKey)
-  const history = index.history.map((e) => {
+  // Most-used first: short queries only scan the head of this list.
+  const history = [...index.history].sort((a, b) => b.frecency - a.frecency).map((e) => {
     const s = searchable(e.title, e.url)
     return { e, ...s, boost: 1 + 0.12 * Math.log(1 + Math.max(0, e.frecency)), open: openKeys.has(s.urlKey) }
   })
@@ -408,7 +413,10 @@ export function rankPalette(prep: PreparedIndex, query: string, opts: PaletteRan
 
   // ── history (skip URLs already open)
   const histTop = new TopK<PHist>(max)
-  for (const h of prep.history) {
+  // 1–2 character queries match nearly everything: rank only the most-used pages (keeps keystrokes < 16ms).
+  const qLen = query.trim().length
+  const histRows = qLen <= SHORT_QUERY_CHARS ? prep.history.slice(0, SHORT_QUERY_HISTORY) : prep.history
+  for (const h of histRows) {
     if (h.open) continue
     const s = scoreSearchable(tokens, masks, h)
     if (s) histTop.add(s * h.boost, h)
