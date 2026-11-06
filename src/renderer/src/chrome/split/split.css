@@ -1,0 +1,53 @@
+.split-frames {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* Each frame is a .page-card; only the positioning differs. */
+.split-frame.page-card {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+}
+
+.split-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity var(--dur) var(--ease);
+}
+.split-controls:hover,
+.split-controls:focus-within {
+  opacity: 1;
+}
+.split-controls .icon-btn {
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-row);
+}
+
+.split-gutter {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-gutter-line {
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  transition: background var(--dur) var(--ease);
+}
+.split-gutter:hover .split-gutter-line,
+.split-gutter[data-dragging='true'] .split-gutter-line {
+  background: var(--accent-soft);
+}

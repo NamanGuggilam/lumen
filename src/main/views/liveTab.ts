@@ -10,6 +10,8 @@ export interface LiveTabCallbacks {
   onVisit: (id: ID, url: string) => void
   onTitle: (id: ID, url: string, title: string) => void
   onOpenWindow: (openerId: ID, url: string, disposition: string) => void
+  /** Shift+click ("Open link in split"). Chromium reports it as disposition 'new-window'. Falls back to onOpenWindow when absent. */
+  onOpenInSplit?: (openerId: ID, url: string) => void
   attachInput: (wc: WebContents) => void
 }
 
@@ -121,7 +123,8 @@ export class LiveTab {
       if (details.reason !== 'clean-exit') this.set({ crashed: true, loading: false })
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
-      this.cb.onOpenWindow(id, url, disposition)
+      if (disposition === 'new-window' && this.cb.onOpenInSplit) this.cb.onOpenInSplit(id, url)
+      else this.cb.onOpenWindow(id, url, disposition)
       return { action: 'deny' }
     })
   }
