@@ -1,0 +1,58 @@
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/**
+ * Web content must never reach Lumen's privileged bridge (window.browserAPI) or Node/Electron.
+ * Runs against a real page loaded in a normal tab view.
+ */
+const page = `data:text/html,${encodeURIComponent('<title>Untrusted</title><body>untrusted</body>')}`
+
+let app: ElectronApplication
+
+test.beforeAll(async () => {
+  app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, LUMEN_TEST: '1', LUMEN_USER_DATA: mkdtempSync(join(tmpdir(), 'lumen-sec-')), LUMEN_START_URL: page },
+  })
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as any).__lumen?.focused()?.activeTab()?.title ?? ''), { timeout: 20_000 })
+    .toBe('Untrusted')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+})
+
+/** Evaluate in the tab's page (main world), exactly as a site's own script would. */
+const inPage = (js: string) =>
+  app.evaluate(async (_e, src) => (globalThis as any).__lumen.focused().activeLive().wc.executeJavaScript(src), js)
+
+test('a web page cannot reach window.browserAPI or any privileged global', async () => {
+  const probe = await inPage(`({
+    browserAPI: typeof window.browserAPI,
+    require: typeof window.require,
+    process: typeof window.process,
+    module: typeof window.module,
+    ipcRenderer: typeof window.ipcRenderer,
+    electron: typeof window.electron,
+    globalsMentioningLumenOrIpc: Object.getOwnPropertyNames(window).filter((k) => /browserapi|ipc|electron|lumen/i.test(k)),
+  })`)
+  expect(probe).toEqual({
+    browserAPI: 'undefined',
+    require: 'undefined',
+    process: 'undefined',
+    module: 'undefined',
+    ipcRenderer: 'undefined',
+    electron: 'undefined',
+    globalsMentioningLumenOrIpc: [],
+  })
+})
+
+test('the browser UI renderers do have the bridge (sanity check that the probe can see it)', async () => {
+  const hasIt = await app.evaluate(async () =>
+    (globalThis as any).__lumen.focused().chrome.webContents.executeJavaScript('typeof window.browserAPI'),
+  )
+  expect(hasIt).toBe('object')
+})
