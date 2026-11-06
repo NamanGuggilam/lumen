@@ -11,10 +11,11 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run",
+    "test": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run --exclude '**/*.perf.test.ts' && npm run test:perf",
     "test:e2e": "npm run build && playwright test",
     "postinstall": "node node_modules/electron/install.js && electron-rebuild -f -w better-sqlite3",
-    "vmp:sign-dev": "bash scripts/vmp-sign-dev.sh"
+    "vmp:sign-dev": "bash scripts/vmp-sign-dev.sh",
+    "test:perf": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run .perf.test --no-file-parallelism"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
