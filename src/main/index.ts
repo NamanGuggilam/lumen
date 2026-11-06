@@ -62,11 +62,15 @@ void app.whenReady().then(async () => {
 
   const applyShortcuts = () => {
     shortcuts.setBindings(core.settings.shortcuts)
-    buildMenu(core.settings.shortcuts, (id) => shortcuts.dispatch(id))
+    buildMenu(core.settings.shortcuts, (id) => shortcuts.dispatch(id), {
+      slowMotion: core.settings.developer.slowMotion,
+      toggleSlowMotion: () => core.setSettings({ developer: { slowMotion: !core.settings.developer.slowMotion } }),
+    })
   }
   applyShortcuts()
   core.onSettings((next, prev) => {
-    if (JSON.stringify(next.shortcuts) !== JSON.stringify(prev.shortcuts)) applyShortcuts()
+    if (JSON.stringify(next.shortcuts) !== JSON.stringify(prev.shortcuts) || next.developer.slowMotion !== prev.developer.slowMotion)
+      applyShortcuts()
   })
 
   registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows)

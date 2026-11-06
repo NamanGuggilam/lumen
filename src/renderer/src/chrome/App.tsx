@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { EdgeView } from '../../../shared/model'
 import { displayUrl } from '../../../shared/url'
 import { EdgeHint } from '../edge/EdgeHint'
 import { useSidebarActions } from '../sidebarActions'
@@ -9,31 +11,84 @@ import { SplitFrames } from './split/SplitFrames'
 
 const api = window.browserAPI
 
+type DockPhase = 'out' | 'entering' | 'in' | 'leaving'
+
+/**
+ * Docked (pinned) sidebar lifecycle: mount closed → next frame open (glide in); on undock keep it
+ * mounted while it slides out, unmount on transitionend. Re-docking mid-exit reverses from where it is.
+ * Coming from the floating peek (already on screen) it appears in place with no slide.
+ */
+function useDockPhase(docked: boolean, edge: EdgeView): [DockPhase, () => void] {
+  const [phase, setPhase] = useState<DockPhase>(docked ? 'in' : 'out')
+  const wasFloating = useRef(edge.floating && edge.visible)
+  useEffect(() => {
+    const fromPeek = wasFloating.current
+    wasFloating.current = edge.floating && edge.visible
+    if (docked) {
+      if (fromPeek) return setPhase('in')
+      setPhase((p) => (p === 'in' ? 'in' : p === 'leaving' ? 'in' : 'entering'))
+    } else {
+      setPhase((p) => (p === 'out' ? 'out' : 'leaving'))
+    }
+  }, [docked, edge.floating, edge.visible])
+  useEffect(() => {
+    if (phase !== 'entering') return
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setPhase('in')))
+    return () => cancelAnimationFrame(raf)
+  }, [phase])
+  return [phase, () => setPhase((p) => (p === 'leaving' ? 'out' : p))]
+}
+
 export function App() {
   useTheme()
   const state = useUi((s) => s.state)
   const actions = useSidebarActions()
-  if (!state) return null
-  const side = state.settings.sidebar.side
+  const side = state?.settings.sidebar.side ?? 'left'
   const panelSide = side === 'left' ? 'right' : 'left'
+  const tabsEdge = state?.edges[side] ?? { mode: 'auto', width: 248, visible: false, floating: false }
+  const tabsDocked = tabsEdge.visible && !tabsEdge.floating
+  const [dock, onDockEnd] = useDockPhase(tabsDocked, tabsEdge)
+
+  // Page-card inset follows main's native glide: open = decelerate, close = accelerate.
+  const [cardMotion, setCardMotion] = useState<'open' | 'close' | null>(null)
+  const panelEdge = state?.edges[panelSide]
+  const panelDocked = !!panelEdge && panelEdge.visible && !panelEdge.floating
+  const lastDock = useRef({ tabs: tabsDocked, panel: panelDocked })
+  useEffect(() => {
+    const prev = lastDock.current
+    if (prev.tabs === tabsDocked && prev.panel === panelDocked) return
+    setCardMotion((tabsDocked && !prev.tabs) || (panelDocked && !prev.panel) ? 'open' : 'close')
+    lastDock.current = { tabs: tabsDocked, panel: panelDocked }
+  }, [tabsDocked, panelDocked])
+
+  if (!state || !panelEdge) return null
   const active = state.tabs.find((t) => t.id === state.activeTabId) ?? null
   const space = state.spaces.find((s) => s.id === state.activeSpaceId)
-  const tabsEdge = state.edges[side]
-  const panelEdge = state.edges[panelSide]
-  const tabsDocked = tabsEdge.visible && !tabsEdge.floating
-  const panelDocked = panelEdge.visible && !panelEdge.floating
   const split = state.splitPanes && state.splitPanes.length > 1 ? state.splitPanes : null
   const hints = state.settings.edges.showHints && !state.focusMode
+  const reserve = (s: 'left' | 'right') => {
+    const e = state.edges[s]
+    return e.visible && !e.floating ? `${Math.round(e.width)}px` : 'var(--page-inset)'
+  }
 
   return (
     <div
-      className={['shell', `side-${side}`, tabsDocked ? 'tabs-docked' : 'tabs-hidden', panelDocked ? 'panel-docked' : 'panel-hidden']
-        .join(' ')}
-      style={{ ['--space-tint' as string]: space?.color }}
+      className={['shell', `side-${side}`, cardMotion ? `card-${cardMotion}` : ''].join(' ')}
+      style={{ ['--space-tint' as string]: space?.color, ['--reserve-left' as string]: reserve('left'), ['--reserve-right' as string]: reserve('right') } as CSSProperties}
     >
       <div className="window-glass" aria-hidden />
-      <Sidebar snapshot={state} actions={actions} />
-      <main className="content-slot">
+      {dock !== 'out' && (
+        <div
+          className={['dock', `dock-${side}`, dock === 'in' ? 'is-open' : '', dock !== 'in' ? 'is-moving' : ''].join(' ')}
+          style={{ width: tabsEdge.width }}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && (e.propertyName === 'transform' || e.propertyName === 'opacity')) onDockEnd()
+          }}
+        >
+          <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} />
+        </div>
+      )}
+      <main className="content-slot" onTransitionEnd={(e) => e.target === e.currentTarget && setCardMotion(null)}>
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
           <div className="page-card">
@@ -50,8 +105,6 @@ export function App() {
           </div>
         )}
       </main>
-      {/* Room for the docked right panel (its own native views sit on top). */}
-      {panelDocked && <div className="panel-slot" style={{ width: panelEdge.width }} aria-hidden />}
       {split && (
         <div className="split-layer">
           <SplitFrames

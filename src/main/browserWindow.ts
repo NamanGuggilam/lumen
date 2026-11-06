@@ -1,10 +1,11 @@
-import { BaseWindow, clipboard, Menu, nativeTheme, screen, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { BaseWindow, clipboard, Menu, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import type { EdgeSide, EdgeView, ID, PanelDef, SplitLayout, Tab, TabRuntime } from '../shared/model'
 import { webRectFor } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
+import { closeMs, openMs, reducedMotion } from '../shared/motion'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
@@ -24,6 +25,8 @@ import type { LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
+
+type BoundsAnimation = { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' }
 
 const IDLE_RUNTIME: TabRuntime = {
   live: false,
@@ -348,9 +351,11 @@ export class BrowserWindowController {
     const tabs = this.edges.view(this.tabsSide)
     const k = this.overlayHost.kind
     if (tabs.visible && tabs.floating) {
-      if (k === null || k === 'toast') this.openOverlay('sidebar')
-    } else if (k === 'sidebar') {
-      this.closeOverlay()
+      if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
+      else if (k === null || k === 'toast') this.openOverlay('sidebar')
+    } else if (k === 'sidebar' && !this.exiting) {
+      // floating → pinned: the docked sidebar takes over in place, so no exit animation.
+      this.closeOverlay({ animate: !(tabs.visible && !tabs.floating) })
     }
     this.layout()
     this.broadcastState()
@@ -694,24 +699,78 @@ export class BrowserWindowController {
     this.overlay.setBounds(k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : full)
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
-    this.views.show(this.paneLayout(), this.pageRadius)
-    this.layoutPanel()
+    // A side docking/undocking resizes the page card: glide it in sync with the sidebar.
+    const dock = { left: this.docked('left'), right: this.docked('right') }
+    let anim: BoundsAnimation | undefined
+    if (this.lastDock && (dock.left !== this.lastDock.left || dock.right !== this.lastDock.right) && !this.reduced()) {
+      const opening = (dock.left && !this.lastDock.left) || (dock.right && !this.lastDock.right)
+      anim = this.motion(opening)
+    }
+    this.lastDock = dock
+    this.views.show(this.paneLayout(), this.pageRadius, anim)
+    this.layoutPanel(anim)
   }
 
-  /** Right panel: docked (page shrinks), floating (over the page), hidden — or the Now Playing pill. */
-  private layoutPanel(): void {
+  private lastDock: { left: boolean; right: boolean } | null = null
+
+  /** Reduced motion: no slides (the renderer fades instead; native views can only move, so they jump). */
+  private reduced(): boolean {
+    const sys = (systemPreferences as { getAnimationSettings?: () => { prefersReducedMotion: boolean } }).getAnimationSettings?.()
+    return reducedMotion(this.core.settings, !!sys?.prefersReducedMotion)
+  }
+
+  /** Native bounds animation matching the CSS tokens: open = decelerate, close = accelerate. */
+  private motion(opening: boolean): BoundsAnimation {
+    return opening
+      ? { duration: openMs(this.core.settings), easing: 'ease-out' }
+      : { duration: closeMs(this.core.settings), easing: 'ease-in' }
+  }
+
+  /** Right panel slide state: was it on screen last layout, and a pending hide after the slide-out. */
+  private panelShown = false
+  private panelHideTimer: NodeJS.Timeout | null = null
+
+  /**
+   * Right panel: docked (page shrinks), floating (over the page), hidden — or the Now Playing pill.
+   * Showing slides it in from just past the window edge; hiding slides it out first and only then
+   * hides the views (music keeps playing). Coming back mid-slide retargets from where it is.
+   */
+  private layoutPanel(pageAnim?: BoundsAnimation): void {
     if (!this.panels) return
     const { width, height } = this.win.getContentBounds()
     const v = this.edges.view(this.panelSide)
     const w = Math.min(Math.round(v.width), width)
     const frame = { x: this.panelSide === 'right' ? width - w : 0, y: 0, width: w, height }
+    const off = { ...frame, x: this.panelSide === 'right' ? width : -w }
+    const slide = !this.reduced()
+
     if (v.visible) {
-      this.panels.layout({ frame, web: webRectFor(frame), visible: true })
+      if (this.panelHideTimer) {
+        clearTimeout(this.panelHideTimer) // reverse a slide-out in progress
+        this.panelHideTimer = null
+        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: this.motion(true) })
+      } else if (!this.panelShown && slide) {
+        this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // start just off-screen
+        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: this.motion(true) })
+      } else {
+        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: pageAnim })
+      }
+      this.panelShown = true
     } else {
-      const np = this.media.current()
-      const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
-      if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
-      else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
+      if (this.panelShown && slide && !this.panelHideTimer) {
+        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: this.motion(false) })
+        this.panelHideTimer = setTimeout(() => {
+          this.panelHideTimer = null
+          this.panelShown = false
+          this.layoutPanel()
+        }, closeMs(this.core.settings) + 30)
+      } else if (!this.panelHideTimer) {
+        this.panelShown = false
+        const np = this.media.current()
+        const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
+        if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
+        else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
+      }
     }
     // A panel view created while an overlay is open must not cover it.
     if (this.overlayHost.isOpen) this.win.contentView.addChildView(this.overlay)
@@ -803,6 +862,8 @@ export class BrowserWindowController {
     this.edges.hold(side, reason, on)
   }
   edgePointer(side: EdgeSide, inside: boolean): void {
+    // While an e2e test drives a simulated cursor, ignore hover reports from the real mouse.
+    if (this.testCursor !== undefined) return
     this.edges.pointerInside(side, inside)
   }
   /** ⌘S / ⌥⌘S from before-input-event: press cycles auto→peek→pinned; holding peeks until release. */
@@ -819,6 +880,7 @@ export class BrowserWindowController {
   // ── overlay ───────────────────────────────────────────────────────────────
 
   openOverlay(kind: OverlayKind, mode: OverlayShowPayload['mode'] = 'navigate'): void {
+    if (this.exiting) this.finishClose()
     const t0 = performance.now()
     const style = this.core.settings.appearance.glass.overlayStyle
     const live = this.activeLive()
@@ -839,7 +901,46 @@ export class BrowserWindowController {
     if (style === 'glass' && live && !live.runtime.crashed) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
-  closeOverlay(): void {
+  /** Animated overlay exit in progress (floating sidebar): hidden only after the renderer's transitionend. */
+  private exiting: { seq: number; timer: NodeJS.Timeout } | null = null
+
+  closeOverlay(opts: { animate?: boolean } = {}): void {
+    const kind = this.overlayHost.kind
+    if (kind === 'sidebar' && opts.animate !== false) {
+      if (this.exiting) return
+      const seq = this.overlayHost.currentSeq
+      // Safety net: if transitionend never arrives, hide anyway shortly after the close duration.
+      const timer = setTimeout(() => this.finishOverlayExit(seq), closeMs(this.core.settings) + 150)
+      this.exiting = { seq, timer }
+      this.send(this.overlay, 'overlay:exit', { seq })
+      return
+    }
+    this.finishClose()
+  }
+
+  /** Renderer reports its exit transition ended (or the safety timer fired). */
+  finishOverlayExit(seq: number): void {
+    if (!this.exiting || this.exiting.seq !== seq) return
+    clearTimeout(this.exiting.timer)
+    this.exiting = null
+    this.finishClose()
+  }
+
+  /** Reverse an exit in progress (cursor came back): the panel glides back from where it is. */
+  private cancelOverlayExit(): boolean {
+    if (!this.exiting) return false
+    clearTimeout(this.exiting.timer)
+    const { seq } = this.exiting
+    this.exiting = null
+    this.send(this.overlay, 'overlay:enter', { seq })
+    return true
+  }
+
+  private finishClose(): void {
+    if (this.exiting) {
+      clearTimeout(this.exiting.timer)
+      this.exiting = null
+    }
     this.pendingOpen = null
     const wasToast = this.overlayHost.kind === 'toast'
     this.send(this.overlay, 'overlay:hide')

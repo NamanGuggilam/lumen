@@ -26,6 +26,7 @@ export function useTheme(): void {
       '--user-tint': String(a.glass.tintOpacity),
       '--user-font': a.font.ui,
       '--user-font-size': `${a.font.size}px`,
+      '--user-motion-scale': String(a.motionScale * (settings.developer.slowMotion ? 10 : 1)),
     }
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
 

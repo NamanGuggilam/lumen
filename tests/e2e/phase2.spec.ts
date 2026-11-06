@@ -175,9 +175,9 @@ test('auto-hide sidebar: the floating panel covers only its strip, and a hold bl
   expect(await ev<number>('w => w.activeLive().view.getBounds().width')).toBeGreaterThan(width) // page untouched
 
   // Typing in the floating panel holds it open even after the pointer leaves.
-  await ev('w => { w.testCursor = { x: 120, y: 400 }; w.edgePointer(w.tabsSide, true); w.edgeHold(w.tabsSide, "typing", true) }')
+  await ev('w => { w.testCursor = { x: 120, y: 400 }; w.edges.pointerInside(w.tabsSide, true); w.edgeHold(w.tabsSide, "typing", true) }')
   await new Promise((r) => setTimeout(r, 100))
-  await ev('w => { w.testCursor = { x: 900, y: 400 }; w.edgePointer(w.tabsSide, false) }')
+  await ev('w => { w.testCursor = { x: 900, y: 400 }; w.edges.pointerInside(w.tabsSide, false) }')
   await new Promise((r) => setTimeout(r, 700))
   expect((await view()).visible).toBe(true)
 

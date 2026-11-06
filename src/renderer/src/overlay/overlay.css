@@ -83,12 +83,30 @@
   }
 }
 
-/* ── floating sidebar (hover-reveal while collapsed) ────────────────── */
+/* ── floating sidebar (auto-hide reveal) ─────────────────────────────── */
+/* Closed: off the edge, faded. Open: in place. Close = accelerate out; open = decelerate in. */
 .sidebar-float {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  animation: slide-in var(--dur) var(--ease);
+  opacity: 0;
+  transform: translateX(calc(-100% * var(--slide)));
+  transition:
+    transform var(--dur-close) var(--ease-close),
+    opacity var(--dur-close) var(--ease-close);
+}
+.sidebar-float.from-right {
+  transform: translateX(calc(100% * var(--slide)));
+}
+.sidebar-float.is-open {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--dur-open) var(--ease-open),
+    opacity var(--dur-open) var(--ease-open);
+}
+.sidebar-float.is-moving {
+  will-change: transform, opacity;
 }
 .snapshot.strong {
   filter: blur(var(--blur)) saturate(1.3);
@@ -109,10 +127,4 @@
   position: absolute;
   inset: 0;
   display: flex;
-}
-@keyframes slide-in {
-  from {
-    transform: translateX(calc(var(--nudge) * -2));
-    opacity: 0;
-  }
 }

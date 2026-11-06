@@ -20,11 +20,14 @@ export interface PanelStore {
   save(defs: PanelDef[]): void
 }
 
+/** Optional native bounds animation (Electron View.setBounds `animate`). */
+export type BoundsAnim = { animate?: { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' } }
+
 /** One panel's web view. A WebContentsView in prod, a fake in tests. */
 export interface PanelViewHandle {
   readonly view: View
   readonly webContentsId: number
-  setBounds(r: Rect): void
+  setBounds(r: Rect, opts?: BoundsAnim): void
   setVisible(v: boolean): void
   loadURL(url: string): void
   getURL(): string
@@ -43,7 +46,7 @@ export interface PanelViewCallbacks {
 export interface FrameHandle {
   readonly view: View
   readonly webContentsId: number
-  setBounds(r: Rect): void
+  setBounds(r: Rect, opts?: BoundsAnim): void
   setVisible(v: boolean): void
   send(state: PanelUiState): void
   popupMenu(items: PanelMenuItem[]): void
@@ -87,6 +90,8 @@ export class PanelHost {
   private readonly views = new Map<ID, PanelViewHandle>()
   private readonly autoTitle = new Set<ID>()
   private frame: FrameHandle | null = null
+  /** Animation for the layout() call in progress (cleared after it). */
+  private anim: BoundsAnim | undefined
 
   /** webContents id of the frame renderer (for IPC sender checks); null until first shown. */
   frameWebContentsId(): number | null {
@@ -262,14 +267,17 @@ export class PanelHost {
   }
 
   /** Full panel: `frame` hosts the strip, `web` is where the active page goes. */
-  layout(l: { frame: Rect; web: Rect; visible: boolean }): void {
+  /** `animate`: slide the frame + active web view to these rects with a native bounds animation. */
+  layout(l: { frame: Rect; web: Rect; visible: boolean; animate?: BoundsAnim['animate'] }): void {
     this.mode = 'frame'
     this.visible = l.visible
     this.webRect = l.web
+    this.anim = l.animate ? { animate: l.animate } : undefined
     const f = this.ensureFrame()
-    f.setBounds(l.frame)
+    f.setBounds(l.frame, this.anim)
     f.setVisible(l.visible)
     this.applyVisibility()
+    this.anim = undefined
     this.pushState()
   }
 
@@ -437,7 +445,7 @@ export class PanelHost {
       }
       if (!v) continue
       if (isActive && showActive) {
-        v.setBounds(this.webRect)
+        v.setBounds(this.webRect, this.anim)
         v.setVisible(true)
       } else {
         v.setVisible(false)

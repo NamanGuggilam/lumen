@@ -22,6 +22,8 @@ interface SavedScroll {
 export class ViewManager {
   private readonly live = new Map<ID, LiveTab>()
   private attached = new Set<ID>()
+  /** Last target rect per view, so identical re-layouts don't interrupt animations. */
+  private readonly lastRect = new Map<ID, Rect>()
   /** Scroll positions captured at suspension, restored once when the tab is live and loaded again. */
   private readonly scroll = new Map<ID, SavedScroll>()
   private readonly suspended = new Set<ID>()
@@ -73,19 +75,29 @@ export class ViewManager {
   }
 
   /** Attach exactly these tabs at these rects; detach everything else. */
-  show(panes: { id: ID; rect: Rect }[], radius = 0): void {
+  /** `animate`: glide existing panes to their new rects (native, compositor-driven). New panes appear in place. */
+  show(panes: { id: ID; rect: Rect }[], radius = 0, animate?: { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' }): void {
     const want = new Set(panes.map((p) => p.id))
     for (const id of this.attached) {
       if (!want.has(id)) {
         const lt = this.live.get(id)
         if (lt) this.parent.removeChildView(lt.view)
+        this.lastRect.delete(id)
       }
     }
     for (const { id, rect } of panes) {
       const lt = this.live.get(id)
       if (!lt) continue
-      if (!this.attached.has(id)) this.parent.addChildView(lt.view, 1)
-      lt.view.setBounds(rect)
+      const isNew = !this.attached.has(id)
+      if (isNew) this.parent.addChildView(lt.view, 1)
+      // Re-applying the same target must not cancel a running animation (a plain setBounds jumps to the end).
+      const prev = this.lastRect.get(id)
+      const same = prev && prev.x === rect.x && prev.y === rect.y && prev.width === rect.width && prev.height === rect.height
+      if (!same || isNew) {
+        if (animate && !isNew) lt.view.setBounds(rect, { animate })
+        else lt.view.setBounds(rect)
+      }
+      this.lastRect.set(id, rect)
       lt.view.setBorderRadius(radius)
       lt.view.setVisible(!lt.runtime.crashed)
     }

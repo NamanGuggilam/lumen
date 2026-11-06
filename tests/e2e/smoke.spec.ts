@@ -136,12 +136,12 @@ test('⌘S cycles the tab sidebar: hidden (full width) → peek (floats, no refl
 
   await w('w => w.run("sidebar.toggle")') // pin: docked, page card shrinks
   expect(await left()).toMatchObject({ mode: 'pinned', visible: true, floating: false })
-  const docked = await page()
-  expect(docked.x).toBeGreaterThan(full.x)
-  expect(docked.width).toBeLessThan(full.width)
+  // The page card glides to its docked bounds (native 240ms animation), so wait for it to settle.
+  await expect.poll(async () => (await page()).x, { timeout: 3000 }).toBeGreaterThan(full.x)
+  await expect.poll(async () => (await page()).width < full.width, { timeout: 3000 }).toBe(true)
   expect(await w<boolean>('w => w.overlay.getVisible()')).toBe(false)
 
   await w('w => w.run("sidebar.toggle")') // back to auto-hide
   expect(await left()).toMatchObject({ mode: 'auto', visible: false })
-  expect(await page()).toEqual(full)
+  await expect.poll(page, { timeout: 3000 }).toEqual(full)
 })

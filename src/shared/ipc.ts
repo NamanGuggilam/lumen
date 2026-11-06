@@ -98,6 +98,8 @@ export interface InvokeMap {
   'tab:stop': [{ tabId?: string }, void]
   'overlay:close': [void, void]
   'overlay:painted': [{ seq: number }, void]
+  /** The overlay finished its exit animation (transitionend) and may now be hidden. */
+  'overlay:exited': [{ seq: number }, void]
   'command:run': [{ id: CommandId }, void]
   'clipboard:writeText': [{ text: string }, void]
   'window:control': [{ action: 'minimize' | 'maximize' | 'close' }, void]
@@ -109,6 +111,10 @@ export interface EventMap {
   'overlay:show': OverlayShowPayload
   'overlay:snapshot': OverlaySnapshot
   'overlay:hide': void
+  /** Play the exit animation; reply with overlay:exited when it ends. */
+  'overlay:exit': { seq: number }
+  /** Reverse an exit in progress (from wherever it is). */
+  'overlay:enter': { seq: number }
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -173,12 +179,13 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'tab:stop',
   'overlay:close',
   'overlay:painted',
+  'overlay:exited',
   'command:run',
   'clipboard:writeText',
   'window:control',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter']
 
 export interface BrowserAPI {
   platform: string

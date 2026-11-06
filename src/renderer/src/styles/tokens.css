@@ -155,9 +155,18 @@
   --blur: var(--user-blur, 24px);
 
   /* ── motion ────────────────────────────────────────────────────── */
-  --dur: 180ms;
+  /* --motion-scale = settings.appearance.motionScale × (developer slow motion ? 10 : 1). */
+  --motion-scale: var(--user-motion-scale, 1);
+  --dur: calc(180ms * var(--motion-scale));
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --nudge: 6px; /* translate distance for enter/exit */
+  /* Panels/sidebars: glide in (decelerate), slide away (accelerate). No springs, no bounce. */
+  --dur-open: calc(240ms * var(--motion-scale));
+  --ease-open: cubic-bezier(0, 0, 0.2, 1);
+  --dur-close: calc(200ms * var(--motion-scale));
+  --ease-close: cubic-bezier(0.4, 0, 1, 1);
+  /* Slide multiplier: 1 = slide + fade, 0 = fade only (reduced motion). */
+  --slide: 1;
 
   /* active Space colour (set by the shell) */
   --space-tint: var(--accent);
@@ -185,13 +194,14 @@
   --tile-size: 40px;
 }
 
+/* Reduced motion: fade only, no slides or nudges (durations stay so changes aren't abrupt). */
 :root[data-reduce-motion='true'] {
-  --dur: 0ms;
   --nudge: 0px;
+  --slide: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-reduce-motion='false']) {
-    --dur: 0ms;
     --nudge: 0px;
+    --slide: 0;
   }
 }

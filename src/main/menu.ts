@@ -1,8 +1,13 @@
-import { Menu, type MenuItemConstructorOptions } from 'electron'
+import { app, Menu, type MenuItemConstructorOptions } from 'electron'
 import { BRAND } from '../shared/brand'
 import { COMMAND_IDS, COMMANDS, type CommandId } from '../shared/commands'
 
-export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: CommandId) => void): void {
+export interface DevMenu {
+  slowMotion: boolean
+  toggleSlowMotion(): void
+}
+
+export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: CommandId) => void, dev?: DevMenu): void {
   const isMac = process.platform === 'darwin'
   const item = (id: CommandId): MenuItemConstructorOptions => ({
     label: COMMANDS[id].label,
@@ -43,7 +48,18 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
         ...inMenu('Edit'),
       ],
     },
-    { label: 'View', submenu: [...inMenu('View'), { type: 'separator' }, { role: 'togglefullscreen' }] },
+    {
+      label: 'View',
+      submenu: [
+        ...inMenu('View'),
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        // Development builds only: inspect animations at 1/10 speed.
+        ...(!app.isPackaged && dev
+          ? ([{ type: 'separator' }, { label: 'Slow Motion ×10 (dev)', type: 'checkbox', checked: dev.slowMotion, click: () => dev.toggleSlowMotion() }] as MenuItemConstructorOptions[])
+          : []),
+      ],
+    },
     { label: 'History', submenu: inMenu('History') },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ role: 'front' } as const] : [])] },
   ]

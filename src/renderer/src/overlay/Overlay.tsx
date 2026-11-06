@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
@@ -45,11 +45,11 @@ export function Overlay() {
 
   if (open.kind === 'sidebar') {
     return (
-      <div className="sidebar-float">
+      <SlidingPanel key={open.seq} seq={open.seq}>
         {glass && snap?.seq === open.seq && <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />}
         <div className={`sidebar-float-glass ${glass ? '' : 'solid'}`} />
         <FloatingSidebar />
-      </div>
+      </SlidingPanel>
     )
   }
 
@@ -153,6 +153,60 @@ function ToastLayer() {
       {toasts.map((t) => (
         <ToastCard key={t.id} toast={t} actions={actions} />
       ))}
+    </div>
+  )
+}
+
+/**
+ * Floating sidebar container: glides in on mount, slides away on 'overlay:exit' and only then tells
+ * main to hide the view (transitionend). 'overlay:enter' mid-exit reverses from the current position —
+ * CSS transitions retarget from the computed value, so nothing snaps or restarts.
+ * Only transform + opacity animate (compositor-only); will-change is set just while moving.
+ */
+function SlidingPanel({ seq, children }: { seq: number; children: ReactNode }) {
+  const [shown, setShown] = useState(false)
+  const [moving, setMoving] = useState(true)
+  const side = useUi((s) => s.state?.settings.sidebar.side ?? 'left')
+  const exiting = useRef(false)
+
+  useEffect(() => {
+    // Mount at the closed position, then flip to open on the next frame so the transition runs.
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
+    const offs = [
+      api.on('overlay:exit', (p) => {
+        if (p.seq !== seq) return
+        exiting.current = true
+        setMoving(true)
+        setShown(false)
+      }),
+      api.on('overlay:enter', (p) => {
+        if (p.seq !== seq) return
+        exiting.current = false
+        setMoving(true)
+        setShown(true)
+      }),
+    ]
+    return () => {
+      cancelAnimationFrame(raf)
+      offs.forEach((off) => off())
+    }
+  }, [seq])
+
+  return (
+    <div
+      className={['sidebar-float', `from-${side}`, shown ? 'is-open' : '', moving ? 'is-moving' : ''].join(' ')}
+      onTransitionEnd={(e) => {
+        if (e.target !== e.currentTarget) return
+        // transform ends the slide; under reduced motion only opacity transitions.
+        if (e.propertyName !== 'transform' && e.propertyName !== 'opacity') return
+        setMoving(false)
+        if (exiting.current && !shown) {
+          exiting.current = false
+          void api.invoke('overlay:exited', { seq })
+        }
+      }}
+    >
+      {children}
     </div>
   )
 }

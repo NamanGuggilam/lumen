@@ -1,3 +1,4 @@
+import type { Rect } from '../../shared/ipc'
 import { Menu, WebContentsView, type BrowserWindow } from 'electron'
 import { webContentsTarget } from '../media/webContentsTarget'
 import { getSession } from '../sessions'
@@ -19,6 +20,17 @@ export interface ElectronViewDeps {
 }
 
 /** Real WebContentsView factories for PanelHost. Not unit-tested (needs a window); see tests/e2e/panels.spec.ts. */
+/** setBounds that skips identical non-animated targets, so routine re-layouts never cancel a slide. */
+function memoBounds(view: { setBounds(r: Rect, o?: Electron.BoundsOptions): void }) {
+  let last: Rect | null = null
+  return (r: Rect, o?: { animate?: { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' } }) => {
+    const same = last && last.x === r.x && last.y === r.y && last.width === r.width && last.height === r.height
+    if (same && !o?.animate) return
+    last = r
+    view.setBounds(r, o)
+  }
+}
+
 export function createElectronPanelFactories(d: ElectronViewDeps) {
   return {
     createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle {
@@ -50,7 +62,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       return {
         view,
         webContentsId: wc.id,
-        setBounds: (r) => view.setBounds(r),
+        setBounds: memoBounds(view),
         setVisible: (v) => view.setVisible(v),
         loadURL: (url) => void wc.loadURL(url).catch(() => {}),
         getURL: () => wc.getURL(),
@@ -71,7 +83,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       return {
         view,
         webContentsId: view.webContents.id,
-        setBounds: (r) => view.setBounds(r),
+        setBounds: memoBounds(view),
         setVisible: (v) => view.setVisible(v),
         send: (state: PanelUiState) => {
           if (!view.webContents.isDestroyed()) view.webContents.send('panel:state', state)

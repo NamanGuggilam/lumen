@@ -23,24 +23,56 @@
 }
 
 /* ── content slot + page card ────────────────────────────────────────── */
-/* Must match contentRect in main: inset on outer edges, flush next to a docked sidebar/panel. */
+/* Must match contentRect in main: inset on outer edges, flush next to a docked sidebar/panel
+   (--reserve-left/right = docked width or the page inset). */
 .content-slot {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: var(--page-inset);
+  padding: var(--page-inset) var(--reserve-right) var(--page-inset) var(--reserve-left);
 }
-.side-left.tabs-docked .content-slot,
-.side-right.panel-docked .content-slot {
-  padding-left: 0;
+/* The card frame glides with main's native page animation (same duration + curve). */
+.shell.card-open .content-slot {
+  transition: padding var(--dur-open) var(--ease-open);
 }
-.side-left.panel-docked .content-slot,
-.side-right.tabs-docked .content-slot {
-  padding-right: 0;
+.shell.card-close .content-slot {
+  transition: padding var(--dur-close) var(--ease-close);
 }
-.panel-slot {
-  flex: none;
+
+/* ── docked (pinned) sidebar: out of flow, slides with transform only ── */
+.dock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  opacity: 0;
+  transition:
+    transform var(--dur-close) var(--ease-close),
+    opacity var(--dur-close) var(--ease-close);
 }
+.dock-left {
+  left: 0;
+  transform: translateX(calc(-100% * var(--slide)));
+}
+.dock-right {
+  right: 0;
+  transform: translateX(calc(100% * var(--slide)));
+}
+.dock.is-open {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--dur-open) var(--ease-open),
+    opacity var(--dur-open) var(--ease-open);
+}
+.dock.is-moving {
+  will-change: transform, opacity;
+}
+.dock > * {
+  flex: 1;
+}
+
 /* Split view: one card frame per pane, positioned in window coordinates by main. */
 .split-layer {
   position: absolute;
