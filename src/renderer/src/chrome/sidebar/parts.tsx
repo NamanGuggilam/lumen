@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconBack, IconClose, IconForward, IconGlobe, IconMax, IconMin, IconReload, IconStop } from '../../icons'
+import type { BrowserSnapshot, TabView } from '../../../../shared/model'
+import type { SidebarActions } from './actions'
 import { useSidebar, type MenuItem } from './context'
+import { useHold } from './menu'
 
 export function Favicon({ url }: { url?: string }) {
   const [failed, setFailed] = useState(false)
@@ -53,58 +56,6 @@ export function TopBar() {
   )
 }
 
-export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ x, y })
-  useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect()
-    if (r) setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) })
-  }, [x, y])
-  useEffect(() => {
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key)
-    window.addEventListener('blur', onClose)
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key)
-      window.removeEventListener('blur', onClose)
-    }
-  }, [onClose])
-  useEffect(() => ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(), [])
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const btns = [...(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
-    const i = btns.indexOf(document.activeElement as HTMLElement)
-    btns[(i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus()
-  }
-  return (
-    <div ref={ref} className="sb-menu no-drag" role="menu" style={{ left: pos.x, top: pos.y }} onKeyDown={onKeyDown}>
-      {items.map((it) => (
-        <button
-          key={it.label}
-          role="menuitem"
-          disabled={it.disabled}
-          className={it.danger ? 'danger' : undefined}
-          onClick={() => {
-            onClose()
-            it.onSelect()
-          }}
-        >
-          {it.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function ResizeHandle() {
   const { snapshot, actions } = useSidebar()
   const side = snapshot.settings.sidebar.side
@@ -133,4 +84,60 @@ export function ResizeHandle() {
     [side],
   )
   return <div className="sb-resize no-drag" data-side={side} onPointerDown={onPointerDown} />
+}
+
+/** Inline rename field. Enter/blur commit, Escape cancels. */
+export function RenameInput({
+  initial,
+  label,
+  onCommit,
+  onCancel,
+}: {
+  initial: string
+  label: string
+  onCommit: (value: string) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const done = useRef(false)
+  useHold('rename', true)
+  const finish = (commit: boolean) => {
+    if (done.current) return
+    done.current = true
+    if (commit) onCommit(draft)
+    else onCancel()
+  }
+  return (
+    <input
+      className="sb-input"
+      data-edge-hold="rename"
+      autoFocus
+      value={draft}
+      aria-label={label}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') finish(true)
+        if (e.key === 'Escape') finish(false)
+      }}
+    />
+  )
+}
+
+/** "Move to Space ▸" menu entry listing every other Space (and the Inbox). */
+export function moveToSpaceItem(snapshot: BrowserSnapshot, tab: TabView, actions: SidebarActions): MenuItem {
+  const others = snapshot.spaces.filter((s) => s.id !== tab.spaceId)
+  return {
+    label: 'Move to Space',
+    disabled: others.length === 0,
+    onSelect: () => {},
+    submenu: others.map((s) => ({
+      label: s.kind === 'inbox' ? 'Inbox' : (s.icon ? s.icon + ' ' : '') + s.name,
+      onSelect: () => actions.moveToSpace(tab.id, s.id),
+    })),
+  }
 }

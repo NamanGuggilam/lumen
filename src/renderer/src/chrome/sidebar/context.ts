@@ -6,12 +6,15 @@ import type { DropTarget } from './dnd'
 export interface MenuItem {
   label: string
   onSelect: () => void
+  /** Flyout items (e.g. Move to Space). */
+  submenu?: MenuItem[]
   danger?: boolean
   disabled?: boolean
 }
 
 export interface DragState {
   tabId: string
+  hasChildren: boolean
   target: DropTarget | null
   label: string
   faviconUrl?: string

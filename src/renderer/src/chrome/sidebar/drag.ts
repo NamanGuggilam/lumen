@@ -7,11 +7,11 @@ import {
   EDGE_SCROLL_STEP,
   EDGE_SCROLL_ZONE,
   inRect,
-  listDropTarget,
-  pinnedDropTarget,
+  lockedDropTarget,
+  treeDropTarget,
   resolveMove,
   type DropTarget,
-  type ListRowGeom,
+  type TreeRowGeom,
   type Point,
   type Rect,
   type TileGeom,
@@ -24,7 +24,7 @@ const toRect = (el: Element): Rect => {
 }
 
 /** Read geometry from data-dnd-* attributes and run the pure drop math. */
-function hitTest(root: HTMLElement, p: Point): DropTarget | null {
+function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean }): DropTarget | null {
   for (const el of root.querySelectorAll<HTMLElement>('[data-dnd-space]')) {
     if (inRect(p, toRect(el))) return { zone: 'space', spaceId: el.dataset.dndSpace! }
   }
@@ -35,20 +35,22 @@ function hitTest(root: HTMLElement, p: Point): DropTarget | null {
       index: i,
       rect: toRect(el),
     }))
-    return pinnedDropTarget(p, tiles)
+    return lockedDropTarget(p, tiles)
   }
   const list = root.querySelector<HTMLElement>('[data-dnd-list]')
   if (list && inRect(p, toRect(list))) {
-    const rows: ListRowGeom[] = [...list.querySelectorAll<HTMLElement>('[data-dnd-row]')].map((el) => ({
+    const rows: TreeRowGeom[] = [...list.querySelectorAll<HTMLElement>('[data-dnd-row]')].map((el) => ({
       id: el.dataset.dndRow!,
-      kind: el.dataset.rowKind === 'folder' ? 'folder' : 'tab',
       rect: toRect(el),
-      folderId: el.dataset.folderId || null,
+      parentId: el.dataset.parentId || null,
       index: Number(el.dataset.index ?? 0),
+      parentIndex: el.dataset.parentIndex ? Number(el.dataset.parentIndex) : undefined,
+      hasChildren: el.dataset.hasChildren === 'true',
       collapsed: el.dataset.collapsed === 'true',
-      count: Number(el.dataset.count ?? 0),
+      childCount: Number(el.dataset.count ?? 0),
+      lastChildId: el.dataset.lastChild || null,
     }))
-    return listDropTarget(p, rows, Number(list.dataset.looseCount ?? 0))
+    return treeDropTarget(p, rows, Number(list.dataset.topCount ?? 0), drag)
   }
   return null
 }
@@ -75,6 +77,9 @@ export function useTabDrag(
       let active = false
       let frame = 0
       let target: DropTarget | null = null
+      let overPage = false
+      const outside = (root: HTMLElement) => !inRect(p, toRect(root))
+      const hasChildren = latest.current.snapshot.tabs.some((t) => t.parentId === tab.id)
 
       const place = () => {
         if (ghostRef.current) ghostRef.current.style.transform = `translate(${p.x + 12}px, ${p.y + 12}px)`
@@ -84,13 +89,21 @@ export function useTabDrag(
         const root = rootRef.current
         if (!root) return
         place()
-        const t = hitTest(root, p)
+        const out = outside(root)
+        if (out) {
+          overPage = true
+          latest.current.actions.dragOverPage({ tabId: tab.id, x: p.x, y: p.y })
+        } else if (overPage) {
+          overPage = false
+          latest.current.actions.dragOverPage(null)
+        }
+        const t = out ? null : hitTest(root, p, { id: tab.id, hasChildren })
         if (JSON.stringify(t) !== JSON.stringify(target)) {
           target = t
           setState((s) => (s ? { ...s, target: t } : s))
         }
         const list = root.querySelector<HTMLElement>('[data-dnd-list]')
-        if (list && t?.zone === 'list') {
+        if (list && t?.zone === 'tree') {
           const r = list.getBoundingClientRect()
           const dir = p.y < r.top + EDGE_SCROLL_ZONE ? -1 : p.y > r.bottom - EDGE_SCROLL_ZONE ? 1 : 0
           if (dir) {
@@ -106,7 +119,7 @@ export function useTabDrag(
           if (Math.hypot(p.x - start.x, p.y - start.y) < DRAG_THRESHOLD) return
           active = true
           document.body.classList.add('sb-dragging')
-          setState({ tabId: tab.id, target: null, label: tabLabel(tab), faviconUrl: tab.faviconUrl })
+          setState({ tabId: tab.id, hasChildren, target: null, label: tabLabel(tab), faviconUrl: tab.faviconUrl })
         }
         if (!frame) frame = requestAnimationFrame(update)
       }
@@ -126,7 +139,12 @@ export function useTabDrag(
         window.addEventListener('click', swallow, true)
         setTimeout(() => window.removeEventListener('click', swallow, true), 0)
         setState(null)
-        if (commit && target) {
+        const root = rootRef.current
+        const dropped = commit && !!root && outside(root)
+        if (overPage) latest.current.actions.dragOverPage(null)
+        if (dropped) {
+          void latest.current.actions.dropOnPage({ tabId: tab.id, x: p.x, y: p.y })
+        } else if (commit && target) {
           const { snapshot: snap, actions: act } = latest.current
           const params = resolveMove(snap.tabs, tab.id, target)
           if (params) void act.moveTab(tab.id, params)

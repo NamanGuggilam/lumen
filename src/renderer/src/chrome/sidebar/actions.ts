@@ -1,21 +1,30 @@
-import type { ID, Space } from '../../../../shared/model'
+import type { ArchivedTab, ID, Space } from '../../../../shared/model'
 
 type Maybe<T> = T | Promise<T>
 
-/** Where a tab lands. `index` is the final position inside the destination container
- *  (pinned grid, loose list, or one folder) after the tab has been removed from its source. */
+/** Where a tab lands. `index` is the final position among the destination siblings
+ *  (the Locked grid, the top level, or one parent's subpages) after the tab was removed from its source. */
 export interface MoveTabTarget {
   /** Present only when moving to another Space. */
   spaceId?: ID
-  /** null = loose list. Must be null for pinned. */
-  folderId?: ID | null
+  /** null = top level. Must be null for locked tabs. A non-null parent is always a top-level, unlocked tab. */
+  parentId?: ID | null
+  /** true = into the Locked grid. */
   pinned?: boolean
   index: number
 }
 
-export type SpacePatch = Partial<Pick<Space, 'name' | 'color'>> & {
+export type SpacePatch = Partial<Pick<Space, 'name' | 'color' | 'private'>> & {
   /** Emoji. Empty string clears the icon. */
   icon?: string
+}
+
+export interface CreateSpaceInput {
+  name: string
+  color: string
+  icon?: string
+  /** "Private — nothing saved after you quit". */
+  private?: boolean
 }
 
 export type WindowAction = 'minimize' | 'maximize' | 'close'
@@ -23,28 +32,38 @@ export type WindowAction = 'minimize' | 'maximize' | 'close'
 /** Intents emitted by the sidebar. The integrator maps these to IPC. */
 export interface SidebarActions {
   activateTab(id: ID): Maybe<void>
+  /** Done: archive (restorable from the Archive). Locked tabs are never Done'd. */
+  doneTab(id: ID): Maybe<void>
+  /** "Close without archiving": discard. */
   closeTab(id: ID): Maybe<void>
-  /** "Done": archive now (restorable from the Archive). */
-  archiveTab(id: ID): Maybe<void>
   /** Opens the new-tab palette. */
   newTab(): Maybe<void>
   moveTab(id: ID, target: MoveTabTarget): Maybe<void>
-  pinTab(id: ID): Maybe<void>
-  unpinTab(id: ID): Maybe<void>
+  /** Move to the Locked grid (end). */
+  lockTab(id: ID): Maybe<void>
+  unlockTab(id: ID): Maybe<void>
   returnHome(id: ID): Maybe<void>
   toggleMute(id: ID): Maybe<void>
-
-  createFolder(spaceId: ID, tabIds?: ID[]): Maybe<void>
-  renameFolder(id: ID, name: string): Maybe<void>
-  toggleFolder(id: ID): Maybe<void>
-  deleteFolder(id: ID): Maybe<void>
+  /** `null` clears the custom title (falls back to the page title). */
+  renameTab(id: ID, title: string | null): Maybe<void>
+  /** Make a subpage of the previous top-level sibling. */
+  indentTab(id: ID): Maybe<void>
+  /** Move a subpage out to the top level, right after its parent. */
+  outdentTab(id: ID): Maybe<void>
+  setCollapsed(id: ID, collapsed: boolean): Maybe<void>
+  /** Move to the end of another Space (unlocked, top level). */
+  moveToSpace(id: ID, spaceId: ID): Maybe<void>
 
   activateSpace(id: ID): Maybe<void>
-  createSpace(input: { name: string; color: string; icon?: string }): Maybe<void>
+  createSpace(input: CreateSpaceInput): Maybe<void>
   updateSpace(id: ID, patch: SpacePatch): Maybe<void>
   deleteSpace(id: ID): Maybe<void>
   reorderSpaces(ids: ID[]): Maybe<void>
+  /** Switch to the Inbox Space. */
+  openInbox(): Maybe<void>
 
+  /** Recent archived tabs (newest first), optionally filtered by title/url. */
+  listArchive(query?: string): Promise<ArchivedTab[]>
   restoreArchived(ids: ID[]): Maybe<void>
   dismissToast(id: string): Maybe<void>
 
@@ -55,4 +74,16 @@ export interface SidebarActions {
 
   setSidebarWidth(width: number): Maybe<void>
   windowControl(action: WindowAction): Maybe<void>
+
+  /** Split view (active Space). */
+  openInSplit(id: ID): Maybe<void>
+  swapSplit(): Maybe<void>
+  closeSplit(): Maybe<void>
+  /** A tab drag is over the page area (window-relative px); null when it comes back over the sidebar or ends. rAF-throttled. */
+  dragOverPage(p: { tabId: ID; x: number; y: number } | null): void
+  /** A tab drag was released over the page area. Main decides if it is a left/right edge split. */
+  dropOnPage(p: { tabId: ID; x: number; y: number }): Maybe<void>
+
+  /** Edge-hold: the floating sidebar must not auto-hide while any `reason` is on. */
+  holdOpen(reason: string, on: boolean): void
 }

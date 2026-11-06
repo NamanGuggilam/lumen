@@ -1,0 +1,152 @@
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { IconChevron } from '../../icons'
+import { SidebarCtx, type MenuItem } from './context'
+
+/** Reports an open transient UI ("rename", "archive"…) so a floating sidebar doesn't auto-hide. Safe outside <Sidebar>. */
+export function useHold(reason: string, on: boolean) {
+  const ctx = useContext(SidebarCtx)
+  const ref = useRef(ctx?.actions)
+  ref.current = ctx?.actions
+  useEffect(() => {
+    if (!on) return
+    ref.current?.holdOpen(reason, true)
+    return () => ref.current?.holdOpen(reason, false)
+  }, [reason, on])
+}
+
+/** Close on outside pointerdown / Escape. */
+export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key)
+    }
+  }, [ref, onClose])
+}
+
+export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ x, y })
+  const [flip, setFlip] = useState(false)
+  const [sub, setSub] = useState<number | null>(null)
+  useHold('context-menu', true)
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect()
+    if (r) {
+      const px = Math.min(x, window.innerWidth - r.width - 8)
+      setPos({ x: px, y: Math.min(y, window.innerHeight - r.height - 8) })
+      setFlip(px + r.width * 2 > window.innerWidth)
+    }
+  }, [x, y])
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (sub !== null) setSub(null)
+      else onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key)
+    window.addEventListener('blur', onClose)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('blur', onClose)
+    }
+  }, [onClose, sub])
+  useEffect(() => ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(), [])
+  // Opening a flyout from the keyboard moves focus into it.
+  const focusSub = useRef(false)
+  useEffect(() => {
+    if (sub !== null && focusSub.current) ref.current?.querySelector<HTMLElement>('.sb-submenu button:not(:disabled)')?.focus()
+    focusSub.current = false
+  }, [sub])
+
+  const levelButtons = (target: HTMLElement) => {
+    const scope = target.closest('.sb-menu') as HTMLElement | null
+    return [...(scope?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])].filter((b) => b.closest('.sb-menu') === scope)
+  }
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const btns = levelButtons(t)
+      const i = btns.indexOf(document.activeElement as HTMLElement)
+      btns[(i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus()
+    } else if (e.key === 'ArrowRight' && t.dataset.sub !== undefined) {
+      e.preventDefault()
+      focusSub.current = true
+      setSub(Number(t.dataset.sub))
+    } else if (e.key === 'ArrowLeft' && t.closest('.sb-submenu')) {
+      e.preventDefault()
+      ref.current?.querySelector<HTMLElement>('button[data-sub="' + sub + '"]')?.focus()
+      setSub(null)
+    }
+  }
+  const pick = (it: MenuItem) => {
+    onClose()
+    it.onSelect()
+  }
+  return (
+    <div
+      ref={ref}
+      className="sb-menu no-drag"
+      role="menu"
+      data-edge-hold="context-menu"
+      style={{ left: pos.x, top: pos.y }}
+      onKeyDown={onKeyDown}
+    >
+      {items.map((it, i) =>
+        it.submenu ? (
+          <div key={it.label} className="sb-menu-item" onPointerEnter={() => setSub(i)}>
+            <button
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={sub === i}
+              data-sub={i}
+              className="sb-menu-parent"
+              disabled={it.disabled}
+              onClick={() => {
+                focusSub.current = true
+                setSub(i)
+              }}
+            >
+              <span>{it.label}</span>
+              <IconChevron />
+            </button>
+            {sub === i && (
+              <div className={'sb-menu sb-submenu' + (flip ? ' flip' : '')} role="menu">
+                {it.submenu.map((s) => (
+                  <button key={s.label} role="menuitem" disabled={s.disabled} onClick={() => pick(s)}>
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <button
+            key={it.label}
+            role="menuitem"
+            disabled={it.disabled}
+            className={it.danger ? 'danger' : undefined}
+            onPointerEnter={() => setSub(null)}
+            onClick={() => pick(it)}
+          >
+            {it.label}
+          </button>
+        ),
+      )}
+    </div>
+  )
+}

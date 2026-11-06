@@ -1,86 +1,36 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { SPACE_PALETTE, type Space } from '../../../../shared/model'
-import { IconBack, IconForward, IconPlus } from '../../icons'
+import { IconBack, IconForward } from '../../icons'
 import { useSidebar } from './context'
-import { isHexColor, moveId } from './model'
+import { useDismiss, useHold } from './menu'
+import { isHexColor, moveId, normalSpaces } from './model'
 
 const EMOJI_CHOICES = ['⚛️', '🧩', '🎓', '🏠', '💼', '🎮', '📚', '🧪']
 
-type EditorMode = { kind: 'edit'; id: string } | { kind: 'create' }
+export const PRIVATE_COPY = 'Private — nothing saved after you quit'
 
-export function SpaceBar() {
-  const { snapshot, actions, drag } = useSidebar()
-  const { spaces, activeSpaceId } = snapshot
-  const [editor, setEditor] = useState<EditorMode | null>(null)
-  const active = spaces.find((s) => s.id === activeSpaceId)
-  const over = drag?.target?.zone === 'space' ? drag.target.spaceId : null
-
+export function PrivateToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div className="sb-spacebar no-drag">
-      <div className="sb-dots" role="tablist" aria-label="Spaces">
-        {spaces.map((s) => (
-          <button
-            key={s.id}
-            role="tab"
-            aria-selected={s.id === activeSpaceId}
-            title={s.name}
-            data-dnd-space={s.id}
-            className={`sb-dot${s.id === activeSpaceId ? ' active' : ''}${s.icon ? ' has-emoji' : ''}${over === s.id ? ' drop-over' : ''}`}
-            style={{ '--dot': s.color } as CSSProperties}
-            onClick={() => actions.activateSpace(s.id)}
-            onDoubleClick={() => setEditor({ kind: 'edit', id: s.id })}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              setEditor({ kind: 'edit', id: s.id })
-            }}
-          >
-            <span className="sb-dot-core" />
-          </button>
-        ))}
-        <button className="icon-btn sb-dot-add" title="New Space" aria-label="New Space" onClick={() => setEditor({ kind: 'create' })}>
-          <IconPlus />
-        </button>
-      </div>
-      {snapshot.settings.sidebar.showSpaceNames && active && (
-        <span className="sb-space-name" title={active.name}>
-          {active.name}
-        </span>
-      )}
-      {editor && (
-        <SpaceEditor
-          key={editor.kind === 'edit' ? editor.id : 'create'}
-          space={editor.kind === 'edit' ? spaces.find((s) => s.id === editor.id) : undefined}
-          onClose={() => setEditor(null)}
-        />
-      )}
-    </div>
+    <label className="sb-check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{PRIVATE_COPY}</span>
+    </label>
   )
 }
 
-function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => void }) {
+/** Create (no `space`) or edit a Space. Opens below the Space row. */
+export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => void }) {
   const { snapshot, actions } = useSidebar()
   const ref = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(space?.name ?? '')
   const [color, setColor] = useState(space?.color ?? SPACE_PALETTE[0]!)
   const [hex, setHex] = useState(space?.color ?? SPACE_PALETTE[0]!)
   const [icon, setIcon] = useState(space?.icon ?? '')
+  const [isPrivate, setPrivate] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const ids = snapshot.spaces.map((s) => s.id)
-
-  useEffect(() => {
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key)
-    }
-  }, [onClose])
+  const ids = normalSpaces(snapshot.spaces).map((s) => s.id)
+  useHold('space-editor', true)
+  useDismiss(ref, onClose)
 
   const pick = (c: string) => {
     setColor(c)
@@ -89,12 +39,12 @@ function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => void })
   const save = () => {
     const finalName = name.trim() || space?.name || 'Space'
     if (space) void actions.updateSpace(space.id, { name: finalName, color, icon })
-    else void actions.createSpace({ name: finalName, color, icon: icon || undefined })
+    else void actions.createSpace({ name: finalName, color, icon: icon || undefined, private: isPrivate || undefined })
     onClose()
   }
 
   return (
-    <div ref={ref} className="sb-pop" role="dialog" aria-label={space ? 'Edit Space' : 'New Space'}>
+    <div ref={ref} className="sb-pop" role="dialog" aria-label={space ? 'Edit Space' : 'New Space'} data-edge-hold="space-editor">
       <input
         className="sb-input sb-pop-name"
         autoFocus
@@ -143,7 +93,7 @@ function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => void })
       </div>
       <div className="sb-emoji-row">
         {EMOJI_CHOICES.map((em) => (
-          <button key={em} className="icon-btn" aria-label={`Use ${em}`} onClick={() => setIcon(em)}>
+          <button key={em} className="icon-btn" aria-label={'Use ' + em} onClick={() => setIcon(em)}>
             {em}
           </button>
         ))}
@@ -151,6 +101,7 @@ function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => void })
           None
         </button>
       </div>
+      {!space && <PrivateToggle checked={isPrivate} onChange={setPrivate} />}
       <div className="sb-pop-row sb-pop-foot">
         {space && (
           <>

@@ -1,4 +1,4 @@
-import { SEED_SPACES, type BrowserSnapshot, type Folder, type Space, type TabView } from '../../../../shared/model'
+import { SEED_SPACES, type ArchivedTab, type BrowserSnapshot, type Space, type TabView } from '../../../../shared/model'
 import { DEFAULT_SETTINGS } from '../../../../shared/settings'
 
 const NOW = 1_760_000_000_000
@@ -12,6 +12,15 @@ const spaces: Space[] = SEED_SPACES.map((s, i) => ({
   createdAt: NOW,
   partition: `persist:space-${i + 1}`,
 }))
+spaces.push({
+  id: 'space-inbox',
+  name: 'Inbox',
+  color: '#8a9a7b',
+  order: 99,
+  createdAt: NOW,
+  partition: 'persist:space-inbox',
+  kind: 'inbox',
+})
 
 const swatch = (color: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${color}"/></svg>`)}`
@@ -42,8 +51,6 @@ function tab(spaceId: string, title: string, url: string, over: Partial<TabView>
   }
 }
 
-const folders: Folder[] = [{ id: 'folder-1', spaceId: 'space-1', name: 'Papers', collapsed: false, order: 0 }]
-
 const tabs: TabView[] = [
   // Physics
   tab('space-1', 'arXiv', 'https://arxiv.org/', { order: 0, pinned: true, pinnedUrl: 'https://arxiv.org/' }),
@@ -54,19 +61,23 @@ const tabs: TabView[] = [
     pinnedUrl: 'https://github.com/NamanGuggilam/kn-isco',
   }),
   tab('space-1', 'Overleaf', 'https://www.overleaf.com/project', { order: 3, pinned: true, pinnedUrl: 'https://www.overleaf.com/project', muted: true }),
-  tab('space-1', 'Catastrophe theory: swallowtail', 'https://en.wikipedia.org/wiki/Swallowtail_catastrophe', {
-    order: 0,
-    folderId: 'folder-1',
-  }),
-  tab('space-1', 'ER=EPR (Maldacena, Susskind)', 'https://arxiv.org/abs/1306.0533', { order: 1, folderId: 'folder-1' }),
+  tab('space-1', 'Papers reading list', 'https://arxiv.org/list/gr-qc/new', { id: 'tab-papers', order: 0, customTitle: 'Papers' }),
+  tab('space-1', 'Catastrophe theory: swallowtail', 'https://en.wikipedia.org/wiki/Swallowtail_catastrophe', { order: 0, parentId: 'tab-papers' }),
+  tab('space-1', 'ER=EPR (Maldacena, Susskind)', 'https://arxiv.org/abs/1306.0533', { order: 1, parentId: 'tab-papers' }),
+  tab('space-1', 'Kerr geodesics', 'https://en.wikipedia.org/wiki/Kerr_metric', { id: 'tab-kerr', order: 1, collapsed: true }),
+  tab('space-1', 'ISCO of Kerr–Newman', 'https://arxiv.org/abs/gr-qc/0001', { order: 0, parentId: 'tab-kerr' }),
+  tab('space-1', 'Penrose process notes', 'https://arxiv.org/abs/gr-qc/0002', { order: 1, parentId: 'tab-kerr' }),
   tab('space-1', 'Loading a very long page title that should truncate nicely', 'https://example.com/slow', {
-    order: 0,
+    order: 2,
     loading: true,
     progress: 0.55,
     canGoBack: true,
   }),
-  tab('space-1', 'Lo-fi physics study mix - YouTube Music', 'https://music.youtube.com/watch?v=x', { order: 1, audible: true }),
-  tab('space-1', 'Inbox', 'https://mail.google.com/', { order: 2, live: false }),
+  tab('space-1', 'Lo-fi physics study mix - YouTube Music', 'https://music.youtube.com/watch?v=x', { order: 3, audible: true }),
+  tab('space-1', 'Gmail', 'https://mail.google.com/', { order: 4, live: false }),
+  // Inbox
+  tab('space-inbox', 'Shared: Kerr-Newman ISCO draft', 'https://docs.google.com/document/d/2', { order: 0 }),
+  tab('space-inbox', 'Link from Messages', 'https://example.com/shared-link', { order: 1 }),
   // Apps
   tab('space-2', 'NotchPad', 'https://github.com/NamanGuggilam/NotchPad', { order: 0, pinned: true, pinnedUrl: 'https://github.com/NamanGuggilam/NotchPad' }),
   tab('space-2', 'Porchlight', 'https://github.com/NamanGuggilam/Porchlight', { order: 0 }),
@@ -81,7 +92,7 @@ export const MOCK_SNAPSHOT: BrowserSnapshot = {
   settings: DEFAULT_SETTINGS,
   sidebar: { width: 248, collapsed: false },
   spaces,
-  folders,
+  folders: [],
   tabs,
   activeSpaceId: 'space-1',
   activeTabId: tabs.find((t) => t.loading)!.id,
@@ -96,3 +107,11 @@ export const MOCK_SNAPSHOT: BrowserSnapshot = {
   split: null,
   focusMode: false,
 }
+
+export const MOCK_ARCHIVE: ArchivedTab[] = [
+  { id: 'a1', spaceId: 'space-1', url: 'https://arxiv.org/abs/1306.0533', title: 'ER=EPR (Maldacena, Susskind)', archivedAt: NOW - 5 * 60_000, reason: 'manual' },
+  { id: 'a2', spaceId: 'space-1', url: 'https://www.desmos.com/calculator', title: 'Desmos graphing calculator', archivedAt: NOW - 3 * 3_600_000, reason: 'auto' },
+  { id: 'a3', spaceId: 'space-2', url: 'https://www.electronjs.org/docs/latest', title: 'Electron docs', archivedAt: NOW - 2 * 86_400_000, reason: 'manual' },
+]
+
+export const MOCK_NOW = NOW

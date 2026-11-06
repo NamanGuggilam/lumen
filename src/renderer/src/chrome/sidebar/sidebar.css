@@ -333,36 +333,44 @@ body.sb-dragging * {
   display: grid;
 }
 
-/* ── folders ────────────────────────────────────────────────────────── */
-.sb-folder {
-  color: var(--text-secondary);
-}
-.sb-folder .sb-title {
-  color: var(--text);
-}
+/* ── subpage chevron + counts + split indicator ───────────────────── */
 .sb-chevron {
   flex: none;
   display: grid;
   place-items: center;
   width: var(--space-3);
   height: var(--space-3);
+  margin-left: calc(var(--space-1) * -1);
   color: var(--text-tertiary);
   transition: transform var(--dur) var(--ease);
 }
 .sb-chevron.open {
   transform: rotate(90deg);
 }
-.sb-chevron svg,
-.sb-folder-icon svg {
+.sb-chevron svg {
   width: 14px;
   height: 14px;
 }
-.sb-folder-icon {
+.sb-count {
+  flex: none;
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+.sb-split {
   flex: none;
   display: grid;
   place-items: center;
   color: var(--text-tertiary);
 }
+.sb-split svg {
+  width: 14px;
+  height: 14px;
+}
+.sb-row.title-favicon-only .sb-split {
+  display: none;
+}
+
 .sb-input {
   flex: 1;
   min-width: 0;
@@ -454,16 +462,6 @@ body.sb-dragging * {
 .sb-newtab .sb-favicon {
   color: inherit;
 }
-.sb-newfolder {
-  flex: none;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease);
-}
-.sb-tail:hover .sb-newfolder,
-.sb-newfolder:focus-visible {
-  opacity: 1;
-}
-
 /* Thin progress line on the active row (there's no top bar to show it). */
 .sb-progress {
   position: absolute;
@@ -484,6 +482,7 @@ body.sb-dragging * {
 
 /* ── Space switcher: small dots + the current name ──────────────────── */
 .sb-spacebar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -526,6 +525,21 @@ body.sb-dragging * {
     0 0 0 2px rgb(var(--bg-rgb)),
     0 0 0 3px var(--dot);
 }
+.sb-dot-emoji {
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  opacity: 0.55;
+  transition: opacity var(--dur) var(--ease);
+}
+.sb-dot:hover .sb-dot-emoji {
+  opacity: 0.85;
+}
+.sb-dot.active .sb-dot-emoji {
+  opacity: 1;
+}
+.sb-dot.has-emoji.active {
+  box-shadow: inset 0 0 0 1.5px var(--dot);
+}
 .sb-dot.drop-over {
   background: var(--accent-soft);
 }
@@ -547,12 +561,17 @@ body.sb-dragging * {
 }
 .sb-space-name {
   margin-left: auto;
+  text-align: right;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
+}
+
+button.sb-space-name:not(:disabled):hover {
+  color: var(--text);
 }
 
 /* ── Space editor popover ───────────────────────────────────────────── */
@@ -572,6 +591,24 @@ body.sb-dragging * {
     0 0 0 1px var(--hairline),
     var(--shadow-float);
   animation: sb-pop-in var(--dur) var(--ease);
+}
+.sb-spacebar .sb-pop {
+  top: calc(100% + var(--space-1));
+  bottom: auto;
+}
+.sb-pop-anchor {
+  display: contents;
+}
+.sb-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+.sb-check input {
+  flex: none;
+  accent-color: var(--accent-text);
 }
 @keyframes sb-pop-in {
   from {
@@ -729,4 +766,96 @@ body.sb-dragging * {
     opacity: 0;
     transform: translateY(var(--nudge));
   }
+}
+
+/* ── submenu (Move to Space) ────────────────────────────────────────── */
+.sb-menu-item {
+  position: relative;
+}
+.sb-menu-parent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.sb-menu-parent svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary);
+}
+.sb-submenu {
+  position: absolute;
+  top: calc(var(--space-1) * -1);
+  left: 100%;
+}
+.sb-submenu.flip {
+  left: auto;
+  right: 100%;
+}
+
+/* ── bottom strip: Inbox · Archive ──────────────────────────────────── */
+.sb-strip {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--sidebar-pad) var(--space-2);
+}
+.sb-strip-btn {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+  color: var(--text-secondary);
+}
+.sb-strip-btn .sb-favicon {
+  color: inherit;
+}
+.sb-strip .sb-pop {
+  bottom: calc(100% + var(--space-1));
+}
+.sb-archive {
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.sb-archive-list {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--row-height) * 8);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sb-archive-row {
+  margin-bottom: 0;
+}
+.sb-archive-row .sb-link {
+  flex: none;
+  display: none;
+}
+.sb-archive-row:hover .sb-link,
+.sb-archive-row:focus-within .sb-link {
+  display: block;
+}
+.sb-archive-row:hover .sb-time,
+.sb-archive-row:focus-within .sb-time {
+  display: none;
+}
+.sb-time {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+.sb-pinned-hint {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  padding: var(--space-2);
+}
+
+/* Rename field for a Locked tile (the tile itself is too small). */
+.sb-tile-rename {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 2;
+  width: calc(var(--tile-size) * 3);
+  display: flex;
 }
