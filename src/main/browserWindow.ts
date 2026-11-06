@@ -2,10 +2,11 @@ import { BaseWindow, clipboard, nativeTheme, screen, WebContentsView, type BaseW
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
-import type { ID, Tab, TabRuntime } from '../shared/model'
+import type { EdgeSide, EdgeView, ID, Tab, TabRuntime } from '../shared/model'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
+import { EdgeController } from './edge/edgeController'
 import { OverlayHost } from './overlayHost'
 import { getSession } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -73,8 +74,8 @@ export class BrowserWindowController {
   private broadcastQueued = false
   private readonly unsubs: (() => void)[] = []
   private discardTimer: NodeJS.Timeout
-  private revealTimer: NodeJS.Timeout
-  private hoverSince = 0
+  readonly edges: EdgeController
+  focusMode = false
 
   readonly metrics = { lastOpenToPaintMs: -1, lastSnapshotMs: -1 }
   private pendingOpen: { seq: number; t0: number } | null = null
@@ -181,11 +182,47 @@ export class BrowserWindowController {
     )
 
     this.discardTimer = setInterval(() => this.discardIdle(), 60_000)
-    this.revealTimer = setInterval(() => this.pollReveal(), 50)
+    // ── edge reveal (auto-hide / pinned) for both window edges ──
+    const session = core.session
+    this.edges = new EdgeController({
+      env: {
+        now: () => Date.now(),
+        cursor: () => {
+          if (this.win.isDestroyed()) return null
+          const p = screen.getCursorScreenPoint()
+          const b = this.win.getContentBounds()
+          const x = p.x - b.x
+          const y = p.y - b.y
+          return x < 0 || y < 0 || x > b.width || y > b.height ? null : { x, y }
+        },
+        contentSize: () => {
+          const b = this.win.getContentBounds()
+          return { width: b.width, height: b.height }
+        },
+        windowFocused: () => !this.win.isDestroyed() && this.win.isFocused(),
+      },
+      timing: () => core.settings.edges,
+      initial: {
+        [this.tabsSide]: session.edges?.[this.tabsSide] ?? { mode: core.settings.sidebar.mode, width: session.sidebar.width },
+        [this.panelSide]: session.edges?.[this.panelSide] ?? { mode: core.settings.rightPanel.mode, width: core.settings.rightPanel.width },
+      },
+    })
+    this.unsubs.push(this.edges.onChange(() => this.onEdgesChanged()))
+    this.unsubs.push(
+      this.edges.onPersist(() => {
+        core.updateSession({
+          edges: {
+            left: { mode: this.edges.view('left').mode, width: this.edges.view('left').width },
+            right: { mode: this.edges.view('right').mode, width: this.edges.view('right').width },
+          },
+        })
+      }),
+    )
+    this.edges.start()
 
     this.win.on('closed', () => {
       clearInterval(this.discardTimer)
-      clearInterval(this.revealTimer)
+      this.edges.dispose()
       for (const u of this.unsubs) u()
       this.views.destroyAll()
       for (const v of [this.chrome, this.overlay]) if (!v.webContents.isDestroyed()) v.webContents.close()
@@ -204,8 +241,44 @@ export class BrowserWindowController {
     return this.deps.core
   }
 
+  /** Physical edge of the tab sidebar (settings.sidebar.side); the right panel takes the other edge. */
+  get tabsSide(): EdgeSide {
+    return this.deps.core.settings.sidebar.side
+  }
+  get panelSide(): EdgeSide {
+    return this.tabsSide === 'left' ? 'right' : 'left'
+  }
+
+  /** Docked = visible and reserving space (pinned, not floating). */
+  private docked(side: EdgeSide): boolean {
+    const v = this.edges.view(side)
+    return v.visible && !v.floating
+  }
+
+  /** Back-compat view of the tab sidebar for older call sites/tests. */
   get sidebar(): { width: number; collapsed: boolean } {
-    return this.core.session.sidebar
+    const v = this.edges.view(this.tabsSide)
+    return { width: v.width, collapsed: !this.docked(this.tabsSide) }
+  }
+
+  /** Edge state changed: re-layout, float/unfloat the tab sidebar in the overlay layer. */
+  private onEdgesChanged(): void {
+    const tabs = this.edges.view(this.tabsSide)
+    const k = this.overlayHost.kind
+    if (tabs.visible && tabs.floating) {
+      if (k === null || k === 'toast') this.openOverlay('sidebar')
+    } else if (k === 'sidebar') {
+      this.closeOverlay()
+    }
+    this.layout()
+    this.broadcastState()
+  }
+
+  toggleFocusMode(): void {
+    this.focusMode = !this.focusMode
+    this.edges.forceHidden(this.focusMode)
+    this.layout()
+    this.broadcastState()
   }
 
   activeTab(): Tab | null {
@@ -338,11 +411,11 @@ export class BrowserWindowController {
     const a = this.core.settings.appearance
     const inset = a.pageInset
     const border = inset > 0 ? 1 : 0
-    const side = this.core.settings.sidebar.side
-    const sw = this.sidebar.collapsed ? 0 : Math.round(this.sidebar.width)
-    // Card edges in window coords. Next to the sidebar the card sits flush (the sidebar's own padding is the gap).
-    const left = side === 'left' ? (sw ? sw : inset) : inset
-    const right = side === 'left' ? width - inset : sw ? width - sw : width - inset
+    // Card edges in window coords. Next to a docked sidebar/panel the card sits flush (its own padding is the gap).
+    const lw = this.docked('left') ? Math.round(this.edges.view('left').width) : 0
+    const rw = this.docked('right') ? Math.round(this.edges.view('right').width) : 0
+    const left = lw ? lw : inset
+    const right = rw ? width - rw : width - inset
     return {
       x: left + border,
       y: inset + border,
@@ -364,15 +437,13 @@ export class BrowserWindowController {
     const k = this.overlayHost.kind
     this.overlay.setBounds(k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : full)
     if (process.platform === 'darwin')
-      this.win.setWindowButtonVisibility(!this.sidebar.collapsed || this.overlayHost.kind === 'sidebar')
+      this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
     this.views.show(this.shownTabId ? [{ id: this.shownTabId, rect: this.contentRect }] : [], this.pageRadius)
   }
 
   setSidebar(patch: { width?: number; collapsed?: boolean }): void {
-    const next = { ...this.sidebar }
-    if (patch.width !== undefined) next.width = Math.min(480, Math.max(180, patch.width))
-    if (patch.collapsed !== undefined) next.collapsed = patch.collapsed
-    this.core.updateSession({ sidebar: next })
+    if (patch.width !== undefined) this.edges.setWidth(this.tabsSide, patch.width)
+    if (patch.collapsed !== undefined) this.edges.setMode(this.tabsSide, patch.collapsed ? 'auto' : 'pinned')
     this.layout()
     this.broadcastState()
   }
@@ -392,15 +463,12 @@ export class BrowserWindowController {
       activeTabId: m.activeTabId,
       toasts: this.core.toasts,
       // Phase 2.75 placeholders until the edge/panel/split modules are integrated
-      edges: {
-        left: { mode: 'pinned', width: this.sidebar.width, visible: !this.sidebar.collapsed, floating: false },
-        right: { mode: 'auto', width: this.core.settings.rightPanel.width, visible: false, floating: false },
-      },
+      edges: { left: this.edges.view('left'), right: this.edges.view('right') },
       panels: [],
       activePanelId: null,
       nowPlaying: null,
       split: null,
-      focusMode: false,
+      focusMode: this.focusMode,
     }
   }
 
@@ -420,35 +488,24 @@ export class BrowserWindowController {
     })
   }
 
-  // ── collapsed sidebar: hover-reveal ───────────────────────────────────────
+  // ── floating tab sidebar (auto-hide reveal) ──────────────────────────────
 
-  /** Where the floating sidebar sits, in window coordinates. */
+  /** Where the floating tab sidebar sits, in window coordinates. */
   floatingSidebarRect(): Rect {
     const { width, height } = this.win.getContentBounds()
-    const w = Math.min(Math.round(this.sidebar.width), width)
-    return { x: this.core.settings.sidebar.side === 'left' ? 0 : width - w, y: 0, width: w, height }
+    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width), width)
+    return { x: this.tabsSide === 'left' ? 0 : width - w, y: 0, width: w, height }
   }
 
-  /** While collapsed, resting the cursor on the sidebar edge (6px) for 150ms slides it out. */
-  private pollReveal(): void {
-    const busy = this.overlayHost.isOpen && this.overlayHost.kind !== 'toast'
-    if (!this.sidebar.collapsed || busy || !this.win.isFocused()) {
-      this.hoverSince = 0
-      return
-    }
-    const p = screen.getCursorScreenPoint()
-    const b = this.win.getContentBounds()
-    const fromEdge = this.core.settings.sidebar.side === 'left' ? p.x - b.x : b.x + b.width - p.x
-    const inside = p.y >= b.y && p.y <= b.y + b.height && fromEdge >= 0 && fromEdge <= 6
-    if (!inside) {
-      this.hoverSince = 0
-      return
-    }
-    if (!this.hoverSince) this.hoverSince = Date.now()
-    else if (Date.now() - this.hoverSince >= 150) {
-      this.hoverSince = 0
-      this.openOverlay('sidebar')
-    }
+  /** Floating panel renderers report holds/hover so auto-hide never hides mid-drag or mid-typing. */
+  edgeHold(side: EdgeSide, reason: string, on: boolean): void {
+    this.edges.hold(side, reason, on)
+  }
+  edgePointer(side: EdgeSide, inside: boolean): void {
+    this.edges.pointerInside(side, inside)
+  }
+  edgeView(side: EdgeSide): EdgeView {
+    return this.edges.view(side)
   }
 
   // ── overlay ───────────────────────────────────────────────────────────────
@@ -586,7 +643,18 @@ export class BrowserWindowController {
       case 'nav.hardReload':
         return this.reload(undefined, true)
       case 'sidebar.toggle':
-        return this.setSidebar({ collapsed: !this.sidebar.collapsed })
+        return this.edges.toggle(this.tabsSide)
+      case 'rightPanel.toggle':
+        return this.edges.toggle(this.panelSide)
+      case 'focus.toggle':
+        return this.toggleFocusMode()
+      case 'space.next':
+      case 'space.prev': {
+        // nextSpace() arrives with the tabs-as-tasks model branch
+        const m = model as unknown as { nextSpace?: (d: 1 | -1) => void }
+        m.nextSpace?.(id === 'space.next' ? 1 : -1)
+        return
+      }
       case 'zoom.in':
         if (wc) wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 5))
         return
