@@ -1,0 +1,257 @@
+/* ⌘T palette: sibling of the URL bar card (.card / .card.glass / .card.solid live in overlay.css). */
+.palette {
+  --pal-width: 640px;
+  --pal-list-max: 60vh;
+  width: min(var(--pal-width), calc(var(--pal-page-w, 100%) * 0.7));
+  overflow: hidden;
+}
+.palette.is-static {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  animation: none;
+  width: 100%;
+  max-width: var(--pal-width);
+}
+
+.pal-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 52px;
+  padding: 0 var(--space-5);
+}
+.pal-search-icon {
+  display: grid;
+  color: var(--text-tertiary);
+}
+.pal-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  letter-spacing: var(--tracking);
+  user-select: text;
+}
+.pal-input::placeholder {
+  color: var(--text-tertiary);
+}
+.pal-input::selection {
+  background: var(--accent-soft);
+}
+
+/* Height is set inline from the measured content and eased; the cap clamps it. */
+.pal-list-wrap {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--pal-list-max);
+  overflow: hidden;
+}
+.pal-list-wrap.has-body {
+  border-top: 1px solid var(--hairline);
+}
+.pal-list-wrap.animate {
+  transition: height var(--dur) var(--ease);
+}
+.pal-scroller {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pal-content {
+  padding: var(--space-2);
+}
+
+.pal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) var(--space-1);
+}
+.pal-list > div:first-child > .pal-head {
+  padding-top: var(--space-1);
+}
+
+.pal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--row-height) + var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  margin-bottom: 1px;
+  border-radius: var(--radius-row);
+  color: var(--text-secondary);
+}
+/* Selected: the sidebar's raised pill. */
+.pal-row.selected {
+  background: var(--active-row);
+  box-shadow: var(--shadow-row);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+.pal-favicon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--favicon);
+  height: var(--favicon);
+  color: var(--text-tertiary);
+}
+.pal-favicon img {
+  width: var(--favicon);
+  height: var(--favicon);
+  border-radius: var(--radius-favicon);
+}
+.pal-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pal-title,
+.pal-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pal-title {
+  color: var(--text);
+}
+.pal-title.has-matches {
+  color: var(--text-secondary);
+}
+.pal-title b {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.pal-row.selected .pal-title {
+  color: var(--text);
+}
+.pal-row.selected .pal-title b {
+  font-weight: var(--weight-semibold);
+}
+.pal-sub {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
+  color: var(--text-tertiary);
+}
+
+.pal-aside {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-regular);
+  color: var(--text-tertiary);
+}
+.pal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.pal-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.pal-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.pal-hint svg {
+  width: 14px;
+  height: 14px;
+}
+.pal-keys {
+  display: inline-flex;
+  gap: 2px;
+}
+.pal-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--space-1);
+  border-radius: var(--space-1);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  background: var(--hover);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--text-secondary);
+}
+
+.pal-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  font-size: var(--font-size-lg);
+  color: var(--text-tertiary);
+  animation: pal-fade var(--dur) var(--ease);
+}
+
+/* Quiet loading dots in the Suggestions header. */
+.pal-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.pal-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: pal-dot 1.2s var(--ease) infinite;
+}
+.pal-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.pal-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes pal-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes pal-fade {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nudge));
+  }
+}
+
+:root[data-reduce-motion='true'] .pal-list-wrap.animate {
+  transition: none;
+}
+:root[data-reduce-motion='true'] .pal-dots i {
+  animation: none;
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion='false']) .pal-list-wrap.animate {
+    transition: none;
+  }
+  :root:not([data-reduce-motion='false']) .pal-dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}

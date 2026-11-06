@@ -11,6 +11,9 @@ import {
   Copy,
   CornerUpLeft,
   Archive,
+  Command,
+  CornerDownLeft,
+  History,
   Settings,
   ChevronDown,
   ChevronUp,
@@ -68,3 +71,6 @@ export const IconDown = make(ChevronDown)
 export const IconTrash = make(Trash2)
 export const IconUndo = make(Undo2)
 export const IconSettings = make(Settings)
+export const IconHistory = make(History)
+export const IconCommand = make(Command)
+export const IconEnter = make(CornerDownLeft)
