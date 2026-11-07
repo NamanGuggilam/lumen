@@ -13,6 +13,10 @@ import { buildMenu } from './menu'
 import { ShortcutDispatcher } from './shortcuts'
 import { installCertificateHandler } from './net/certGate'
 import { handleChildProcessGone } from './net/uiRecovery'
+import { DownloadManager } from './downloads/manager'
+import { DownloadsRepo } from './downloads/repo'
+import { downloadHandlers } from './downloads/handlers'
+import { DOWNLOAD_PUSH_MS } from '../shared/downloads'
 
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
 
@@ -70,6 +74,7 @@ async function prepareWidevine(maxWaitMs = 3000): Promise<void> {
 }
 
 let blocker: ContentBlocker | null = null
+let downloads!: DownloadManager
 
 // ── Links opened from other apps land in the Inbox (default-browser behaviour) ──
 // macOS sends 'open-url' (possibly before ready); Windows/Linux start a second instance with the URL in argv.
@@ -107,9 +112,9 @@ void app.whenReady().then(async () => {
   await prepareWidevine()
   // Ad & tracker blocking (network-level, per session; lists cached in userData, never blocks startup).
   blocker = new ContentBlocker({ cacheDir: join(app.getPath('userData'), 'adblock') })
-  setSessionHooks((s) => {
+  setSessionHooks((s, partition) => {
     blocker?.attach(s)
-    configureDownloads(s, () => core.settings, { defaultDirectory: () => app.getPath('downloads') })
+    configureDownloads(s, () => core.settings, { defaultDirectory: () => app.getPath('downloads'), partition, onItem: (item, p) => downloads.track(item, p) })
   })
   core = new AppCore({
     userDataDir: app.getPath('userData'),
@@ -120,6 +125,20 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+
+  // Download list: SQLite for persistent partitions, memory only for private Spaces.
+  downloads = new DownloadManager({
+    store: new DownloadsRepo(core.db.raw),
+    redownload: (url, partition) => getSession(partition).downloadURL(url),
+    onChange: (payload) => {
+      for (const w of windows) w.pushDownloads(payload)
+    },
+    throttleMs: DOWNLOAD_PUSH_MS,
+  })
+  core.model.onChange(() => {
+    const byId = new Map(core.model.spaces.map((s) => [s.id, s.partition]))
+    downloads.pruneVolatile(new Set(core.model.tabs.map((t) => byId.get(t.spaceId)).filter((p): p is string => !!p)))
+  })
 
   // ⌘T palette: one app-wide index (tabs in every Space, top 10k history, archive, actions), pushed to
   // every window's overlay when it changes; the overlay ranks locally on each keystroke.
@@ -165,9 +184,9 @@ void app.whenReady().then(async () => {
   }, {
     index: () => palette.get(),
     suggest: (query) => suggestions.suggest(query),
-  })
+  }, downloadHandlers(downloads))
   if (process.env.LUMEN_GALLERY) return openGallery()
-  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker }
+  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker, downloads }
   createWindow()
   // Links that arrived during launch (or in this process's own argv on Windows/Linux).
   for (const url of [...pendingExternal.splice(0), ...process.argv.slice(1).filter(isWebUrl)]) openExternal(url)

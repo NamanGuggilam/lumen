@@ -7,13 +7,20 @@ import { wireLoadErrors } from './loadErrors'
 /** Lumen's internal pages live under lumen://… and are rendered from our own bundle. */
 export const INTERNAL_PARTITION = 'persist:lumen-internal'
 export const SETTINGS_URL = 'lumen://settings'
+export const DOWNLOADS_URL = 'lumen://downloads'
+/** Internal page name -> renderer entry (src/renderer/<name>.html). Unknown names fall back to settings. */
+const INTERNAL_PAGES = new Set(['settings', 'downloads'])
+/** Canonical lumen:// URL for typed input ("lumen://downloads/" etc.), else settings. */
+export function internalPageUrl(url: string): string {
+  const page = url.trim().replace(/^lumen:\/\//i, '').split(/[/?#]/)[0]!.toLowerCase()
+  return INTERNAL_PAGES.has(page) ? `lumen://${page}` : SETTINGS_URL
+}
 export function isInternalUrl(url: string): boolean {
   return /^lumen:\/\//i.test(url)
 }
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 function loadInternalPage(wc: Electron.WebContents, url: string): void {
-  const page = url.replace(/^lumen:\/\//i, '').split(/[/?#]/)[0] || 'settings'
-  const name = page === 'settings' ? 'settings' : 'settings' // only Settings exists today
+  const name = internalPageUrl(url).replace('lumen://', '')
   if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html`).catch(() => {})
   else void wc.loadFile(join(__dirname, `../renderer/${name}.html`)).catch(() => {})
 }

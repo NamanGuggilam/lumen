@@ -71,6 +71,13 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'theme:reset': z.undefined(),
   'data:clear': z.object({ history: z.boolean(), cookies: z.boolean(), cache: z.boolean(), archive: z.boolean(), range: z.enum(['hour', 'day', 'week', 'all']) }),
   'downloads:chooseDirectory': z.undefined(),
+  'downloads:list': z.undefined(),
+  'downloads:open': z.object({ id, confirmed: z.boolean().optional() }),
+  'downloads:show': z.object({ id }),
+  'downloads:cancel': z.object({ id }),
+  'downloads:retry': z.object({ id }),
+  'downloads:remove': z.object({ id }),
+  'downloads:clear': z.undefined(),
   'panels:list': z.undefined(),
   'panels:add': z.object({ url: z.string().max(2048), title: z.string().max(100).optional() }),
   'panels:rename': z.object({ id, title: z.string().trim().min(1).max(100) }),
@@ -192,6 +199,13 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     await privacy.clearData(p)
   },
   'downloads:chooseDirectory': ({ w }) => privacy?.chooseDirectory(w) ?? null,
+  'downloads:list': () => downloads?.list() ?? [],
+  'downloads:open': (_c, p) => downloads?.open(p.id, p.confirmed === true) ?? 'missing',
+  'downloads:show': (_c, p) => downloads?.show(p.id),
+  'downloads:cancel': (_c, p) => downloads?.cancel(p.id),
+  'downloads:retry': (_c, p) => downloads?.retry(p.id),
+  'downloads:remove': (_c, p) => downloads?.remove(p.id),
+  'downloads:clear': () => downloads?.clear(),
   'panels:list': ({ w }) => w.panels.list(),
   'panels:add': ({ w }, p) => {
     w.panels.add(p.url, p.title)
@@ -250,6 +264,17 @@ export interface PrivacyHandlers {
 
 let privacy: PrivacyHandlers | null = null
 
+export interface DownloadHandlers {
+  list(): InvokeMap['downloads:list'][1]
+  open(id: string, confirmed: boolean): Promise<InvokeMap['downloads:open'][1]>
+  show(id: string): void
+  cancel(id: string): void
+  retry(id: string): void
+  remove(id: string): void
+  clear(): void
+}
+let downloads: DownloadHandlers | null = null
+
 export interface PaletteHandlers {
   index(): import('../shared/palette').PaletteIndex
   suggest(query: string): Promise<string[]>
@@ -262,8 +287,10 @@ export function registerIpc(
   windows: () => Iterable<BrowserWindowController>,
   privacyHandlers?: PrivacyHandlers,
   palette?: PaletteHandlers,
+  downloadHandlers?: DownloadHandlers,
 ): void {
   privacy = privacyHandlers ?? null
+  downloads = downloadHandlers ?? null
   paletteHandlers = palette ?? null
   // Right-panel frame renderer: validated by PanelHost.handleInvoke (zod), sender must be a panel frame.
   for (const channel of PANEL_INVOKE_CHANNELS) {

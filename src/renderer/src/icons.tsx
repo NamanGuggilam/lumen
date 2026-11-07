@@ -14,6 +14,8 @@ import {
   Archive,
   Command,
   CornerDownLeft,
+  Download,
+  ExternalLink,
   History,
   Settings,
   ChevronDown,
@@ -76,3 +78,5 @@ export const IconSettings = make(Settings)
 export const IconHistory = make(History)
 export const IconCommand = make(Command)
 export const IconEnter = make(CornerDownLeft)
+export const IconDownload = make(Download)
+export const IconOpenFile = make(ExternalLink)
