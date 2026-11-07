@@ -358,7 +358,21 @@ export class BrowserWindowController {
         if (process.platform === 'darwin' && next.appearance.glass.macVibrancy !== prev.appearance.glass.macVibrancy) this.win.setVibrancy(next.appearance.glass.macVibrancy)
         if (process.platform === 'win32' && next.appearance.glass.winMaterial !== prev.appearance.glass.winMaterial) this.win.setBackgroundMaterial(next.appearance.glass.winMaterial)
         if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
+        // The edge machines are seeded from the saved window session; a Settings change must still win, live.
+        if (next.sidebar.side !== prev.sidebar.side) {
+          // Swap the two edges' states so the tab sidebar keeps its mode/width on its new edge.
+          const a = this.edges.view(prev.sidebar.side)
+          const b = this.edges.view(next.sidebar.side)
+          this.edges.setMode(next.sidebar.side, a.mode)
+          this.edges.setWidth(next.sidebar.side, a.width)
+          this.edges.setMode(prev.sidebar.side, b.mode)
+          this.edges.setWidth(prev.sidebar.side, b.width)
+          this.panels.syncSettings()
+        }
+        if (next.sidebar.mode !== prev.sidebar.mode) this.edges.setMode(this.tabsSide, next.sidebar.mode)
+        if (next.sidebar.width !== prev.sidebar.width) this.edges.setWidth(this.tabsSide, next.sidebar.width)
         this.layout()
+        this.broadcastState()
       }),
     )
 
@@ -398,7 +412,13 @@ export class BrowserWindowController {
     this.unsubs.push(this.edges.onChange(() => this.onEdgesChanged()))
     this.unsubs.push(this.edges.onPrime((side, on) => this.onEdgePrimed(side, on)))
     this.unsubs.push(
-      this.edges.onPersist(() => {
+      this.edges.onPersist((side) => {
+        // ⌘S / drag-resize: Settings shows the same mode and width (one source of truth for the UI).
+        if (side === this.tabsSide) {
+          const v = this.edges.view(side)
+          const s = core.settings.sidebar
+          if (s.mode !== v.mode || s.width !== v.width) core.setSettings({ sidebar: { mode: v.mode, width: v.width } })
+        }
         core.updateSession({
           edges: {
             left: { mode: this.edges.view('left').mode, width: this.edges.view('left').width },
