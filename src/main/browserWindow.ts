@@ -352,6 +352,9 @@ export class BrowserWindowController {
     this.unsubs.push(
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
+        // Window material was only read when the window was created: re-apply it live.
+        if (process.platform === 'darwin' && next.appearance.glass.macVibrancy !== prev.appearance.glass.macVibrancy) this.win.setVibrancy(next.appearance.glass.macVibrancy)
+        if (process.platform === 'win32' && next.appearance.glass.winMaterial !== prev.appearance.glass.winMaterial) this.win.setBackgroundMaterial(next.appearance.glass.winMaterial)
         if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
         this.layout()
       }),

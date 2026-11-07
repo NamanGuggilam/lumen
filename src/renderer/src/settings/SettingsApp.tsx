@@ -55,8 +55,8 @@ function Row({ entry, ctx }: { entry: Entry; ctx: Ctx }) {
   )
 }
 
-function visible(entries: readonly Entry[], settings: Settings): Entry[] {
-  return entries.filter((e) => !e.visibleIf || e.visibleIf(settings))
+function visible(entries: readonly Entry[], settings: Settings, platform: string): Entry[] {
+  return entries.filter((e) => (!e.visibleIf || e.visibleIf(settings)) && (!e.platforms || e.platforms.includes(platform)))
 }
 
 /** Blocks that lead their category (the theme preview heads Appearance). */
@@ -106,7 +106,7 @@ export function SettingsApp() {
   const searching = query.trim().length > 0
   const groups = useMemo(() => {
     if (!settings) return []
-    const vis = visible(ALL_ENTRIES, settings)
+    const vis = visible(ALL_ENTRIES, settings, platform)
     if (searching) return searchEntries(vis, query)
     return CATEGORIES.filter((c) => c.id === category).map((c) => ({ category: c.id, entries: orderFor(c.id, vis.filter((e) => e.category === c.id)) }))
   }, [settings, query, searching, category])

@@ -97,6 +97,8 @@ export interface Entry {
   control: Control
   /** Hide the row unless this holds (e.g. custom search template). */
   visibleIf?: (s: Settings) => boolean
+  /** Hide the row on other platforms (`process.platform` / `browserAPI.platform` values). */
+  platforms?: readonly string[]
 }
 
 // ── builders ────────────────────────────────────────────────────────────────
@@ -121,11 +123,12 @@ interface Def {
   description: string
   keywords?: string[]
   visibleIf?: Entry['visibleIf']
+  platforms?: Entry['platforms']
 }
 
 const REG: Entry[] = []
 function add(path: string, category: CategoryId, d: Def, control: Control): void {
-  REG.push({ id: path, category, label: d.label, description: d.description, keywords: d.keywords ?? [], control, visibleIf: d.visibleIf })
+  REG.push({ id: path, category, label: d.label, description: d.description, keywords: d.keywords ?? [], control, visibleIf: d.visibleIf, platforms: d.platforms })
 }
 const toggle = (path: string, c: CategoryId, d: Def, invert = false) => add(path, c, d, { kind: 'toggle', invert })
 const segmented = (path: string, c: CategoryId, d: Def, labels: Record<string, string>) =>
@@ -180,8 +183,8 @@ slider('appearance.glass.blur', 'appearance', { label: 'Glass blur', description
 slider('appearance.glass.tintOpacity', 'appearance', { label: 'Glass tint', description: 'How much warm colour sits over the glass.', keywords: ['opacity', 'transparency'] }, { step: 0.01, format: pct })
 segmented('appearance.glass.overlayStyle', 'appearance', { label: 'Overlay style', description: 'Glass blurs the page behind menus; Solid uses an opaque card.', keywords: ['peek', 'palette', 'blur'] }, { glass: 'Glass', solid: 'Solid' })
 slider('appearance.glass.snapshotScale', 'appearance', { label: 'Overlay snapshot quality', description: 'Lower is faster; higher is sharper behind glass overlays.', keywords: ['performance', 'resolution', 'scale'] }, { step: 0.025, format: pct, ends: ['Faster', 'Sharper'] })
-select('appearance.glass.macVibrancy', 'appearance', { label: 'macOS window material', description: 'The system blur behind the window. macOS only.', keywords: ['mac', 'vibrancy', 'sidebar', 'under-window'] }, { sidebar: 'Sidebar', 'under-window': 'Under window' })
-select('appearance.glass.winMaterial', 'appearance', { label: 'Windows window material', description: 'The system material behind the window. Windows only.', keywords: ['windows', 'mica', 'acrylic'] }, { mica: 'Mica', acrylic: 'Acrylic' })
+select('appearance.glass.macVibrancy', 'appearance', { label: 'macOS window material', description: 'The system blur behind the window. macOS only.', keywords: ['mac', 'vibrancy', 'sidebar', 'under-window'], platforms: ['darwin'] }, { sidebar: 'Sidebar', 'under-window': 'Under window' })
+select('appearance.glass.winMaterial', 'appearance', { label: 'Windows window material', description: 'The system material behind the window. Windows only.', keywords: ['windows', 'mica', 'acrylic'], platforms: ['win32'] }, { mica: 'Mica', acrylic: 'Acrylic' })
 segmented('appearance.density', 'appearance', { label: 'Density', description: 'Row and tile height in the sidebar.', keywords: ['compact', 'spacing', 'size'] }, { compact: 'Compact', comfortable: 'Comfortable' })
 slider('appearance.pageInset', 'appearance', { label: 'Page inset', description: 'Gap around the page card. Zero runs the page edge to edge.', keywords: ['margin', 'padding', 'card', 'gap'] }, { step: 1, format: px })
 slider('appearance.radius', 'appearance', { label: 'Corner radius', description: 'Roundness of the page card, rows and dialogs.', keywords: ['rounded', 'corners'] }, { step: 1, format: px })
