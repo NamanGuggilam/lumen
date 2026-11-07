@@ -213,7 +213,7 @@ export class EdgeMachine {
 
   /** Cursor is near this hidden edge (or a reveal is pending): warm the views up. */
   primed(): boolean {
-    if (this.effectiveMode === 'pinned' || this.revealed || !this.focused) return false
+    if (this.effectiveMode === 'pinned' || this.revealed) return false
     return this.dwellSince !== null || this.inColumn(this.cursor, PRIME_DISTANCE_PX)
   }
 
@@ -287,11 +287,13 @@ export class EdgeMachine {
       this.dwellSince = this.leftAt = null
     } else if (!this.revealed) {
       this.leftAt = null
-      const hot = this.focused && this.inColumn(this.cursor, t.hotZonePx)
+      // Lumen need not be the active app: resting at (or flicking to) the edge opens the sidebar either way
+      // (owner: it "doesn't open" right after using another app; the edge trace showed every miss was unfocused).
+      const hot = this.inColumn(this.cursor, t.hotZonePx)
       // Heading for the edge and already close (or just flew out through it): reveal now, before the thin strip.
       const zone = Math.max(t.hotZonePx, t.approachZonePx ?? 0)
       const slidingNow = this.along >= SLIDE_MIN_PX_PER_MS && this.along > 2 * Math.max(0, this.approach)
-      const heading = this.focused && !slidingNow && this.approach >= t.flickPxPerMs
+      const heading = !slidingNow && this.approach >= t.flickPxPerMs
       const near =
         this.inColumn(this.cursor, zone) ||
         (this.cursor === null && this.lastSeen !== null && this.lastSeen.y >= 0 && this.lastSeen.y <= this.size.height && this.edgeDistance(this.lastSeen) <= zone)

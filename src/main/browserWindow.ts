@@ -1600,7 +1600,8 @@ export class BrowserWindowController {
       capture = { x: f.x - contentRect.x, y: 0, width: f.width, height: f.height }
       contentRect = { x: 0, y: 0, width: f.width, height: f.height }
     }
-    const seq = this.overlayHost.open(kind)
+    // The floating sidebar can open while another app is active (hover): show it without taking focus from that app.
+    const seq = this.overlayHost.open(kind, kind === 'sidebar' && !this.win.isFocused() ? { focus: false } : {})
     this.overlayPrimed = false
     this.pendingOpen = { seq, t0 }
     this.layout()

@@ -1,5 +1,9 @@
 # Changelog
 
+## The sidebar opens even when Lumen isn't the active app (2026-11-07)
+
+- The edge trace showed every missed open after the overshoot fix happened while another app was in front (e.g. a dozen tries at the left edge 16:43–16:45 right after typing elsewhere). The edge machine no longer requires window focus to reveal or prime; the floating sidebar then opens WITHOUT taking focus from the other app. Verified with the real cursor and Finder frontmost. Unit test updated ("reveals even when Lumen is not the active app").
+
 ## Read Later in the right panel; change a Space icon from its header (2026-11-07)
 
 - **Read Later:** ⇧⌘D (`tab.readLater`, "Save to Read Later") or the tab menu saves the page; a toast confirms. The right panel has a built-in **Read Later** panel (bookmark icon, last in the strip; never stored with the user's panels, id `read-later`) drawn by the panel frame itself: saved pages with favicon, title and site, newest at the bottom; click opens it in a new tab, x removes it. Stored in the kv table (`read_later`, max 500, http(s) only); private Spaces are never saved. `src/shared/readLater.ts` (pure, tested), `AppCore.saveReadLater/removeReadLater`, panel channels `panel:readLaterOpen/Remove`, UI `src/renderer/src/panel/ReadLater.tsx` (+ gallery). `readLater.spec.ts`.

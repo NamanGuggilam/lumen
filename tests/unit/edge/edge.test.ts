@@ -134,14 +134,11 @@ describe('edge reveal', () => {
     expect(c.view('left')).toMatchObject({ visible: true, floating: false, mode: 'pinned' })
   })
 
-  it('unfocused window does not reveal', () => {
+  it('reveals even when Lumen is not the active app (resting at the edge)', () => {
     const { st, c, run } = setup()
     st.focused = false
     st.cursor = L_EDGE
-    run(500)
-    expect(c.view('left').visible).toBe(false)
-    st.focused = true
-    run(130)
+    run(200)
     expect(c.view('left').visible).toBe(true)
   })
 
