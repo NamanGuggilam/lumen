@@ -7,6 +7,7 @@ import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
 import { urlForOpenedFile } from './externalFiles'
 import { applyAppIcon, appIconDir, currentAppIcon } from './appIcon'
 import { applyChromeIdentity } from './compat/uaOverride'
+import { systemAcceptLanguages } from './compat/languages'
 import { profileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
 import { INTERNAL_PARTITION } from './views/liveTab'
@@ -61,7 +62,8 @@ setUaPolicy({
 // UA string, Sec-CH-UA* headers (incl. Accept-CH high-entropy) and navigator.userAgentData from one place.
 // Lumen's own UI (default + internal partitions) is left alone.
 app.on('web-contents-created', (_e, wc) => {
-  if (isWebSession(wc.session)) applyChromeIdentity(wc, { userAgent: app.userAgentFallback, hints: chromeHintsPayload, platform: process.platform }, (m) => console.warn(m))
+  if (isWebSession(wc.session))
+    applyChromeIdentity(wc, { userAgent: app.userAgentFallback, hints: chromeHintsPayload, platform: process.platform, acceptLanguage: systemAcceptLanguages() }, (m) => console.warn(m))
 })
 
 process.on('uncaughtException', (err) => console.error('[main] uncaught', err))
@@ -152,7 +154,11 @@ void app.whenReady().then(async () => {
   // Lumen's own UI also makes requests sites see (the sidebar loads favicons; internal pages too), so those
   // sessions send the same Chrome UA and client hints as web pages. They get no ad blocker, downloads or permissions.
   const ua = getUaPolicy()
-  if (ua) for (const s of [session.defaultSession, session.fromPartition(INTERNAL_PARTITION)]) configureSessionUserAgent(s, ua)
+  if (ua)
+    for (const s of [session.defaultSession, session.fromPartition(INTERNAL_PARTITION)]) {
+      configureSessionUserAgent(s, ua)
+      s.setUserAgent(s.getUserAgent(), systemAcceptLanguages())
+    }
   // Ad & tracker blocking (network-level, per session; lists cached in userData, never blocks startup).
   blocker = new ContentBlocker({ cacheDir: join(app.getPath('userData'), 'adblock') })
   setSessionHooks((s, partition) => {

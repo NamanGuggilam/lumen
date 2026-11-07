@@ -1,5 +1,6 @@
 import { desktopCapturer, session, webContents, type Session } from 'electron'
 import { AUTO_ALLOW, originOf } from '../shared/permissions'
+import { systemAcceptLanguages } from './compat/languages'
 import type { PermissionManager } from './privacy/permissionManager'
 import { configureSessionUserAgent, installRequestHeaders, type UaPolicy } from './compat/googleSignIn'
 
@@ -45,6 +46,8 @@ export function getSession(partition: string): Session {
   configured.add(s)
 
   if (uaPolicy) configureSessionUserAgent(s, uaPolicy, partition)
+  // Session-level Accept-Language (covers workers and anything the per-tab CDP override doesn't).
+  s.setUserAgent(s.getUserAgent(), systemAcceptLanguages())
   sessionHooks?.(s, partition)
   s.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (AUTO_ALLOW.has(permission)) return callback(true)

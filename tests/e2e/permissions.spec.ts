@@ -154,3 +154,18 @@ test('a prompt raised while the overlay page is (re)loading is shown, not silent
   await click('.btn-secondary')
   await expect.poll(() => result('n9')).toBe('denied')
 })
+
+test('notifications: Allow makes permission + permissions.query "granted" and a site can create a Notification', async () => {
+  await ev(`(w, core) => core.db.raw.prepare("DELETE FROM site_permissions").run()`)
+  await request('n10', NOTIFY)
+  await expectPrompt()
+  await inOverlay(`document.querySelector('.perm-remember input').click()`)
+  await click('.btn-primary')
+  await expect.poll(() => result('n10')).toBe('granted')
+  expect(await inPage('Notification.permission')).toBe('granted')
+  expect(await inPage(`navigator.permissions.query({ name: 'notifications' }).then((s) => s.state)`)).toBe('granted')
+  // Electron hands web notifications to the OS presenter; OS delivery is not observable (macOS refuses an
+  // unsigned dev build). Creating one must not throw or error the page.
+  const created = await inPage(`new Promise((res) => { try { const n = new Notification('Lumen test'); n.onerror = () => res('error'); setTimeout(() => res('ok'), 300) } catch (e) { res('throw ' + e) } })`)
+  expect(created).toBe('ok')
+})
