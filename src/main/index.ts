@@ -11,6 +11,8 @@ import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
 import { ShortcutDispatcher } from './shortcuts'
+import { installCertificateHandler } from './net/certGate'
+import { handleChildProcessGone } from './net/uiRecovery'
 
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
 
@@ -34,6 +36,12 @@ process.on('uncaughtException', (err) => console.error('[main] uncaught', err))
 process.on('unhandledRejection', (err) => console.error('[main] unhandled rejection', err))
 
 const windows = new Set<BrowserWindowController>()
+
+// Certificates: reject by default; only the warning page's "Proceed anyway" can allow one (session, in memory).
+installCertificateHandler()
+// A GPU (or other child) process dying must not take the window down: log it and repaint.
+app.on('child-process-gone', (_e, details) => handleChildProcessGone(details, () => windows.forEach((w) => w.repaintAll())))
+
 const focused = () => [...windows].find((w) => w.win.isFocused()) ?? [...windows][0] ?? null
 
 let core: AppCore

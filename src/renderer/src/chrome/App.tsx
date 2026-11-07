@@ -5,6 +5,7 @@ import { EdgeHint } from '../edge/EdgeHint'
 import { useSidebarActions } from '../sidebarActions'
 import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
+import { ErrorCard } from './ErrorCard'
 import { Greeting } from './Greeting'
 import { Sidebar } from './sidebar'
 import { SplitFrames } from './split/SplitFrames'
@@ -92,6 +93,16 @@ export function App() {
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
           <div className="page-card">
+            {active?.loadError && !active.crashed && (
+              <ErrorCard
+                error={active.loadError}
+                actions={{
+                  retry: () => api.invoke('tab:reload', {}),
+                  back: () => api.invoke('tab:errorBack', {}),
+                  proceed: () => api.invoke('tab:certProceed', {}),
+                }}
+              />
+            )}
             {active?.crashed && (
               <div className="card-message">
                 <div className="card-title serif">This tab stopped working</div>

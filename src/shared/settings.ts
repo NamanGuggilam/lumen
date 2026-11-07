@@ -169,6 +169,14 @@ export const SettingsSchema = z.object({
       askWhereToSave: z.boolean().default(false),
     })
     .prefault({}),
+  network: z
+    .object({
+      /** Offline error page: quietly retry when the connection comes back. */
+      autoRetryOffline: z.boolean().default(true),
+      /** How often (seconds) to check for the connection while an offline page is showing. */
+      offlinePollSeconds: z.number().int().min(1).max(60).default(3),
+    })
+    .prefault({}),
   developer: z
     .object({
       /** Dev-only: every animation runs 10× slower so it can be inspected. */

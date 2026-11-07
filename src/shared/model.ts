@@ -5,6 +5,7 @@
  * coordination: every layer depends on these shapes.
  */
 import type { Settings } from './settings'
+import type { LoadErrorInfo } from './netError'
 
 export type ID = string
 
@@ -88,7 +89,12 @@ export interface TabRuntime {
   canGoBack: boolean
   canGoForward: boolean
   crashed: boolean
+  /** Main-frame load failure shown as an error page (native view hidden). Cleared on the next good navigation. */
+  loadError?: LoadErrorInfo | null
 }
+
+/** The native view is hidden and the chrome draws a card instead (crash or load error). */
+export const showsCard = (r: Pick<TabRuntime, 'crashed' | 'loadError'>): boolean => r.crashed || !!r.loadError
 
 export type TabView = Tab & TabRuntime
 

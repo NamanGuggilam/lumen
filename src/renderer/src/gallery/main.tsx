@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
+import { ErrorSection } from './sections/ErrorSection'
 import { EdgeSection } from './sections/EdgeSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
@@ -156,6 +157,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Snooze">
         <SnoozeSection />
+      </Section>
+
+      <Section title="Error pages">
+        <ErrorSection />
       </Section>
 
       <Section title="Split view">

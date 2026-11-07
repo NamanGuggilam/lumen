@@ -1,5 +1,5 @@
 import type { View, WebContentsView } from 'electron'
-import type { ID, Tab } from '../../shared/model'
+import { showsCard, type ID, type Tab } from '../../shared/model'
 import type { Rect } from '../../shared/ipc'
 import { LiveTab, type LiveTabCallbacks } from './liveTab'
 
@@ -108,7 +108,7 @@ export class ViewManager {
       }
       this.lastRect.set(id, rect)
       lt.view.setBorderRadius(radius)
-      lt.view.setVisible(!lt.runtime.crashed)
+      lt.view.setVisible(!showsCard(lt.runtime))
     }
     this.attached = new Set([...want].filter((id) => this.live.has(id)))
   }

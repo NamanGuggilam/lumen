@@ -120,6 +120,10 @@ export interface InvokeMap {
   'tab:back': [{ tabId?: string }, void]
   'tab:forward': [{ tabId?: string }, void]
   'tab:reload': [{ tabId?: string }, void]
+  /** Certificate warning page: allow this host + certificate for this session and reload. */
+  'tab:certProceed': [{ tabId?: string }, void]
+  /** Error page "Go back": back if possible, else a blank page. */
+  'tab:errorBack': [{ tabId?: string }, void]
   'tab:stop': [{ tabId?: string }, void]
   'overlay:close': [void, void]
   'overlay:painted': [{ seq: number }, void]
@@ -216,6 +220,8 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'tab:back',
   'tab:forward',
   'tab:reload',
+  'tab:certProceed',
+  'tab:errorBack',
   'tab:stop',
   'overlay:close',
   'overlay:painted',
