@@ -38,7 +38,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
     createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle {
       const view = new WebContentsView({
         webPreferences: {
-          partition: PANELS_PARTITION, // shared across all Spaces
+          partition: def.partition ?? PANELS_PARTITION, // shared across all Spaces (extension side panels use their profile's)
           preload: d.mediaPreload,
           sandbox: true,
           contextIsolation: true,
@@ -49,7 +49,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
           // plugins / EME are left at their defaults: Widevine (castLabs ECS) must stay available
         },
       })
-      getSession(PANELS_PARTITION) // apply Lumen's permission policy once
+      getSession(def.partition ?? PANELS_PARTITION) // apply Lumen's permission policy once
       view.setBackgroundColor('#ffffff')
       d.onView?.(view)
       const wc = view.webContents

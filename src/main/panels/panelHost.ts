@@ -194,6 +194,20 @@ export class PanelHost {
     return { ...def }
   }
 
+  /** An extension's side panel (chrome.sidePanel.open): shown in the right panel, in the extension's session, never saved. */
+  addTransient(url: string, title: string, partition: string): PanelDef {
+    const existing = this.defs.find((d) => d.partition === partition && d.url === url)
+    if (existing) {
+      this.select(existing.id)
+      return { ...existing }
+    }
+    const def: PanelDef = { id: this.uid(), title, url, order: this.defs.length, kind: 'web', partition }
+    this.defs.push(def)
+    this.select(def.id)
+    this.afterChange()
+    return { ...def }
+  }
+
   /** Bring music back after every music panel was removed (the chosen services, or Spotify). */
   addMusic(): PanelDef {
     const existing = this.defs.find((d) => d.kind === 'music')
@@ -479,7 +493,7 @@ export class PanelHost {
     this.defs.forEach((d, i) => (d.order = i))
   }
   private persist(): void {
-    this.o.store.save(this.list())
+    this.o.store.save(this.list().filter((d) => !d.partition))
   }
   private afterChange(): void {
     this.persist()

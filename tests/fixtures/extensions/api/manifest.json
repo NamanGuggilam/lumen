@@ -1,0 +1,5 @@
+{ "manifest_version": 3, "name": "Lumen fixture api", "version": "1.0",
+  "permissions": ["identity", "fontSettings", "nativeMessaging", "sidePanel", "webRequest"],
+  "optional_permissions": ["bookmarks"], "host_permissions": ["http://127.0.0.1/*"],
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "bg.js" } }

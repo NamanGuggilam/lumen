@@ -13,6 +13,8 @@ import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads 
 import { PermissionStore } from './privacy/permissions'
 import { PermissionManager } from './privacy/permissionManager'
 import { originOf } from '../shared/permissions'
+import { installTestFixtureExtensions, setFixtureWindowProvider } from './extensions/testLoader'
+import { setPermissionPromptSink } from './extensions/permissionBroker'
 import { getSession, getUaPolicy, isWebSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
@@ -139,6 +141,7 @@ void app.whenReady().then(async () => {
   blocker = new ContentBlocker({ cacheDir: join(app.getPath('userData'), 'adblock') })
   setSessionHooks((s, partition) => {
     blocker?.attach(s)
+    installTestFixtureExtensions(s, partition) // LUMEN_TEST + LUMEN_EXT_FIXTURES only
     configureDownloads(s, () => core.settings, { defaultDirectory: () => app.getPath('downloads'), partition, onItem: (item, p) => downloads.track(item, p) })
   })
   core = new AppCore({
@@ -150,6 +153,13 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+  setFixtureWindowProvider(() => focused())
+  // chrome.permissions.request prompts go to the active window's overlay (the UI draws the card).
+  setPermissionPromptSink((p) => {
+    const w = focused()
+    if (!w) return false
+    w.pushExtensionPermission(p)
+  })
   // Profiles (Phase 7): interim 1:1 Space→profile mapping until the Profiles model replaces it.
   setProfileRegistry(interimProfileRegistry(() => core.model.spaces))
   const permissionStore = new PermissionStore(core.db.raw)

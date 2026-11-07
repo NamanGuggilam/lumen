@@ -4,6 +4,8 @@ import type { Session } from 'electron'
 import { ElectronBlocker, Request, adsAndTrackingLists, type Fetch } from '@ghostery/adblocker-electron'
 import { PageBlockCounter } from './siteInfo'
 import { hostMatchesException, hostOfUrl, normalizeExceptions } from './hosts'
+import { getRequestHooks } from './requestHooks'
+import { mergeBeforeRequest } from '../../shared/webRequestMerge'
 
 export interface BlockerStatus {
   enabled: boolean
@@ -175,7 +177,14 @@ export class ContentBlocker {
     if (this.attached.has(session)) return
     this.attached.add(session)
     session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-      callback(this.decide(details as unknown as RequestDetails))
+      const own = details as unknown as RequestDetails
+      // Extensions act first (Phase 7b); the blocker then judges either the original URL or the redirect target.
+      const ext = getRequestHooks(session)?.beforeRequest(details)
+      if (!ext) return callback(this.decide(own))
+      void ext.then(
+        (r) => callback(mergeBeforeRequest(r, details.url, (u) => this.decide(u === details.url ? own : { ...own, url: u }))),
+        () => callback(this.decide(own)),
+      )
     })
   }
 

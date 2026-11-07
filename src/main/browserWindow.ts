@@ -1311,6 +1311,17 @@ export class BrowserWindowController {
     m.createTab({ url })
   }
 
+  /** chrome.sidePanel.open: show an extension page in the right panel (revealing it if hidden). */
+  showExtensionPanel(url: string, title: string, partition: string): void {
+    this.panels.addTransient(url, title, partition)
+    if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
+  }
+
+  /** chrome.permissions.request card (null dismisses). The overlay UI draws it; the answer comes via 'extensions:respondPermission'. */
+  pushExtensionPermission(p: import('../shared/extensions').ExtensionPermissionPrompt | null): void {
+    if (!this.win.isDestroyed()) this.send(this.overlay, 'extensions:permissionPrompt', p)
+  }
+
   /** Download list push: chrome (sidebar indicator) and any open internal page (lumen://downloads). */
   pushDownloads(payload: import('../shared/downloads').DownloadsPayload): void {
     if (this.win.isDestroyed()) return

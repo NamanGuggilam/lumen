@@ -1,6 +1,8 @@
 import type { Session } from 'electron'
 import type { UaDataPayload } from '../../shared/googleIdentity'
 import { withPrivacySignals } from '../privacy/signals'
+import { getRequestHooks } from '../privacy/requestHooks'
+import { fromChromeResponseHeaders, restoreIdentityHeaders, toChromeHeaders, fromChromeRequestHeaders } from '../../shared/webRequestMerge'
 import { AcceptChStore, withChromeHints } from './hintsPolicy'
 import { rewriteRequestHeaders, type GoogleSignInMode } from './userAgent'
 
@@ -38,8 +40,22 @@ export function configureSessionUserAgent(s: Session, p: UaPolicy, partition?: s
   acceptCh.set(s, store)
   // Accept-CH opt-ins come from top-level navigation responses. Nothing else in Lumen uses onHeadersReceived.
   s.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, callback) => {
+    // Accept-CH is read from what the server sent (Lumen's identity logic does not depend on extension edits).
     if (details.resourceType === 'mainFrame') store.recordResponse(details.url, details.responseHeaders)
-    callback({})
+    const ext = getRequestHooks(s)?.headersReceived(details)
+    if (!ext) return callback({})
+    void ext.then(
+      (r) => {
+        if (r.cancel) return callback({ cancel: true })
+        if (r.redirectUrl) {
+          const h = fromChromeResponseHeaders((r.responseHeaders ?? toChromeHeaders(details.responseHeaders)).filter((x) => x.name.toLowerCase() !== 'location'))
+          h['Location'] = [r.redirectUrl]
+          return callback({ responseHeaders: h, statusLine: 'HTTP/1.1 302 Found' })
+        }
+        callback(r.responseHeaders ? { responseHeaders: fromChromeResponseHeaders(r.responseHeaders) } : {})
+      },
+      () => callback({}),
+    )
   })
   installRequestHeaders(s, p)
 }
@@ -61,13 +77,26 @@ export function clearAcceptCh(s: Session): void {
 export function installRequestHeaders(s: Session, p: UaPolicy): void {
   const store = acceptCh.get(s) ?? new AcceptChStore()
   s.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
+    // Extensions go first; whatever they do, the identity pass below runs LAST and wins (UA, client hints, ...).
+    const ext = getRequestHooks(s)?.beforeSendHeaders(details)
+    if (!ext) return callback(finish(details, details.requestHeaders))
+    void ext.then(
+      (r) => {
+        if (r.cancel) return callback({ cancel: true })
+        const edited = r.requestHeaders ? restoreIdentityHeaders(details.requestHeaders, fromChromeRequestHeaders(r.requestHeaders)) : details.requestHeaders
+        callback(finish(details, edited))
+      },
+      () => callback(finish(details, details.requestHeaders)),
+    )
+  })
+  function finish(details: Electron.OnBeforeSendHeadersListenerDetails, base: Record<string, string>): Electron.BeforeSendResponse {
     const top = details.resourceType === 'mainFrame' ? null : topLevelUrl(details)
     const requested = store.forRequest(details.url, top, details.resourceType === 'mainFrame')
-    let headers = withChromeHints(details.requestHeaders, details.url, p.hints, requested)
+    let headers = withChromeHints(base, details.url, p.hints, requested)
     if (onGoogleSignInHost(details.url))
       headers = rewriteRequestHeaders(headers, { url: details.url, compat: p.compat(), platform: p.platform, mode: p.mode(), hints: p.hints, chromeUA: p.chromeUA })
-    callback({ requestHeaders: withPrivacySignals(headers, p.doNotTrack()) })
-  })
+    return { requestHeaders: withPrivacySignals(headers, p.doNotTrack()) }
+  }
 }
 
 /** URL of the top-level page a request belongs to (frame tree first, then the WebContents). */
