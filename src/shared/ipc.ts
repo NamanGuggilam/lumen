@@ -226,6 +226,8 @@ export interface InvokeMap {
 /** Main → renderer push channels. */
 export interface EventMap {
   'state:update': UiState
+  /** Main asks the sidebar UI to open one of its editors (from a menu shortcut or command). */
+  'sidebar:intent': { kind: 'newSpace' | 'newFolder' | 'editSpace' | 'renameTab' | 'renameFolder'; spaceId?: ID; tabId?: ID; folderId?: ID }
   'overlay:show': OverlayShowPayload
   'overlay:snapshot': OverlaySnapshot
   'overlay:hide': void
@@ -376,7 +378,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'onboarding:finish',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame']
 
 export interface BrowserAPI {
   platform: string
