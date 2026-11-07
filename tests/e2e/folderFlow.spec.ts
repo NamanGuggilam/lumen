@@ -40,7 +40,11 @@ test('new folder receives new pages; dragging a page onto a folder puts it insid
     // Press and start dragging, then aim at the folder where it is NOW (the list can shift once a drag starts).
     await ev(`async (w) => {
       const wc = w.chrome.webContents
-      const f = ${JSON.stringify(pts.from)}
+      void ${JSON.stringify(pts.from)}
+      await new Promise((r) => setTimeout(r, 300)) // let the list settle (the folder just gained a page)
+      const f = await wc.executeJavaScript("(() => { const r = document.querySelector('.sb-cur [data-dnd-row=\\"${loose}\\"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()")
+      wc.sendInputEvent({ type: 'mouseMove', x: Math.round(f.x), y: Math.round(f.y) })
+      await new Promise((r) => setTimeout(r, 50))
       wc.sendInputEvent({ type: 'mouseDown', x: Math.round(f.x), y: Math.round(f.y), button: 'left', clickCount: 1 })
       for (let i = 1; i <= 4; i++) {
         await new Promise((r) => setTimeout(r, 20))
@@ -52,8 +56,15 @@ test('new folder receives new pages; dragging a page onto a folder puts it insid
         await new Promise((r) => setTimeout(r, 20))
         wc.sendInputEvent({ type: 'mouseMove', x: Math.round(t.x), y: Math.round(f.y - 16 + ((t.y - f.y + 16) * i) / 10), button: 'left', modifiers: ['leftButtonDown'] })
       }
-      await new Promise((r) => setTimeout(r, 80))
-      wc.sendInputEvent({ type: 'mouseUp', x: Math.round(t.x), y: Math.round(t.y), button: 'left', clickCount: 1 })
+      // Hold over the folder until it shows as the drop target (re-aim if the list moved), then release.
+      let at = t
+      for (let i = 0; i < 25; i++) {
+        await new Promise((r) => setTimeout(r, 40))
+        if (await wc.executeJavaScript("!!document.querySelector('.sb-cur .sb-folder.drop-into')")) break
+        at = await wc.executeJavaScript("(() => { const r = document.querySelector('.sb-cur [data-dnd-row=\\"${folderId}\\"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()")
+        wc.sendInputEvent({ type: 'mouseMove', x: Math.round(at.x), y: Math.round(at.y) + (i % 2), button: 'left', modifiers: ['leftButtonDown'] })
+      }
+      wc.sendInputEvent({ type: 'mouseUp', x: Math.round(at.x), y: Math.round(at.y), button: 'left', clickCount: 1 })
     }`)
     await expect.poll(() => ev<string | null>(`(w, core) => core.model.getTab(${JSON.stringify(loose)}).folderId`)).toBe(folderId)
 

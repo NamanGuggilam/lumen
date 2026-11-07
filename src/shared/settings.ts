@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 27
+export const SETTINGS_VERSION = 28
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -131,7 +131,8 @@ export const SettingsSchema = z.object({
     .object({
       /** ⌘W: 'done' moves the tab to the Archive (restorable); 'close' discards it. */
       closeBehavior: z.enum(['done', 'close']).default('done'),
-      newTabPosition: z.enum(['top', 'bottom']).default('top'),
+      /** Where a new tab lands in the list (and in a folder): the end, like SigmaOS (owner's choice). */
+      newTabPosition: z.enum(['top', 'bottom']).default('bottom'),
       discardAfterMin: z.number().min(1).nullable().default(30),
       restoreOnLaunch: z.boolean().default(true),
       /** Two-finger swipe on a page goes back / forward (when the page itself can't scroll that way). */
@@ -373,6 +374,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
     if (sidebar.spaceIconStyle === 'circle') sidebar.spaceIconStyle = 'icon'
     return { ...s, sidebar, version: 27 }
+  },
+  // v27 → v28: new tabs open at the bottom of the list (owner: "the tab should open at the bottom"); the old default
+  // 'top' moves to it.
+  27: (s) => {
+    const tabs = { ...((s.tabs as Record<string, unknown>) ?? {}) }
+    if (tabs.newTabPosition === 'top') tabs.newTabPosition = 'bottom'
+    return { ...s, tabs, version: 28 }
   },
 }
 

@@ -15,7 +15,7 @@ function setup(n = 5) {
       const tab = model.createTab({ spaceId: space, url: `https://${c}.test/`, activate: false })
       return tab.id
     })
-  // newTabPosition defaults to the top: reorder so ids are in a..e order
+  // whatever newTabPosition is: reorder so ids are in a..e order
   ids.forEach((id, i) => model.moveTab(id, { index: i }))
   return { ...ctx, space, ids }
 }

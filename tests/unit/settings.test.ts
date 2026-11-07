@@ -90,6 +90,11 @@ describe('v18 -> v19', () => {
     expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'emoji' } }).sidebar.spaceIconStyle).toBe('icon')
     expect(loadSettings({ version: 18 }).sidebar.spaceIconStyle).toBe('icon') // then v26 -> v27
   })
+  it('v27 -> v28: new tabs open at the bottom (old default top moves; the new default is bottom)', () => {
+    expect(loadSettings({ version: 27, tabs: { newTabPosition: 'top' } }).tabs.newTabPosition).toBe('bottom')
+    expect(loadSettings({ version: 28, tabs: { newTabPosition: 'top' } }).tabs.newTabPosition).toBe('top')
+    expect(DEFAULT_SETTINGS.tabs.newTabPosition).toBe('bottom')
+  })
   it('v26 -> v27: circles become SigmaOS-style line icons (the new default)', () => {
     expect(loadSettings({ version: 26, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('icon')
     expect(loadSettings({ version: 27, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('circle')

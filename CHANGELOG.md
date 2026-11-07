@@ -1,5 +1,10 @@
 # Changelog
 
+## New tabs open at the bottom (2026-11-07)
+
+- Owner: "every time I open a new tab, it opens to the top. The tab should open at the bottom." `tabs.newTabPosition` now defaults to `bottom` (settings v28 moves the old default `top` over; a later explicit choice of top in Settings is kept). Applies to the list and to folders. Subpages still sit right under the page that opened them.
+- `folderFlow.spec.ts` measures the drag start right before pressing (it was flaky when the list re-rendered).
+
 ## Links open as subpages of the page that opened them (2026-11-07)
 
 - Owner: Blackboard opened from myapps.microsoft.com should sit in the folder, below My Apps. Every page a link opens in a new tab (normal click, ⌘-click, `window.open`) is now the opener's subpage: directly under it, or right after it when the opener is itself a subpage, so it stays in the opener's folder. Snoozed openers, Pinned-tile tabs and the Inbox still open a normal tab. Setting: Tabs → "Links open as subpages" (`sidebar.subpagesOnCmdClick`). `linkSubpages.spec.ts`.
