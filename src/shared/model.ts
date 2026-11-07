@@ -202,13 +202,15 @@ export interface NowPlaying {
 
 export interface Toast {
   id: string
-  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId); 'info' → no action. */
-  kind: 'archived' | 'locked' | 'snoozed' | 'info'
+  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId); 'spaceDeleted' → "· Undo" (spaceId); 'info' → no action. */
+  kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'info'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
   /** 'locked': the tab that "Unlock" unlocks. */
   tabId?: ID
+  /** 'spaceDeleted': the Space that "Undo" restores (space:restore). */
+  spaceId?: ID
 }
 
 /** Everything the renderer needs, pushed on `state:update`. */

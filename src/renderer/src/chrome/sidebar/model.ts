@@ -1,4 +1,4 @@
-import type { Space, Tab, TabView } from '../../../../shared/model'
+import type { Folder, Space, Tab, TabView } from '../../../../shared/model'
 import { displayUrl } from '../../../../shared/url'
 
 export const TOAST_MS = 8000
@@ -16,31 +16,58 @@ export interface TreeNode {
   children: TabView[]
 }
 
+/** A folder with its top-level tabs (each with its subpages). */
+export interface FolderNode {
+  folder: Folder
+  nodes: TreeNode[]
+  /** Every tab inside, subpages included ("Mail (3 tabs)"). */
+  tabCount: number
+}
+
+/** One entry of the Tabs section: a loose tab (with subpages) or a folder. */
+export type TopItem = { kind: 'tab'; node: TreeNode } | { kind: 'folder'; node: FolderNode }
+
 export interface SpaceView {
   /** The Locked grid. */
   locked: TabView[]
-  /** Top-level unlocked tabs with their subpages. */
+  /** Top-level unlocked tabs that are not in a folder, with their subpages. */
   tree: TreeNode[]
+  /** The Tabs section in order: loose tabs and folders merged by `order` (a folder wins a tie). */
+  items: TopItem[]
 }
 
 /**
- * Locked grid + page tree for one Space. A tab only counts as a subpage when its parent is a top-level,
+ * Locked grid + Tabs section for one Space. A tab only counts as a subpage when its parent is a top-level,
  * unlocked tab of the same Space; anything else (stale parentId, depth > 2) is shown at the top level.
+ * A tab whose folder is missing (or that is locked) is shown as a loose tab.
  */
-export function buildSpaceView(data: { tabs: TabView[] }, spaceId: string): SpaceView {
+export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, spaceId: string): SpaceView {
   // Snoozed tabs are parked: never part of the tree (Phase 4).
   const tabs = data.tabs.filter((t) => t.spaceId === spaceId && t.snoozedUntil === undefined)
+  const folders = byOrder((data.folders ?? []).filter((f) => f.spaceId === spaceId))
+  const folderIds = new Set(folders.map((f) => f.id))
   const locked = byOrder(tabs.filter((t) => t.pinned))
   const loose = tabs.filter((t) => !t.pinned)
   const tops = new Set(loose.filter((t) => !t.parentId).map((t) => t.id))
   const isChild = (t: TabView) => !!t.parentId && tops.has(t.parentId)
-  return {
-    locked,
-    tree: byOrder(loose.filter((t) => !isChild(t))).map((tab) => ({
-      tab,
-      children: byOrder(loose.filter((c) => isChild(c) && c.parentId === tab.id)),
-    })),
-  }
+  const node = (tab: TabView): TreeNode => ({
+    tab,
+    children: byOrder(loose.filter((c) => isChild(c) && c.parentId === tab.id)),
+  })
+  const topTabs = loose.filter((t) => !isChild(t))
+  const inFolder = (t: TabView) => !!t.folderId && folderIds.has(t.folderId)
+  const tree = byOrder(topTabs.filter((t) => !inFolder(t))).map(node)
+  const folderNodes: FolderNode[] = folders.map((folder) => {
+    const nodes = byOrder(topTabs.filter((t) => t.folderId === folder.id)).map(node)
+    return { folder, nodes, tabCount: nodes.reduce((n, x) => n + 1 + x.children.length, 0) }
+  })
+  const items: TopItem[] = [
+    ...folderNodes.map((node): TopItem & { order: number } => ({ kind: 'folder', node, order: node.folder.order })),
+    ...tree.map((node): TopItem & { order: number } => ({ kind: 'tab', node, order: node.tab.order })),
+  ]
+    .sort((a, b) => a.order - b.order)
+    .map(({ order: _o, ...item }) => item as TopItem)
+  return { locked, tree, items }
 }
 
 /** Title the user sees: custom title, else the page title. */
@@ -48,14 +75,30 @@ export function displayTitle(tab: Pick<Tab, 'title' | 'url' | 'customTitle'>): s
   return tab.customTitle?.trim() || tabLabel(tab)
 }
 
-/** Whether `tab` can become a subpage of the previous top-level sibling (indent). */
+/** Whether `tab` can become a subpage of the previous sibling in its container (indent). */
 export function canIndent(view: SpaceView, tabId: string): boolean {
-  const i = view.tree.findIndex((n) => n.tab.id === tabId)
-  return i > 0 && view.tree[i]!.children.length === 0
+  const i = view.items.findIndex((x) => x.kind === 'tab' && x.node.tab.id === tabId)
+  if (i >= 0) {
+    const it = view.items[i]!
+    return i > 0 && view.items[i - 1]!.kind === 'tab' && it.kind === 'tab' && it.node.children.length === 0
+  }
+  for (const it of view.items) {
+    if (it.kind !== 'folder') continue
+    const j = it.node.nodes.findIndex((n) => n.tab.id === tabId)
+    if (j >= 0) return j > 0 && it.node.nodes[j]!.children.length === 0
+  }
+  return false
 }
 
 export const isSubpage = (view: SpaceView, tabId: string): boolean =>
-  view.tree.some((n) => n.children.some((c) => c.id === tabId))
+  view.items.some((it) => (it.kind === 'tab' ? [it.node] : it.node.nodes).some((n) => n.children.some((c) => c.id === tabId)))
+
+/** The folder holding a tab, if any. */
+export const folderOfTab = (view: SpaceView, tabId: string): Folder | undefined =>
+  view.items.find((it): it is Extract<TopItem, { kind: 'folder' }> => it.kind === 'folder' && it.node.nodes.some((n) => n.tab.id === tabId))?.node.folder
+
+/** "3 tabs" / "1 tab". */
+export const tabCountLabel = (n: number): string => `${n} ${n === 1 ? 'tab' : 'tabs'}`
 
 /** Compact "5m" / "3h" / "2d" style age for the Archive list. */
 export function relativeTime(then: number, now: number): string {
@@ -71,8 +114,9 @@ export function relativeTime(then: number, now: number): string {
 }
 
 export const inboxSpace = (spaces: Space[]): Space | undefined => spaces.find((s) => s.kind === 'inbox')
-/** Spaces listed in the Space row (everything but the Inbox). */
-export const normalSpaces = (spaces: Space[]): Space[] => spaces.filter((s) => s.kind !== 'inbox')
+/** Spaces listed in the Space rail (everything but the Inbox and Quick Search). */
+export const normalSpaces = (spaces: Space[]): Space[] => spaces.filter((s) => s.kind !== 'inbox' && s.kind !== 'quick')
+export const quickSpace = (spaces: Space[]): Space | undefined => spaces.find((s) => s.kind === 'quick')
 
 export function pinnedColumns(sidebarWidth: number): 3 | 4 {
   return sidebarWidth >= WIDE_SIDEBAR ? 4 : 3

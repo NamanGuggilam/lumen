@@ -1,14 +1,15 @@
-import { useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import type { TabView } from '../../../../shared/model'
-import { IconReturn, IconVolume, IconVolumeOff } from '../../icons'
+import { IconLock, IconReturn, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar } from './context'
 import { useHold } from './menu'
 import { displayTitle, faviconFor, isAwayFromHome, pinnedColumns } from './model'
 import { Favicon, RenameInput, moveToSpaceItem } from './parts'
 
 function Tile({ tab }: { tab: TabView }) {
-  const { snapshot, actions, drag, beginDrag, openMenu } = useSidebar()
-  const [renaming, setRenaming] = useState(false)
+  const { snapshot, actions, drag, beginDrag, openMenu, editing, setEditing } = useSidebar()
+  const renaming = editing?.kind === 'tab' && editing.id === tab.id
+  const setRenaming = (on: boolean) => setEditing(on ? { kind: 'tab', id: tab.id } : null)
   useHold('rename', renaming)
   const target = drag?.target?.zone === 'locked' ? drag.target : null
   const away = isAwayFromHome(tab)
@@ -43,14 +44,14 @@ function Tile({ tab }: { tab: TabView }) {
         if (!renaming) void actions.activateTab(tab.id)
       }}
       onKeyDown={(e) => {
-        if (renaming) return
+        if (renaming || e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           void actions.activateTab(tab.id)
-        } else if (e.key === 'F2') {
-          e.preventDefault()
-          setRenaming(true)
         }
+      }}
+      onDoubleClick={(e) => {
+        if (!(e.target as HTMLElement).closest('button,input')) setRenaming(true)
       }}
       onPointerDown={(e) => {
         if (!renaming) beginDrag(e, tab)
@@ -59,6 +60,8 @@ function Tile({ tab }: { tab: TabView }) {
         openMenu(e, [
           { label: 'Unlock', onSelect: () => actions.unlockTab(tab.id) },
           { label: 'Rename', onSelect: () => setRenaming(true) },
+          ...(tab.customTitle ? [{ label: 'Reset to site title', onSelect: () => actions.renameTab(tab.id, null) }] : []),
+          { label: 'Duplicate', onSelect: () => actions.duplicateTab(tab.id) },
           { label: 'Back to locked URL', disabled: !away, onSelect: () => actions.returnHome(tab.id) },
           moveToSpaceItem(snapshot, tab, actions),
           ...(snapshot.split?.tabIds.includes(tab.id)
@@ -72,6 +75,21 @@ function Tile({ tab }: { tab: TabView }) {
       }
     >
       <Favicon url={faviconFor(tab)} />
+      <span className="sb-tile-lock" aria-label="Locked" data-testid="lock-icon" title="Locked">
+        <IconLock />
+      </span>
+      <button
+        className="sb-tile-unlock"
+        tabIndex={-1}
+        title="Unlock"
+        aria-label="Unlock"
+        onClick={(e) => {
+          e.stopPropagation()
+          void actions.unlockTab(tab.id)
+        }}
+      >
+        <IconUnlock />
+      </button>
       {away && <span className="sb-away-dot" aria-label="Away from locked URL" />}
       {(tab.audible || tab.muted) && (
         <button
@@ -115,6 +133,8 @@ export function LockedGrid({ tabs }: { tabs: TabView[] }) {
   const cols = pinnedColumns(snapshot.sidebar.width)
 
   return (
+    <section className="sb-pinned-section" aria-label="Pinned" data-testid="pinned-section">
+    <div className="sb-section-head caps">Pinned</div>
     <div
       className={'sb-pinned no-drag' + (target?.edge === 'end' ? ' drop-end' : '') + (tabs.length === 0 ? ' empty' : '')}
       style={{ '--cols': cols } as CSSProperties}
@@ -127,5 +147,6 @@ export function LockedGrid({ tabs }: { tabs: TabView[] }) {
         <Tile key={tab.id} tab={tab} />
       ))}
     </div>
+    </section>
   )
 }

@@ -130,6 +130,10 @@
   /* ── layout ────────────────────────────────────────────────────── */
   --sidebar-pad: var(--space-3);
   --sidebar-top: 52px;
+  /* Space rail (far-left column of Space circles). main mirrors the width as SPACE_RAIL_PX. */
+  --rail-width: 48px;
+  --rail-dot: 22px; /* filled Space circle */
+  --rail-btn: 32px; /* hit area of a rail button */
   --row-height: 32px;
   --tile-size: 44px;
   --icon: 16px;

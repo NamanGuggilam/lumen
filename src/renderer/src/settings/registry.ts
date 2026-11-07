@@ -69,6 +69,8 @@ export type Control =
   | { kind: 'multi'; options: Option[] }
   | { kind: 'shortcut'; command: CommandId }
   | { kind: 'css' }
+  /** One of the installed extensions (or None): lists extensions:list. */
+  | { kind: 'extension' }
   | { kind: 'onboarding' }
   | { kind: 'section'; section: SectionId }
 
@@ -255,7 +257,7 @@ select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents
   chrome: 'Google Chrome',
 })
 
-add('extensions.passwordManagerId', 'extensions', { label: 'Password manager', description: 'The extension the Password Manager shortcut opens.', keywords: ['password', '1password', 'bitwarden', 'keychain', 'login'] }, { kind: 'text', placeholder: 'Extension id', maxLength: 64, mono: true })
+add('extensions.passwordManagerId', 'extensions', { label: 'Password manager', description: 'The extension the Password Manager shortcut opens.', keywords: ['password', '1password', 'bitwarden', 'keychain', 'login'] }, { kind: 'extension' })
 
 // ── Advanced ────────────────────────────────────────────────────────────────
 add('appearance.customCSS', 'advanced', { label: 'Custom CSS', description: 'Style Lumen’s own interface. Applies as you type.', keywords: ['stylesheet', 'theme', 'style', 'userstyle'] }, { kind: 'css' })

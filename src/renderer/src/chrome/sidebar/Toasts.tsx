@@ -9,7 +9,7 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -46,6 +46,20 @@ export function ToastCard({
             }}
           >
             Unlock
+          </button>
+        </>
+      )}
+      {toast.kind === 'spaceDeleted' && toast.spaceId && actions.restoreSpace && (
+        <>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button
+            className="link"
+            onClick={() => {
+              void actions.restoreSpace?.(toast.spaceId!)
+              void actions.dismissToast(toast.id)
+            }}
+          >
+            Undo
           </button>
         </>
       )}

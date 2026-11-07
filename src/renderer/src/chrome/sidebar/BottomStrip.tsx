@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArchivedTab } from '../../../../shared/model'
-import { IconArchive, IconInbox, IconSettings, IconSnooze } from '../../icons'
+import { IconArchive, IconSnooze } from '../../icons'
 import type { SnoozedItem } from './actions'
 import { wakeLabel } from './snooze'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
-import { ARCHIVE_FILTER_MS, faviconFor, inboxSpace, relativeTime, tabLabel } from './model'
+import { ARCHIVE_FILTER_MS, faviconFor, relativeTime, tabLabel } from './model'
 import { Favicon } from './parts'
 import { DownloadsIndicator } from './DownloadsIndicator'
 
@@ -143,30 +143,13 @@ function ArchivePopover({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** Bottom strip: Inbox (with a count) and Archive. */
+/** Bottom strip: Archive and the downloads indicator (Inbox and Settings live in the Space rail). */
 export function BottomStrip() {
-  const { snapshot, actions, drag } = useSidebar()
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const inbox = inboxSpace(snapshot.spaces)
-  const count = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id && t.snoozedUntil === undefined).length : 0
-  const over = !!inbox && drag?.target?.zone === 'space' && drag.target.spaceId === inbox.id
 
   return (
     <div className="sb-strip no-drag">
-      {inbox && (
-        <button
-          className={'sb-row sb-strip-btn' + (snapshot.activeSpaceId === inbox.id ? ' active' : '') + (over ? ' drop-into' : '')}
-          data-dnd-space={inbox.id}
-          onClick={() => actions.openInbox()}
-        >
-          <span className="sb-favicon">
-            <IconInbox />
-          </span>
-          <span className="sb-title">Inbox</span>
-          {count > 0 && <span className="sb-count tnum">{count}</span>}
-        </button>
-      )}
       <button
         className={'sb-row sb-strip-btn' + (open ? ' active' : '')}
         aria-haspopup="dialog"
@@ -179,9 +162,6 @@ export function BottomStrip() {
         <span className="sb-title">Archive</span>
       </button>
       <DownloadsIndicator />
-      <button className="icon-btn sb-gear" title="Settings (⌘,)" aria-label="Settings" onClick={() => actions.openSettings()}>
-        <IconSettings />
-      </button>
       {open && <ArchivePopover onClose={close} />}
     </div>
   )

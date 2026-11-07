@@ -9,7 +9,7 @@ import { useDraft } from './hooks'
 import { buildPatch, getAt } from './patch'
 import type { Entry } from './registry'
 import { assignShortcutPatch, findConflict } from './shortcuts'
-import { ShortcutRecorder } from './controls'
+import { ExtensionPicker, ShortcutRecorder } from './controls'
 
 const api = () => window.browserAPI
 
@@ -137,6 +137,8 @@ export function EntryControl({ entry, settings, platform }: { entry: Entry; sett
       return <MultiToggle values={(value as string[]) ?? []} options={c.options} label={label} onChange={(v) => setSetting(path, v)} />
     case 'list':
       return <ListEditor items={(value as string[]) ?? []} placeholder={c.placeholder} maxItems={c.maxItems} label={label} onChange={(v) => setSetting(path, v)} />
+    case 'extension':
+      return <ExtensionPicker value={String(value ?? '')} label={label} onChange={(v) => setSetting(path, v)} />
     case 'css':
       return <CssEditor value={String(value ?? '')} onChange={(v) => setSetting(path, v)} />
     case 'onboarding':

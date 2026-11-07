@@ -40,6 +40,8 @@ body,
 }
 .g-window .sb-root {
   -webkit-app-region: no-drag;
+  flex: none;
+  width: calc(var(--rail-width) + var(--space-16) * 4); /* the dock gives the real sidebar its width */
 }
 .g-rows {
   width: 280px;

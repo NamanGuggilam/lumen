@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconBack, IconClose, IconForward, IconGlobe, IconMax, IconMin, IconReload, IconBlocks, IconShield, IconStop } from '../../icons'
+import { IconGlobe } from '../../icons'
 import type { BrowserSnapshot, TabView } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
+import { folderOfTab, type SpaceView } from './model'
 import { snoozeChoices } from './snooze'
 
 export function Favicon({ url }: { url?: string }) {
@@ -13,62 +14,6 @@ export function Favicon({ url }: { url?: string }) {
     <span className="sb-favicon">
       {url && !failed ? <img src={url} alt="" draggable={false} onError={() => setFailed(true)} /> : <IconGlobe />}
     </span>
-  )
-}
-
-export function TopBar() {
-  const { snapshot, actions } = useSidebar()
-  const tab = snapshot.tabs.find((t) => t.id === snapshot.activeTabId)
-  return (
-    <header className="sb-top">
-      {snapshot.platform === 'darwin' ? (
-        <div className="sb-traffic" />
-      ) : (
-        <div className="sb-win no-drag">
-          <button className="icon-btn" title="Minimize" onClick={() => actions.windowControl('minimize')}>
-            <IconMin />
-          </button>
-          <button className="icon-btn" title="Maximize" onClick={() => actions.windowControl('maximize')}>
-            <IconMax />
-          </button>
-          <button className="icon-btn sb-win-close" title="Close" onClick={() => actions.windowControl('close')}>
-            <IconClose />
-          </button>
-        </div>
-      )}
-      <div className="sb-nav no-drag">
-        <button className="icon-btn" title="Back" disabled={!tab?.canGoBack} onClick={() => actions.back()}>
-          <IconBack />
-        </button>
-        <button className="icon-btn" title="Forward" disabled={!tab?.canGoForward} onClick={() => actions.forward()}>
-          <IconForward />
-        </button>
-        {tab?.loading ? (
-          <button className="icon-btn" title="Stop" onClick={() => actions.stop()}>
-            <IconStop />
-          </button>
-        ) : (
-          <button className="icon-btn" title="Reload" disabled={!tab} onClick={() => actions.reload()}>
-            <IconReload />
-          </button>
-        )}
-        <button className="icon-btn" title="Site info" aria-label="Site info" disabled={!tab} onClick={() => actions.openSiteInfo()}>
-          <IconShield />
-        </button>
-        <button
-          className="icon-btn"
-          title="Extensions"
-          aria-label="Extensions"
-          data-testid="ext-header-btn"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            void actions.openExtensionsMenu({ x: r.x, y: r.y, width: r.width, height: r.height })
-          }}
-        >
-          <IconBlocks />
-        </button>
-      </div>
-    </header>
   )
 }
 
@@ -84,7 +29,9 @@ export function ResizeHandle() {
       const el = e.currentTarget
       el.setPointerCapture(e.pointerId)
       const move = (ev: PointerEvent) => {
-        const width = side === 'left' ? ev.clientX : window.innerWidth - ev.clientX
+        // The handle sits on the tab column's inner edge; the rail is not part of `sidebar.width`.
+        const rail = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-width')) || 0
+        const width = (side === 'left' ? ev.clientX : window.innerWidth - ev.clientX) - rail
         cancelAnimationFrame(frame.current)
         frame.current = requestAnimationFrame(() => void actionsRef.current.setSidebarWidth(width))
       }
@@ -178,4 +125,24 @@ export function moveToSpaceItem(snapshot: BrowserSnapshot, tab: TabView, actions
       onSelect: () => actions.moveToSpace(tab.id, s.id),
     })),
   }
+}
+
+/** "Move to folder ▸": every folder of the tab's Space, plus "No folder" when it is in one. */
+export function moveToFolderItem(
+  folders: { id: string; name: string }[],
+  tab: TabView,
+  actions: SidebarActions,
+  view: SpaceView,
+): MenuItem {
+  const current = folderOfTab(view, tab.id)?.id ?? null
+  const targets = [
+    ...(current ? [{ label: 'No folder', onSelect: () => actions.moveTab(tab.id, { parentId: null, folderId: null, index: view.items.length }) }] : []),
+    ...folders
+      .filter((f) => f.id !== current)
+      .map((f) => ({
+        label: f.name || 'Untitled folder',
+        onSelect: () => actions.moveTab(tab.id, { parentId: null, folderId: f.id, index: 0 }),
+      })),
+  ]
+  return { label: 'Move to folder', disabled: targets.length === 0 || !!tab.parentId, onSelect: () => {}, submenu: targets }
 }

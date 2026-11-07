@@ -2,18 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import type { BrowserSnapshot } from '../../../../shared/model'
 import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
-import { SidebarCtx, type MenuItem, type SidebarCtxValue } from './context'
+import { SidebarCtx, type Editing, type EditorMode, type MenuItem, type SidebarCtxValue } from './context'
 import { useTabDrag } from './drag'
 import { BottomStrip } from './BottomStrip'
 import { LockedGrid } from './LockedGrid'
 import { ContextMenu } from './menu'
 import { SnoozePicker } from './SnoozePicker'
 import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
-import { Favicon, ResizeHandle, TopBar } from './parts'
+import { Favicon, ResizeHandle } from './parts'
+import { TabHeader } from './TabHeader'
+import { SpaceRail } from './SpaceRail'
+import { SpaceEditor } from './SpaceEditor'
 import { PageTree } from './PageTree'
-import { PinnedExtensions } from '../../extensions/PinnedExtensions'
-import { headerExtensions } from '../../extensions/store'
-import { SpaceRow } from './SpaceRow'
 import { createSwipeDetector } from './swipe'
 import './sidebar.css'
 
@@ -53,12 +53,15 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   const rootRef = useRef<HTMLElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
   const isFocused = useWindowFocus(focused)
-  const { state: drag, begin: beginDrag } = useTabDrag(rootRef, ghostRef, snapshot, actions)
+  const { state: drag, begin: beginDrag, beginFolder: beginFolderDrag } = useTabDrag(rootRef, ghostRef, snapshot, actions)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [picker, setPicker] = useState<{ tabId: string; x: number; y: number } | null>(null)
   const closePicker = useCallback(() => setPicker(null), [])
   const openSnoozePicker = useCallback((tabId: string, x: number, y: number) => setPicker({ tabId, x, y }), [])
+  const [editor, setEditor] = useState<EditorMode | null>(null)
+  const [editing, setEditing] = useState<Editing>(null)
+  const openSpaceEditor = useCallback((m: EditorMode) => setEditor(m), [])
   const openMenu = useCallback((e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault()
     e.stopPropagation()
@@ -72,8 +75,8 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   }
 
   // Two-finger swipe between Spaces.
-  const latest = useRef({ spaces, activeSpaceId, actions })
-  latest.current = { spaces, activeSpaceId, actions }
+  const latest = useRef({ spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId })
+  latest.current = { spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId }
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
@@ -92,6 +95,30 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
     return () => el.removeEventListener('wheel', onWheel)
   }, [sidebar.collapsed])
 
+  const newFolder = useCallback((tabIds?: string[]) => {
+    void Promise.resolve(latest.current.actions.createFolder(tabIds?.length ? { tabIds } : undefined)).then((id) => {
+      if (id) setEditing({ kind: 'folder', id })
+    })
+  }, [])
+
+  // Main asks for an editor (menu shortcuts and commands). Only the instance that is on screen reacts:
+  // the floating copy in the overlay stays mounted while closed.
+  useEffect(() => {
+    const api = window.browserAPI as typeof window.browserAPI | undefined // absent in the design gallery
+    if (!api?.on) return
+    return api.on('sidebar:intent', (i) => {
+      if (rootRef.current?.closest('.sidebar-float:not(.is-open)')) return
+      const cur = latest.current
+      if (i.kind === 'newSpace') setEditor({ kind: 'create' })
+      else if (i.kind === 'editSpace') setEditor({ kind: 'edit', id: i.spaceId ?? cur.activeSpaceId })
+      else if (i.kind === 'newFolder') newFolder()
+      else if (i.kind === 'renameTab') {
+        const id = i.tabId ?? cur.activeTabId
+        if (id) setEditing({ kind: 'tab', id })
+      } else if (i.kind === 'renameFolder' && i.folderId) setEditing({ kind: 'folder', id: i.folderId })
+    })
+  }, [newFolder])
+
   // A drag in progress keeps a floating sidebar open.
   const dragging = !!drag
   useEffect(() => {
@@ -101,11 +128,11 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   }, [dragging])
 
   const ctx = useMemo<SidebarCtxValue>(
-    () => ({ snapshot, actions, extensions, drag, beginDrag, openMenu, openSnoozePicker }),
-    [snapshot, actions, extensions, drag, beginDrag, openMenu, openSnoozePicker],
+    () => ({ snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, setEditing, openSpaceEditor, newFolder, openMenu, openSnoozePicker }),
+    [snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, openSpaceEditor, newFolder, openMenu, openSnoozePicker],
   )
   const space = spaces.find((s) => s.id === activeSpaceId) ?? spaces[0]
-  const view = useMemo(() => buildSpaceView(snapshot, activeSpaceId), [snapshot, activeSpaceId])
+  const view = useMemo(() => buildSpaceView(snapshot, activeSpaceId), [snapshot.tabs, snapshot.folders, activeSpaceId])
   if (sidebar.collapsed || !space) return null
 
   return (
@@ -114,33 +141,52 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
         ref={rootRef}
         className={`sb-root glass-surface${isFocused ? '' : ' unfocused'}`}
         data-side={settings.sidebar.side}
-        style={{ width: sidebar.width, '--space-tint': space.color } as CSSProperties}
+        style={{ '--space-tint': space.color } as CSSProperties}
         aria-label="Sidebar"
         data-edge-hold={drag ? 'drag' : undefined}
       >
-        <TopBar />
-        <PinnedExtensions items={headerExtensions(extensions)} onActivate={(ext, anchor) => void actions.activateExtension(ext.id, anchor)} />
-        <SpaceRow />
-        <div
-          className="sb-body no-drag"
-          onDoubleClick={(e) => {
-            // Double-click on empty sidebar space opens a new tab.
-            const t = e.target as HTMLElement
-            if (!t.closest('[data-dnd-row],[data-dnd-tile],button,input,.sb-menu,.sb-pop')) void actions.newTab()
-          }}
-        >
-          <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
-            <LockedGrid tabs={view.locked} />
-            {(view.locked.length > 0 || drag) && <div className="sb-divider" />}
-            <PageTree view={view} />
+        <SpaceRail />
+        <div className="sb-col">
+          <TabHeader />
+          <div
+            className="sb-body no-drag"
+            onDoubleClick={(e) => {
+              // Double-click on empty sidebar space opens a new tab.
+              const t = e.target as HTMLElement
+              if (!t.closest('[data-dnd-row],[data-dnd-tile],button,input,.sb-menu,.sb-pop')) void actions.newTab()
+            }}
+            onContextMenu={(e) => {
+              if ((e.target as HTMLElement).closest('[data-dnd-row],[data-dnd-tile]')) return
+              const editable = space.kind !== 'inbox' && space.kind !== 'quick'
+              openMenu(e, [
+                { label: 'New Tab', onSelect: () => actions.newTab() },
+                { label: 'New Folder', onSelect: () => newFolder() },
+                { label: 'Edit Space…', disabled: !editable, onSelect: () => openSpaceEditor({ kind: 'edit', id: space.id }) },
+              ])
+            }}
+          >
+            <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
+              <LockedGrid tabs={view.locked} />
+              {(view.locked.length > 0 || drag) && <div className="sb-divider" />}
+              <PageTree view={view} />
+            </div>
           </div>
+          <BottomStrip />
+          <ResizeHandle />
         </div>
-        <BottomStrip />
-        <ResizeHandle />
         {drag && (
           <div className="sb-ghost" ref={ghostRef}>
             <Favicon url={drag.faviconUrl} />
             <span className="sb-title">{drag.label}</span>
+          </div>
+        )}
+        {editor && (
+          <div className="sb-dialog-wrap">
+            <SpaceEditor
+              key={editor.kind === 'edit' ? editor.id : 'create'}
+              space={editor.kind === 'edit' ? spaces.find((s) => s.id === editor.id && s.kind !== 'inbox' && s.kind !== 'quick') : undefined}
+              onClose={() => setEditor(null)}
+            />
           </div>
         )}
         {picker && (

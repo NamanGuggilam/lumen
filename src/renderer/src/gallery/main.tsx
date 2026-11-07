@@ -136,7 +136,7 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
         </div>
       </Section>
 
-      <Section title="Sidebar (SigmaOS arrangement)">
+      <Section title="Sidebar (Space rail + tab column)">
         <SidebarSection />
       </Section>
 

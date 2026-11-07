@@ -1,4 +1,4 @@
-import { SEED_SPACES, type ArchivedTab, type BrowserSnapshot, type Space, type TabView } from '../../../../shared/model'
+import { SEED_SPACES, type ArchivedTab, type BrowserSnapshot, type Folder, type Space, type TabView } from '../../../../shared/model'
 import { DEFAULT_SETTINGS } from '../../../../shared/settings'
 
 const NOW = 1_760_000_000_000
@@ -21,6 +21,11 @@ spaces.push({
   partition: 'persist:space-inbox',
   kind: 'inbox',
 })
+
+const folders: Folder[] = [
+  { id: 'folder-mail', spaceId: 'space-1', name: 'Mail', collapsed: false, order: 2 },
+  { id: 'folder-read', spaceId: 'space-1', name: 'Reading', collapsed: true, order: 5 },
+]
 
 const swatch = (color: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${color}"/></svg>`)}`
@@ -74,7 +79,11 @@ const tabs: TabView[] = [
     canGoBack: true,
   }),
   tab('space-1', 'Lo-fi physics study mix - YouTube Music', 'https://music.youtube.com/watch?v=x', { order: 3, audible: true }),
-  tab('space-1', 'Gmail', 'https://mail.google.com/', { order: 4, live: false }),
+  tab('space-1', 'Gmail', 'https://mail.google.com/', { order: 0, folderId: 'folder-mail', live: false }),
+  tab('space-1', 'Calendar', 'https://calendar.google.com/', { order: 1, folderId: 'folder-mail' }),
+  tab('space-1', 'Drive', 'https://drive.google.com/', { order: 2, folderId: 'folder-mail' }),
+  tab('space-1', 'Griffiths: Electrodynamics', 'https://example.com/griffiths', { order: 0, folderId: 'folder-read' }),
+  tab('space-1', 'Carroll: Spacetime and Geometry', 'https://example.com/carroll', { order: 1, folderId: 'folder-read' }),
   // Inbox
   tab('space-inbox', 'Shared: Kerr-Newman ISCO draft', 'https://docs.google.com/document/d/2', { order: 0 }),
   tab('space-inbox', 'Link from Messages', 'https://example.com/shared-link', { order: 1 }),
@@ -92,7 +101,11 @@ export const MOCK_SNAPSHOT: BrowserSnapshot = {
   settings: DEFAULT_SETTINGS,
   sidebar: { width: 248, collapsed: false },
   spaces,
-  folders: [],
+  profiles: [
+    { id: 'personal', name: 'Personal', partition: 'persist:profile-personal', color: '#7c6cff', createdAt: NOW },
+    { id: 'school', name: 'School', partition: 'persist:profile-school', color: '#2f9e6f', createdAt: NOW },
+  ],
+  folders,
   tabs,
   activeSpaceId: 'space-1',
   activeTabId: tabs.find((t) => t.loading)!.id,

@@ -1,4 +1,5 @@
 import type { ArchivedTab, ID, Space } from '../../../../shared/model'
+import type { Profile } from '../../../../shared/profiles'
 
 type Maybe<T> = T | Promise<T>
 
@@ -19,6 +20,8 @@ export interface MoveTabTarget {
   spaceId?: ID
   /** null = top level. Must be null for locked tabs. A non-null parent is always a top-level, unlocked tab. */
   parentId?: ID | null
+  /** null = not in a folder; an id = into that folder (top-level, unlocked tabs only). */
+  folderId?: ID | null
   /** true = into the Locked grid. */
   pinned?: boolean
   index: number
@@ -56,6 +59,8 @@ export interface SidebarActions {
   unlockTab(id: ID): Maybe<void>
   returnHome(id: ID): Maybe<void>
   toggleMute(id: ID): Maybe<void>
+  /** Open a copy of the tab next to it. */
+  duplicateTab(id: ID): Maybe<void>
   /** `null` clears the custom title (falls back to the page title). */
   renameTab(id: ID, title: string | null): Maybe<void>
   /** Make a subpage of the previous top-level sibling. */
@@ -72,12 +77,27 @@ export interface SidebarActions {
   /** Snoozed tabs, soonest wake first. */
   listSnoozed(): Promise<SnoozedItem[]>
 
+  /** New folder in the active Space (optionally holding `tabIds`); resolves to its id (null if main refused). */
+  createFolder(input?: { name?: string; tabIds?: ID[]; index?: number }): Promise<ID | null>
+  renameFolder(id: ID, name: string): Maybe<void>
+  setFolderCollapsed(id: ID, collapsed: boolean): Maybe<void>
+  /** `closeTabs`: archive its tabs too; otherwise they stay, out of the folder. */
+  deleteFolder(id: ID, closeTabs?: boolean): Maybe<void>
+  /** `index` = final position among the top-level items (tabs and folders). `spaceId` moves it to another Space. */
+  moveFolder(id: ID, target: { spaceId?: ID; index: number }): Maybe<void>
+
   activateSpace(id: ID): Maybe<void>
   createSpace(input: CreateSpaceInput): Maybe<void>
   updateSpace(id: ID, patch: SpacePatch): Maybe<void>
   /** Point a Space at another profile; its tabs reload in that profile's session. */
   setSpaceProfile(id: ID, profileId: ID): Maybe<void>
   deleteSpace(id: ID): Maybe<void>
+  /** Undo a Space delete (the toast's Undo). */
+  restoreSpace(id: ID): Maybe<void>
+  /** Quick Search: enter / leave the temporary Space. */
+  toggleQuickSearch(): Maybe<void>
+  /** New profile for the new-Space dialog's "New profile…" choice. */
+  createProfile(name: string): Promise<Profile>
   reorderSpaces(ids: ID[]): Maybe<void>
   /** Switch to the Inbox Space. */
   openInbox(): Maybe<void>

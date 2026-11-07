@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BrowserSnapshot, TabView } from '../../../../shared/model'
+import type { BrowserSnapshot, Folder, TabView } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import type { DragState } from './context'
 import {
@@ -10,13 +10,14 @@ import {
   lockedDropTarget,
   treeDropTarget,
   resolveMove,
+  resolveFolderMove,
   type DropTarget,
   type TreeRowGeom,
   type Point,
   type Rect,
   type TileGeom,
 } from './dnd'
-import { tabLabel } from './model'
+import { buildSpaceView, tabLabel } from './model'
 
 const toRect = (el: Element): Rect => {
   const r = el.getBoundingClientRect()
@@ -24,7 +25,7 @@ const toRect = (el: Element): Rect => {
 }
 
 /** Read geometry from data-dnd-* attributes and run the pure drop math. */
-function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean }): DropTarget | null {
+function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean; isFolder?: boolean }): DropTarget | null {
   for (const el of root.querySelectorAll<HTMLElement>('[data-dnd-space]')) {
     if (inRect(p, toRect(el))) return { zone: 'space', spaceId: el.dataset.dndSpace! }
   }
@@ -42,6 +43,10 @@ function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: b
     const rows: TreeRowGeom[] = [...list.querySelectorAll<HTMLElement>('[data-dnd-row]')].map((el) => ({
       id: el.dataset.dndRow!,
       rect: toRect(el),
+      kind: el.dataset.kind === 'folder' ? 'folder' : 'tab',
+      folderId: el.dataset.folderId || null,
+      topId: el.dataset.topId || undefined,
+      topIndex: el.dataset.topIndex ? Number(el.dataset.topIndex) : undefined,
       parentId: el.dataset.parentId || null,
       index: Number(el.dataset.index ?? 0),
       parentIndex: el.dataset.parentIndex ? Number(el.dataset.parentIndex) : undefined,
@@ -68,8 +73,10 @@ export function useTabDrag(
   const cleanup = useRef<(() => void) | null>(null)
   useEffect(() => () => cleanup.current?.(), [])
 
-  const begin = useCallback(
-    (e: React.PointerEvent, tab: TabView) => {
+  const start = useCallback(
+    (e: React.PointerEvent, item: { id: string; label: string; faviconUrl?: string; isFolder: boolean; hasChildren: boolean }) => {
+      const tab = { id: item.id }
+      const isFolder = item.isFolder
       if (e.button !== 0 || !e.isPrimary) return
       if ((e.target as HTMLElement).closest('button,input')) return
       const start = { x: e.clientX, y: e.clientY }
@@ -79,7 +86,7 @@ export function useTabDrag(
       let target: DropTarget | null = null
       let overPage = false
       const outside = (root: HTMLElement) => !inRect(p, toRect(root))
-      const hasChildren = latest.current.snapshot.tabs.some((t) => t.parentId === tab.id)
+      const hasChildren = item.hasChildren
 
       const place = () => {
         if (ghostRef.current) ghostRef.current.style.transform = `translate(${p.x + 12}px, ${p.y + 12}px)`
@@ -91,13 +98,13 @@ export function useTabDrag(
         place()
         const out = outside(root)
         if (out) {
-          overPage = true
-          latest.current.actions.dragOverPage({ tabId: tab.id, x: p.x, y: p.y })
+          overPage = !isFolder
+          if (overPage) latest.current.actions.dragOverPage({ tabId: tab.id, x: p.x, y: p.y })
         } else if (overPage) {
           overPage = false
           latest.current.actions.dragOverPage(null)
         }
-        const t = out ? null : hitTest(root, p, { id: tab.id, hasChildren })
+        const t = out ? null : hitTest(root, p, { id: tab.id, hasChildren, isFolder })
         if (JSON.stringify(t) !== JSON.stringify(target)) {
           target = t
           setState((s) => (s ? { ...s, target: t } : s))
@@ -119,7 +126,7 @@ export function useTabDrag(
           if (Math.hypot(p.x - start.x, p.y - start.y) < DRAG_THRESHOLD) return
           active = true
           document.body.classList.add('sb-dragging')
-          setState({ tabId: tab.id, hasChildren, target: null, label: tabLabel(tab), faviconUrl: tab.faviconUrl })
+          setState({ tabId: tab.id, hasChildren, isFolder, target: null, label: item.label, faviconUrl: item.faviconUrl })
         }
         if (!frame) frame = requestAnimationFrame(update)
       }
@@ -140,14 +147,26 @@ export function useTabDrag(
         setTimeout(() => window.removeEventListener('click', swallow, true), 0)
         setState(null)
         const root = rootRef.current
-        const dropped = commit && !!root && outside(root)
+        const dropped = commit && !isFolder && !!root && outside(root)
         if (overPage) latest.current.actions.dragOverPage(null)
         if (dropped) {
           void latest.current.actions.dropOnPage({ tabId: tab.id, x: p.x, y: p.y })
         } else if (commit && target) {
           const { snapshot: snap, actions: act } = latest.current
-          const params = resolveMove(snap.tabs.filter((t) => t.snoozedUntil === undefined), tab.id, target)
-          if (params) void act.moveTab(tab.id, params)
+          const view = buildSpaceView(snap, snap.activeSpaceId)
+          const topOrder = view.items.map((it) => (it.kind === 'folder' ? it.node.folder.id : it.node.tab.id))
+          if (isFolder) {
+            if (target.zone === 'space') void act.moveFolder(tab.id, { spaceId: target.spaceId, index: 0 })
+            else {
+              const index = resolveFolderMove(topOrder, tab.id, target)
+              if (index !== null) void act.moveFolder(tab.id, { index })
+            }
+          } else if (target.zone === 'space') {
+            if (snap.tabs.find((t) => t.id === tab.id)?.spaceId !== target.spaceId) void act.moveToSpace(tab.id, target.spaceId)
+          } else {
+            const params = resolveMove(snap.tabs.filter((t) => t.snoozedUntil === undefined), tab.id, target, { topOrder })
+            if (params) void act.moveTab(tab.id, params)
+          }
         }
       }
       const onUp = () => finish(true)
@@ -166,6 +185,18 @@ export function useTabDrag(
     },
     [rootRef, ghostRef],
   )
+  const begin = useCallback(
+    (e: React.PointerEvent, tab: TabView) =>
+      start(e, {
+        id: tab.id,
+        label: tabLabel(tab),
+        faviconUrl: tab.faviconUrl,
+        isFolder: false,
+        hasChildren: latest.current.snapshot.tabs.some((t) => t.parentId === tab.id),
+      }),
+    [start],
+  )
+  const beginFolder = useCallback((e: React.PointerEvent, folder: Folder) => start(e, { id: folder.id, label: folder.name, isFolder: true, hasChildren: true }), [start])
 
-  return { state, begin }
+  return { state, begin, beginFolder }
 }

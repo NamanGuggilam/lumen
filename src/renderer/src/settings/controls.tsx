@@ -464,3 +464,22 @@ export function useFlash(): [boolean, () => void] {
     },
   ]
 }
+
+/** Password manager picker: the installed extensions of the active profile, plus None. */
+export function ExtensionPicker({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [list, setList] = useState<{ id: string; name: string }[] | null>(null)
+  useEffect(() => {
+    let live = true
+    void window.browserAPI
+      .invoke('extensions:list', {})
+      .then((l) => live && setList(l.map((e) => ({ id: e.id, name: e.name }))))
+      .catch(() => live && setList([]))
+    return () => {
+      live = false
+    }
+  }, [])
+  const options = [{ value: '', label: 'None' }, ...(list ?? []).map((e) => ({ value: e.id, label: e.name }))]
+  // A saved choice that is no longer installed stays visible instead of silently becoming "None".
+  if (value && list && !list.some((e) => e.id === value)) options.push({ value, label: `Not installed (${value.slice(0, 8)}…)` })
+  return <Select value={value} options={options} label={label} onChange={onChange} />
+}

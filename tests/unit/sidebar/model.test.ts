@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSpaceView,
   canIndent,
+  tabCountLabel,
   displayTitle,
   inboxSpace,
   normalSpaces,
@@ -68,7 +69,22 @@ describe('sidebar model', () => {
     const v = buildSpaceView(MOCK_SNAPSHOT, 'space-1')
     expect(canIndent(v, v.tree[0]!.tab.id)).toBe(false)
     expect(canIndent(v, v.tree[1]!.tab.id)).toBe(false) // has subpages
-    expect(canIndent(v, v.tree[2]!.tab.id)).toBe(true)
+    expect(canIndent(v, v.tree[2]!.tab.id)).toBe(false) // previous item is the Mail folder
+    expect(canIndent(v, v.tree[3]!.tab.id)).toBe(true)
+  })
+  it('folders interleave with loose tabs by order; counts include every tab inside', () => {
+    const v = buildSpaceView(MOCK_SNAPSHOT, 'space-1')
+    expect(v.items.map((i) => (i.kind === 'folder' ? 'F:' + i.node.folder.name : i.node.tab.title)).slice(0, 4)).toEqual(['Papers reading list', 'Kerr geodesics', 'F:Mail', 'Loading a very long page title that should truncate nicely'])
+    const mail = v.items.find((i) => i.kind === 'folder' && i.node.folder.id === 'folder-mail')!
+    expect(mail.kind === 'folder' && mail.node.tabCount).toBe(3)
+    expect(v.tree.some((n) => n.tab.folderId)).toBe(false)
+  })
+  it('a tab in a missing folder is shown loose; tabCountLabel pluralises', () => {
+    const base = MOCK_SNAPSHOT.tabs.find((t) => t.spaceId === 'space-2' && !t.pinned)!
+    const v = buildSpaceView({ tabs: [{ ...base, id: 'x', spaceId: 's', folderId: 'gone', parentId: null }] }, 's')
+    expect(v.tree.map((n) => n.tab.id)).toEqual(['x'])
+    expect(tabCountLabel(1)).toBe('1 tab')
+    expect(tabCountLabel(3)).toBe('3 tabs')
   })
   it('relativeTime / inbox helpers', () => {
     expect(relativeTime(0, 30_000)).toBe('just now')

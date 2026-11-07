@@ -32,12 +32,18 @@ const mk = (id: string, name: string, hue: number, extra: Partial<ExtensionInfo>
 })
 const badge = (text: string) => ({ title: '', icon: null, badgeText: text, badgeColor: null, hasPopup: true })
 
-const tidy = mk('a', 'Tidy Tabs', 150, { pinned: true, action: badge('') })
-const price = mk('b', 'Price Tracker', 30, { pinned: true, action: badge('3') })
-const reader = mk('e', 'Reader Mode', 260, { pinned: true, action: badge('new from today') })
+const pinHere = ['space-1']
+const tidy = mk('a', 'Tidy Tabs', 150, { pinned: true, pinnedSpaceIds: pinHere, action: badge('') })
+const price = mk('b', 'Price Tracker', 30, { pinned: true, pinnedSpaceIds: pinHere, spaces: ['space-1', 'space-3'], action: badge('3') })
+const reader = mk('e', 'Reader Mode', 260, { pinned: true, pinnedSpaceIds: pinHere, action: badge('new from today') })
 const vpn = mk('c', 'Safe VPN', 210, { enabled: false, blockedReason: PROXY_BLOCKED_MESSAGE, permissions: ['Control your proxy settings'] })
 const all = [tidy, price, reader, vpn]
 
+const galleryScopeSpaces = [
+  { id: 'space-1', name: 'Physics' },
+  { id: 'space-2', name: 'Apps' },
+  { id: 'space-3', name: 'School' },
+]
 const stage = { position: 'relative', height: 'calc(var(--space-16) * 3)', transform: 'translateZ(0)' } as const
 
 export function ExtensionsSection() {
@@ -59,9 +65,9 @@ export function ExtensionsSection() {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', alignItems: 'flex-start' }}>
-        <ExtensionsCard list={all} onActivate={noop} onPin={noop} onManage={noop} />
-        <ExtensionsCard list={[tidy, price]} note="You can pin up to 3 extensions. Unpin one to pin another." onActivate={noop} onPin={noop} onManage={noop} />
-        <ExtensionsCard list={[]} onActivate={noop} onPin={noop} onManage={noop} />
+        <ExtensionsCard list={all} onActivate={noop} spaces={galleryScopeSpaces} activeSpaceId="space-1" onPinToSpace={noop} onSetSpaces={async () => ({ ok: false, error: 'Password managers must stay on in every Space.' })} onManage={noop} />
+        <ExtensionsCard list={[tidy, price]} note="You can pin up to 3 extensions. Unpin one to pin another." onActivate={noop} spaces={galleryScopeSpaces} activeSpaceId="space-1" onPinToSpace={noop} onSetSpaces={async () => ({ ok: false, error: 'Password managers must stay on in every Space.' })} onManage={noop} />
+        <ExtensionsCard list={[]} onActivate={noop} spaces={galleryScopeSpaces} activeSpaceId="space-1" onPinToSpace={noop} onSetSpaces={async () => ({ ok: false, error: 'Password managers must stay on in every Space.' })} onManage={noop} />
       </div>
 
       <div style={stage}>

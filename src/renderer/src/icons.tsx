@@ -14,6 +14,7 @@ import {
   Archive,
   Blocks,
   Pin,
+  EllipsisVertical,
   Bookmark,
   Command,
   CornerDownLeft,
@@ -90,3 +91,4 @@ export const IconDownload = make(Download)
 export const IconOpenFile = make(ExternalLink)
 export const IconBlocks = make(Blocks)
 export const IconPin = make(Pin)
+export const IconMore = make(EllipsisVertical)

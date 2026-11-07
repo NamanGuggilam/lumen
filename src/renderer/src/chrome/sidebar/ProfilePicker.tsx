@@ -1,8 +1,29 @@
 import type { CSSProperties } from 'react'
-import type { Profile } from '../../../../shared/profiles'
+import { PROFILE_NAME_MAX, type Profile } from '../../../../shared/profiles'
 
 /** Space editor row: which profile (session: logins, cookies) the Space uses. Private Spaces never have one. */
-export function ProfilePicker({ profiles, value, onChange, isPrivate }: { profiles: Profile[]; value: string; onChange: (id: string) => void; isPrivate?: boolean }) {
+export const NEW_PROFILE = '__new__'
+
+export function ProfilePicker({
+  profiles,
+  value,
+  onChange,
+  isPrivate,
+  allowNew,
+  newName = '',
+  onNewName,
+  onSubmit,
+}: {
+  profiles: Profile[]
+  value: string
+  onChange: (id: string) => void
+  isPrivate?: boolean
+  /** Offer "New profile…" (new-Space dialog). Picking it shows a name field. */
+  allowNew?: boolean
+  newName?: string
+  onNewName?: (name: string) => void
+  onSubmit?: () => void
+}) {
   if (isPrivate)
     return (
       <div className="sb-profile-row" role="group" aria-label="Profile">
@@ -19,7 +40,23 @@ export function ProfilePicker({ profiles, value, onChange, isPrivate }: { profil
             {p.name}
           </option>
         ))}
+        {allowNew && <option value={NEW_PROFILE}>New profile…</option>}
       </select>
+      {allowNew && value === NEW_PROFILE && (
+        <input
+          className="sb-input"
+          aria-label="New profile name"
+          placeholder="Profile name"
+          autoFocus
+          maxLength={PROFILE_NAME_MAX}
+          value={newName}
+          onChange={(e) => onNewName?.(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') onSubmit?.()
+          }}
+        />
+      )}
     </div>
   )
 }

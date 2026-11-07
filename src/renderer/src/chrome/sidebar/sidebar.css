@@ -5,22 +5,34 @@
  */
 .sb-root {
   position: relative;
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row; /* Space rail | tab column */
   height: 100%;
   -webkit-app-region: drag;
 }
+.sb-root[data-side='right'] {
+  flex-direction: row-reverse;
+}
+.sb-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 /* Unfocused window: content steps back, glass stays. */
-.sb-top,
+.sb-head,
 .sb-body,
-.sb-spacebar {
+.sb-rail {
   position: relative;
   transition: opacity var(--dur) var(--ease);
 }
-.sb-root.unfocused .sb-top,
+.sb-root.unfocused .sb-head,
 .sb-root.unfocused .sb-body,
-.sb-root.unfocused .sb-spacebar {
+.sb-root.unfocused .sb-rail {
   opacity: 0.72;
 }
 body.sb-dragging,
@@ -38,7 +50,8 @@ body.sb-dragging * {
   padding: 0 calc(var(--sidebar-pad) - var(--space-1)) 0 var(--sidebar-pad);
 }
 .sb-traffic {
-  width: 68px;
+  /* The window controls (68px) overlap the rail's top; only the part past the rail needs clearing. */
+  width: calc(var(--space-16) + var(--space-1) - var(--rail-width));
 }
 .sb-nav,
 .sb-win {
@@ -253,6 +266,9 @@ body.sb-dragging * {
 }
 .sb-row.title-favicon-only {
   justify-content: center;
+}
+.sb-row.title-favicon-only .sb-folder-count {
+  display: none;
 }
 .sb-favicon {
   flex: none;
@@ -480,100 +496,6 @@ body.sb-dragging * {
   opacity: 0;
 }
 
-/* ── Space switcher: small dots + the current name ──────────────────── */
-.sb-spacebar {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 44px;
-  padding: 0 var(--sidebar-pad);
-}
-.sb-dots {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.sb-dot {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  transition: background var(--dur) var(--ease);
-}
-.sb-dot:hover {
-  background: var(--hover);
-}
-.sb-dot-core {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--dot);
-  opacity: 0.45;
-  transition:
-    opacity var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
-}
-.sb-dot:hover .sb-dot-core {
-  opacity: 0.8;
-}
-.sb-dot.active .sb-dot-core {
-  opacity: 1;
-  box-shadow:
-    0 0 0 2px rgb(var(--bg-rgb)),
-    0 0 0 3px var(--dot);
-}
-.sb-dot-emoji {
-  font-size: var(--font-size-sm);
-  line-height: 1;
-  opacity: 0.55;
-  transition: opacity var(--dur) var(--ease);
-}
-.sb-dot:hover .sb-dot-emoji {
-  opacity: 0.85;
-}
-.sb-dot.active .sb-dot-emoji {
-  opacity: 1;
-}
-.sb-dot.has-emoji.active {
-  box-shadow: inset 0 0 0 1.5px var(--dot);
-}
-.sb-dot.drop-over {
-  background: var(--accent-soft);
-}
-.sb-dot.drop-over .sb-dot-core {
-  opacity: 1;
-}
-.sb-dot-add {
-  width: 20px;
-  height: 20px;
-  opacity: 0;
-}
-.sb-spacebar:hover .sb-dot-add,
-.sb-dot-add:focus-visible {
-  opacity: 1;
-}
-.sb-dot-add svg {
-  width: 14px;
-  height: 14px;
-}
-.sb-space-name {
-  margin-left: auto;
-  text-align: right;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-button.sb-space-name:not(:disabled):hover {
-  color: var(--text);
-}
-
 /* ── Space editor popover ───────────────────────────────────────────── */
 .sb-pop {
   position: absolute;
@@ -591,10 +513,6 @@ button.sb-space-name:not(:disabled):hover {
     0 0 0 1px var(--hairline),
     var(--shadow-float);
   animation: sb-pop-in var(--dur) var(--ease);
-}
-.sb-spacebar .sb-pop {
-  top: calc(100% + var(--space-1));
-  bottom: auto;
 }
 .sb-pop-anchor {
   display: contents;
@@ -1002,4 +920,333 @@ button.sb-space-name:not(:disabled):hover {
   gap: var(--space-2);
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
+}
+
+/* ── Space rail (far-left column) ───────────────────────────────────── */
+.sb-rail {
+  flex: none;
+  width: var(--rail-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: var(--space-2);
+}
+.sb-rail-top {
+  flex: none;
+  height: var(--sidebar-top);
+}
+.sb-rail-stack,
+.sb-rail-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+.sb-rail-fill {
+  flex: 1;
+}
+.sb-rail-btn {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--rail-btn);
+  height: var(--rail-btn);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  outline: none;
+  transition:
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.sb-rail-btn:hover,
+.sb-rail-btn.force-hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sb-rail-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.sb-rail-dot {
+  width: var(--rail-dot);
+  height: var(--rail-dot);
+  border-radius: 50%;
+  background: var(--dot);
+  opacity: 0.8;
+  transition: opacity var(--dur) var(--ease);
+}
+.sb-rail-btn:hover .sb-rail-dot,
+.sb-rail-btn.force-hover .sb-rail-dot,
+.sb-rail-btn.active .sb-rail-dot {
+  opacity: 1;
+}
+.sb-rail-emoji {
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  opacity: 0.8;
+  transition: opacity var(--dur) var(--ease);
+}
+.sb-rail-btn:hover .sb-rail-emoji,
+.sb-rail-btn.active .sb-rail-emoji {
+  opacity: 1;
+}
+/* Active Space: a subtle ring in its colour on a raised background. */
+.sb-rail-btn.active {
+  background: var(--active-row);
+  color: var(--text);
+  box-shadow:
+    0 0 0 1.5px var(--dot, var(--accent)),
+    var(--shadow-row);
+}
+.sb-rail-icon.active {
+  --dot: var(--accent);
+}
+.sb-rail-add {
+  color: var(--text-tertiary);
+}
+.sb-rail-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  background: var(--accent-text);
+  color: var(--on-accent);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+.sb-rail-btn.drop-over {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.sb-rail-btn.dragging {
+  opacity: 0.4;
+}
+.sb-rail-btn.insert-before::before,
+.sb-rail-btn.insert-after::before {
+  content: '';
+  position: absolute;
+  left: var(--space-1);
+  right: var(--space-1);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.sb-rail-btn.insert-before::before {
+  top: calc(var(--space-1) * -1);
+}
+.sb-rail-btn.insert-after::before {
+  bottom: calc(var(--space-1) * -1);
+}
+/* Tooltip: the Space name (and a shortcut hint) fades in beside the button. */
+.sb-rail-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + var(--space-1));
+  top: 50%;
+  z-index: 30;
+  transform: translateY(-50%) translateX(calc(var(--nudge) * -1));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-row);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  font-size: var(--font-size-sm);
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.sb-root[data-side='right'] .sb-rail-btn::after {
+  left: auto;
+  right: calc(100% + var(--space-1));
+  transform: translateY(-50%) translateX(var(--nudge));
+}
+.sb-rail-btn:hover::after,
+.sb-rail-btn:focus-visible::after,
+.sb-rail-btn.show-tip::after {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+body.sb-dragging .sb-rail-btn::after {
+  display: none;
+}
+
+/* ── tab column header ──────────────────────────────────────────────── */
+.sb-head {
+  flex: none;
+}
+.sb-head2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--space-8);
+  padding: 0 calc(var(--sidebar-pad) - var(--space-1)) var(--space-2) var(--sidebar-pad);
+}
+.sb-space-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  border-radius: var(--radius-row);
+}
+button.sb-space-name:not(:disabled):hover .sb-name-text {
+  text-decoration: underline;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: var(--space-1);
+}
+.sb-name-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--dot, var(--accent));
+}
+.sb-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-head2 .ext-pins {
+  flex: none;
+  padding: 0;
+}
+.sb-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1.5px var(--swatch, var(--text-tertiary));
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+}
+.sb-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ── sections ───────────────────────────────────────────────────────── */
+.sb-section-head {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+.sb-pinned-section > .sb-section-head {
+  padding-left: calc(var(--sidebar-pad) + var(--space-2));
+}
+.sb-tile-lock,
+.sb-tile-unlock {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary);
+}
+.sb-tile-lock {
+  display: grid;
+}
+.sb-tile-unlock {
+  display: none;
+  border-radius: var(--radius-favicon);
+  background: var(--surface);
+  box-shadow: var(--shadow-row);
+}
+.sb-tile-unlock:hover {
+  color: var(--text);
+}
+.sb-tile-lock svg,
+.sb-tile-unlock svg {
+  width: 10px;
+  height: 10px;
+}
+.sb-tile:hover .sb-tile-lock,
+.sb-tile:focus-within .sb-tile-lock {
+  display: none;
+}
+.sb-tile:hover .sb-tile-unlock,
+.sb-tile:focus-within .sb-tile-unlock {
+  display: grid;
+}
+
+/* ── folders ────────────────────────────────────────────────────────── */
+.sb-folder {
+  color: var(--text);
+}
+.sb-folder .sb-favicon {
+  color: var(--text-secondary);
+}
+.sb-folder-count {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+.sb-row.in-folder {
+  width: calc(100% - var(--space-4));
+  margin-left: var(--space-4);
+}
+.sb-row.in-folder.indent {
+  width: calc(100% - var(--space-4) - var(--space-5));
+  margin-left: calc(var(--space-4) + var(--space-5));
+}
+
+/* ── Done: strike the title, then fade the row ──────────────────────── */
+.sb-title {
+  text-decoration: line-through;
+  text-decoration-color: transparent;
+  transition: text-decoration-color var(--dur) var(--ease);
+}
+.sb-row.is-done {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur) var(--ease) var(--dur),
+    background var(--dur) var(--ease);
+}
+.sb-row.is-done .sb-title {
+  text-decoration-color: currentColor;
+}
+/* Frozen mid-way (design gallery). */
+.sb-row.done-preview {
+  opacity: 0.55;
+}
+.sb-row.done-preview .sb-title {
+  text-decoration-color: currentColor;
+}
+
+/* ── Space dialog (new / edit), over the tab column ─────────────────── */
+.sb-dialog-wrap {
+  position: absolute;
+  top: var(--sidebar-top);
+  left: var(--rail-width);
+  right: 0;
+  z-index: 20;
+  padding: 0 var(--space-2);
+}
+.sb-root[data-side='right'] .sb-dialog-wrap {
+  left: 0;
+  right: var(--rail-width);
+}
+.sb-dialog-wrap .sb-pop {
+  position: static;
 }

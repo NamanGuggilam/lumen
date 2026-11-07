@@ -4,7 +4,7 @@ import { IconBack, IconForward } from '../../icons'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { PERSONAL_PROFILE_ID } from '../../../../shared/profiles'
-import { ProfilePicker, ProfileSwitchConfirm } from './ProfilePicker'
+import { NEW_PROFILE, ProfilePicker, ProfileSwitchConfirm } from './ProfilePicker'
 import { isHexColor, moveId, normalSpaces } from './model'
 
 const EMOJI_CHOICES = ['⚛️', '🧩', '🎓', '🏠', '💼', '🎮', '📚', '🧪']
@@ -33,6 +33,7 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
   const profiles = snapshot.profiles ?? []
   const [profileId, setProfileId] = useState(space?.profileId ?? PERSONAL_PROFILE_ID)
   const [switching, setSwitching] = useState(false)
+  const [newProfile, setNewProfile] = useState('')
   const ids = normalSpaces(snapshot.spaces).map((s) => s.id)
   useHold('space-editor', true)
   useDismiss(ref, onClose)
@@ -42,13 +43,22 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
     setHex(c)
   }
   const profileChanged = !!space && !space.private && profileId !== (space.profileId ?? PERSONAL_PROFILE_ID)
-  const save = (confirmed = false) => {
-    if (profileChanged && !confirmed) return setSwitching(true)
+  const save = async (confirmed = false) => {
+    if (profileChanged && !confirmed) {
+      setSwitching(true)
+      return
+    }
     const finalName = name.trim() || space?.name || 'Space'
+    let chosen = profileId
+    if (chosen === NEW_PROFILE) {
+      // "New profile…": make the profile first (a blank name falls back to the Space's name).
+      const made = await actions.createProfile(newProfile.trim() || finalName)
+      chosen = made.id
+    }
     if (space) {
       void actions.updateSpace(space.id, { name: finalName, color, icon })
-      if (profileChanged) void actions.setSpaceProfile(space.id, profileId)
-    } else void actions.createSpace({ name: finalName, color, icon: icon || undefined, private: isPrivate || undefined, profileId: isPrivate ? undefined : profileId })
+      if (profileChanged) void actions.setSpaceProfile(space.id, chosen)
+    } else void actions.createSpace({ name: finalName, color, icon: icon || undefined, private: isPrivate || undefined, profileId: isPrivate ? undefined : chosen })
     onClose()
   }
 
@@ -62,7 +72,7 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation()
-          if (e.key === 'Enter') save()
+          if (e.key === 'Enter') void save()
           if (e.key === 'Escape') onClose()
         }}
       />
@@ -111,7 +121,7 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
         </button>
       </div>
       {!space && <PrivateToggle checked={isPrivate} onChange={setPrivate} />}
-      {profiles.length > 0 && (
+      {(profiles.length > 0 || !space) && (
         <ProfilePicker
           profiles={profiles}
           value={profileId}
@@ -120,10 +130,14 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
             setSwitching(false)
           }}
           isPrivate={space ? space.private : isPrivate}
+          allowNew={!space}
+          newName={newProfile}
+          onNewName={setNewProfile}
+          onSubmit={() => void save()}
         />
       )}
       {switching && (
-        <ProfileSwitchConfirm profileName={profiles.find((p) => p.id === profileId)?.name ?? 'that profile'} onCancel={() => setSwitching(false)} onConfirm={() => save(true)} />
+        <ProfileSwitchConfirm profileName={profiles.find((p) => p.id === profileId)?.name ?? 'that profile'} onCancel={() => setSwitching(false)} onConfirm={() => void save(true)} />
       )}
       <div className="sb-pop-row sb-pop-foot">
         {space && (
@@ -162,7 +176,7 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
           </>
         )}
         <span className="sb-spacer" />
-        <button className="sb-primary" onClick={() => save()}>
+        <button className="sb-primary" onClick={() => void save()}>
           {space ? 'Save' : 'Create'}
         </button>
       </div>

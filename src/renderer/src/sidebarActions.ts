@@ -23,6 +23,7 @@ export function useSidebarActions(): SidebarActions {
         const tab = useUi.getState().state?.tabs.find((t) => t.id === tabId)
         return api.invoke('tab:mute', { tabId, muted: !tab?.muted })
       },
+      duplicateTab: (tabId) => api.invoke('tab:duplicate', { tabId }),
       renameTab: (tabId, title) => api.invoke('tab:rename', { tabId, title }),
       indentTab: (tabId) => api.invoke('tab:indent', { tabId }),
       outdentTab: (tabId) => api.invoke('tab:outdent', { tabId }),
@@ -33,6 +34,17 @@ export function useSidebarActions(): SidebarActions {
       closeSplit: () => api.invoke('split:close', {}),
       dragOverPage: (point) => void api.invoke('drag:page', { point }),
       dropOnPage: (p) => api.invoke('drag:drop', p),
+      createFolder: async (input) => {
+        try {
+          return (await api.invoke('folder:create', { ...input })).folderId
+        } catch {
+          return null // main side not wired yet: degrade quietly
+        }
+      },
+      renameFolder: (folderId, name) => api.invoke('folder:rename', { folderId, name }),
+      setFolderCollapsed: (folderId, collapsed) => api.invoke('folder:setCollapsed', { folderId, collapsed }),
+      deleteFolder: (folderId, closeTabs) => api.invoke('folder:delete', { folderId, closeTabs }),
+      moveFolder: (folderId, t) => api.invoke('folder:move', { folderId, ...t }),
       activateSpace: (spaceId) => api.invoke('space:activate', { spaceId }),
       createSpace: (input) => api.invoke('space:create', input),
       updateSpace: (spaceId, patch) => {
@@ -41,6 +53,9 @@ export function useSidebarActions(): SidebarActions {
       },
       setSpaceProfile: (spaceId, profileId) => api.invoke('space:setProfile', { spaceId, profileId }),
       deleteSpace: (spaceId) => api.invoke('space:delete', { spaceId }),
+      restoreSpace: (spaceId) => api.invoke('space:restore', { spaceId }),
+      toggleQuickSearch: () => api.invoke('space:toggleQuick'),
+      createProfile: (name) => api.invoke('profiles:create', { name }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),
       openInbox: () => api.invoke('inbox:open'),
       // Phase 4 snooze (channels exist; main handlers are wired by the integrator).
