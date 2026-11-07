@@ -115,7 +115,7 @@ export interface InvokeMap {
   'split:open': [{ tabId?: ID }, void]
   'split:swap': [{ a?: ID; b?: ID }, void]
   'split:close': [{ tabId?: ID }, void]
-  'split:resize': [{ gutter: number; delta: number }, void]
+  'split:resize': [{ gutter: number; delta: number; axis?: 'col' | 'row' }, void]
   'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
   'drag:drop': [{ tabId: ID; x: number; y: number }, void]
   // ── Settings page (Phase 2.9) ──

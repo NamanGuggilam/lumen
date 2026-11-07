@@ -1,13 +1,15 @@
 import type { ID, SplitLayout } from '../../shared/model'
 import type { Rect } from '../../shared/ipc'
 
-/** Pane count limits (model contract: 2–4 tabs). */
+/** Pane count limits (model contract: 2–8 tabs; more than fit in one row wrap into two rows). */
 export const MIN_PANES = 2
-export const MAX_PANES = 4
+export const MAX_PANES = 8
 /** Fraction of the page area (each side) that counts as a drag-to-edge drop zone. */
 export const EDGE_FRACTION = 0.2
 export const DEFAULT_GAP = 8
-export const DEFAULT_MIN_PANE = 320
+export const DEFAULT_MIN_PANE = 280
+/** Shortest a pane may be when the split wraps into two rows. */
+export const DEFAULT_MIN_PANE_HEIGHT = 200
 
 const EPS = 1e-9
 
@@ -21,8 +23,6 @@ function normalise(sizes: number[]): number[] {
 /**
  * How many panes fit side by side: the largest k <= n with
  * k * minPane + (k - 1) * gap <= width, never below 1.
- * Rule: when the window is too narrow, only the FIRST k panes (leftmost) are shown;
- * the rest keep their place in the layout and reappear when the window widens.
  */
 export function visiblePaneCount(width: number, n: number, gap = DEFAULT_GAP, minPane = DEFAULT_MIN_PANE): number {
   const fit = Math.floor((width + gap) / (minPane + gap))
@@ -30,36 +30,118 @@ export function visiblePaneCount(width: number, n: number, gap = DEFAULT_GAP, mi
 }
 
 /**
- * Side-by-side rects, one per visible pane (length = visiblePaneCount), left to right.
- * Widths follow `sizes` (renormalised over the visible panes) after subtracting the gaps;
- * rounding drift is absorbed by the last pane so panes tile exactly with `gap` between them.
+ * Row membership: one row while every pane fits side by side (and always for 2-3 panes when two rows
+ * would be too short); otherwise two rows, the top one holding ceil(n/2). Returns the tab index ranges.
  */
-export function paneRects(content: Rect, split: SplitLayout, gap = DEFAULT_GAP, minPane = DEFAULT_MIN_PANE): Rect[] {
-  const n = split.tabIds.length
-  if (n === 0) return []
-  const k = visiblePaneCount(content.width, n, gap, minPane)
-  const sizes = normalise(
-    split.sizes.length === n ? split.sizes.slice(0, k) : Array.from({ length: k }, () => 1),
-  )
-  const avail = Math.max(0, content.width - gap * (k - 1))
+export function gridRows(
+  content: Rect,
+  n: number,
+  gap = DEFAULT_GAP,
+  minPane = DEFAULT_MIN_PANE,
+  minHeight = DEFAULT_MIN_PANE_HEIGHT,
+): { start: number; count: number }[] {
+  if (n <= 0) return []
+  const oneRow = visiblePaneCount(content.width, n, gap, minPane) >= n
+  const tallEnough = content.height >= 2 * minHeight + gap
+  if (oneRow || n < 3 || !tallEnough) return [{ start: 0, count: n }]
+  const top = Math.ceil(n / 2)
+  return [
+    { start: 0, count: top },
+    { start: top, count: n - top },
+  ]
+}
+
+export interface PanePlacement {
+  /** Index into split.tabIds. */
+  index: number
+  row: number
+  rect: Rect
+}
+
+/** Lay one row of panes out left to right; widths follow `sizes` (renormalised), drift absorbed by the last. */
+function rowRects(x0: number, y: number, width: number, height: number, sizes: number[], gap: number): Rect[] {
+  const k = sizes.length
+  const share = normalise(sizes)
+  const avail = Math.max(0, width - gap * (k - 1))
   const rects: Rect[] = []
-  let x = content.x
+  let x = x0
   let used = 0
   let acc = 0
   for (let i = 0; i < k; i++) {
-    acc += sizes[i]!
+    acc += share[i]!
     const end = i === k - 1 ? avail : Math.round(acc * avail)
-    const width = end - used
-    rects.push({ x, y: content.y, width, height: content.height })
-    x += width + gap
+    const w = end - used
+    rects.push({ x, y, width: w, height })
+    x += w + gap
     used = end
   }
   return rects
 }
 
 /**
- * Drag gutter `gutterIndex` (between pane i and i+1) by `deltaPx`. Only those two panes change;
- * each stays >= minPane (or half of their combined width if even that cannot be honoured).
+ * Where each visible pane goes (window coordinates). Each row tiles the content width exactly with `gap`
+ * between panes; two rows split the height by `split.rowSize` (top-row fraction, default 0.5).
+ * Rule: when a row is too narrow, only its FIRST k panes are shown; the rest keep their place in the
+ * layout and reappear when the window widens.
+ */
+export function placePanes(
+  content: Rect,
+  split: SplitLayout,
+  gap = DEFAULT_GAP,
+  minPane = DEFAULT_MIN_PANE,
+  minHeight = DEFAULT_MIN_PANE_HEIGHT,
+): PanePlacement[] {
+  const n = split.tabIds.length
+  if (n === 0) return []
+  const sizes = split.sizes.length === n ? split.sizes : split.tabIds.map(() => 1)
+  const rows = gridRows(content, n, gap, minPane, minHeight)
+  const heights: number[] = []
+  if (rows.length === 1) heights.push(content.height)
+  else {
+    const avail = Math.max(0, content.height - gap)
+    const frac = clampRowSize(split.rowSize, avail, minHeight)
+    const top = Math.round(frac * avail)
+    heights.push(top, avail - top)
+  }
+  const out: PanePlacement[] = []
+  let y = content.y
+  rows.forEach((row, r) => {
+    const k = visiblePaneCount(content.width, row.count, gap, minPane)
+    const rects = rowRects(content.x, y, content.width, heights[r]!, sizes.slice(row.start, row.start + k), gap)
+    rects.forEach((rect, i) => out.push({ index: row.start + i, row: r, rect }))
+    y += heights[r]! + gap
+  })
+  return out
+}
+
+function clampRowSize(rowSize: number | undefined, availHeight: number, minHeight: number): number {
+  const f = rowSize !== undefined && Number.isFinite(rowSize) ? rowSize : 0.5
+  const min = Math.min(0.5, minHeight / Math.max(1, availHeight))
+  return Math.min(1 - min, Math.max(min, f))
+}
+
+/** Rects of the visible panes in placement order (row by row, left to right). */
+export function paneRects(content: Rect, split: SplitLayout, gap = DEFAULT_GAP, minPane = DEFAULT_MIN_PANE): Rect[] {
+  return placePanes(content, split, gap, minPane).map((p) => p.rect)
+}
+
+/** Drag the gutter between the two rows by `deltaPx` (down is positive). */
+export function resizeRows(
+  split: SplitLayout,
+  deltaPx: number,
+  contentHeight: number,
+  gap = DEFAULT_GAP,
+  minHeight = DEFAULT_MIN_PANE_HEIGHT,
+): SplitLayout {
+  const avail = Math.max(1, contentHeight - gap)
+  const cur = clampRowSize(split.rowSize, avail, minHeight)
+  return { ...split, rowSize: clampRowSize(cur + deltaPx / avail, avail, minHeight) }
+}
+
+/**
+ * Drag gutter `gutterIndex` (between tab i and i+1, which must share a row) by `deltaPx`. Only those two
+ * panes change; each stays >= minPane (or half of their combined width if even that cannot be honoured).
+ * `row` is the row holding the pair (from `gridRows`); default: everything in one row.
  */
 export function resize(
   split: SplitLayout,
@@ -68,19 +150,23 @@ export function resize(
   contentWidth: number,
   gap = DEFAULT_GAP,
   minPane = DEFAULT_MIN_PANE,
+  row: { start: number; count: number } = { start: 0, count: split.tabIds.length },
 ): SplitLayout {
   const n = split.tabIds.length
-  if (gutterIndex < 0 || gutterIndex >= n - 1 || split.sizes.length !== n) return split
-  const avail = Math.max(1, contentWidth - gap * (n - 1))
-  const sizes = normalise(split.sizes)
-  const a = sizes[gutterIndex]!
-  const pair = a + sizes[gutterIndex + 1]!
+  const end = row.start + row.count
+  if (gutterIndex < row.start || gutterIndex >= end - 1 || end > n || split.sizes.length !== n) return split
+  const avail = Math.max(1, contentWidth - gap * (row.count - 1))
+  const rowSizes = normalise(split.sizes.slice(row.start, end))
+  const i = gutterIndex - row.start
+  const a = rowSizes[i]!
+  const pair = a + rowSizes[i + 1]!
   const minFrac = Math.min(minPane / avail, pair / 2)
   const wanted = a + deltaPx / avail
   const left = Math.min(pair - minFrac, Math.max(minFrac, wanted))
-  const next = sizes.slice()
-  next[gutterIndex] = left
-  next[gutterIndex + 1] = pair - left
+  rowSizes[i] = left
+  rowSizes[i + 1] = pair - left
+  const next = split.sizes.slice()
+  rowSizes.forEach((v, k) => (next[row.start + k] = v))
   return { ...split, sizes: next }
 }
 

@@ -183,6 +183,7 @@ export function SpaceRail() {
           />
         )}
       </div>
+      <div className="sb-rail-fill" aria-hidden />
     </nav>
   )
 }

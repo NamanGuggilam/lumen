@@ -88,7 +88,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'split:open': z.object({ tabId: id.optional() }),
   'split:swap': z.object({ a: id.optional(), b: id.optional() }),
   'split:close': z.object({ tabId: id.optional() }),
-  'split:resize': z.object({ gutter: z.number().int().min(0).max(3), delta: z.number().finite().min(-5000).max(5000) }),
+  'split:resize': z.object({ gutter: z.number().int().min(0).max(6), delta: z.number().finite().min(-5000).max(5000), axis: z.enum(['col', 'row']).optional() }),
   'drag:page': z.object({ point: z.object({ tabId: id, x: z.number().finite(), y: z.number().finite() }).nullable() }),
   'drag:drop': z.object({ tabId: id, x: z.number().finite(), y: z.number().finite() }),
   'settings:set': z.object({ patch: z.record(z.string(), z.unknown()) }),
@@ -274,7 +274,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'split:open': ({ w }, p) => w.openInSplit(p.tabId),
   'split:swap': ({ w }, p) => w.splitSwap(p.a, p.b),
   'split:close': ({ w }, p) => w.closeSplit(p.tabId),
-  'split:resize': ({ w }, p) => w.splitResize(p.gutter, p.delta),
+  'split:resize': ({ w }, p) => w.splitResize(p.gutter, p.delta, p.axis),
   'drag:page': ({ w }, p) => w.dragOverPage(p.point),
   'drag:drop': ({ w }, p) => w.dropOnPage(p),
   // mergeSettings validates the whole result with zod (invalid patches throw, nothing is saved).

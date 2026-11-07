@@ -3,9 +3,12 @@ import type { SplitLayout } from '../../../src/shared/model'
 import {
   addPane,
   edgeDropTarget,
+  gridRows,
   paneRects,
+  placePanes,
   removePane,
   resize,
+  resizeRows,
   sanitize,
   swap,
   visiblePaneCount,
@@ -41,11 +44,12 @@ describe('paneRects', () => {
   })
 
   it('falls back to fewer panes when too narrow (first k shown)', () => {
-    expect(visiblePaneCount(1200, 4)).toBe(3) // 3*320+16=976 fits, 4*320+24=1304 does not
-    expect(visiblePaneCount(647, 2)).toBe(1)
-    expect(visiblePaneCount(648, 2)).toBe(2)
+    expect(visiblePaneCount(1100, 4)).toBe(3) // 3*280+16=856 fits, 4*280+24=1144 does not
+    expect(visiblePaneCount(567, 2)).toBe(1)
+    expect(visiblePaneCount(568, 2)).toBe(2)
     expect(visiblePaneCount(100, 3)).toBe(1)
-    const rects = paneRects({ ...content, width: 700 }, mk(['a', 'b', 'c']))
+    // Too short for two rows, so 3 panes stay in one row and the first 2 show.
+    const rects = paneRects({ ...content, width: 700, height: 300 }, mk(['a', 'b', 'c']))
     expect(rects).toHaveLength(2)
     expect(rects[1]!.x + rects[1]!.width).toBe(10 + 700)
     const one = paneRects({ ...content, width: 300 }, mk(['a', 'b']))
@@ -67,11 +71,11 @@ describe('resize', () => {
   it('clamps both panes to minPane', () => {
     const r = resize(mk(['a', 'b', 'c']), 1, 5000, 1200)
     const avail = 1200 - 16
-    expect(r.sizes[1]! * avail).toBeCloseTo(avail - 320 - 0.3333333 * avail, 0)
-    expect(r.sizes[2]! * avail).toBeCloseTo(320)
+    expect(r.sizes[1]! * avail).toBeCloseTo(avail - 280 - 0.3333333 * avail, 0)
+    expect(r.sizes[2]! * avail).toBeCloseTo(280)
     expect(r.sizes[0]!).toBeCloseTo(1 / 3)
     const l = resize(mk(['a', 'b']), 0, -5000, 1008)
-    expect(l.sizes[0]! * 1000).toBeCloseTo(320)
+    expect(l.sizes[0]! * 1000).toBeCloseTo(280)
   })
   it('ignores bad gutter indexes', () => {
     const s = mk(['a', 'b'])
@@ -110,11 +114,13 @@ describe('addPane / removePane', () => {
     expect(three.sizes[0]!).toBeCloseTo(1 / 3)
     expect(sum(three.sizes)).toBeCloseTo(1)
   })
-  it('moves an existing tab to the edge and caps at 4', () => {
+  it('moves an existing tab to the edge and caps at 8', () => {
     const s = mk(['a', 'b', 'c'])
     expect(addPane(s, 'a', 'right', 's').tabIds).toEqual(['b', 'c', 'a'])
     const four = mk(['a', 'b', 'c', 'd'])
-    expect(addPane(four, 'e', 'left', 's')).toBe(four)
+    expect(addPane(four, 'e', 'left', 's').tabIds).toEqual(['e', 'a', 'b', 'c', 'd'])
+    const eight = mk(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+    expect(addPane(eight, 'i', 'left', 's')).toBe(eight)
   })
   it('removes and renormalises; null when one remains', () => {
     const r = removePane(mk(['a', 'b', 'c'], [0.5, 0.25, 0.25]), 'a')!
@@ -152,5 +158,56 @@ describe('edgeDropTarget', () => {
     expect(edgeDropTarget({ x: 50, y: 300 }, r)).toBeNull()
     expect(edgeDropTarget({ x: 150, y: 10 }, r)).toBeNull()
     expect(edgeDropTarget({ x: 1200, y: 300 }, r)).toBeNull()
+  })
+})
+
+describe('grid (5-8 panes)', () => {
+  const wide = { x: 0, y: 0, width: 1400, height: 800 }
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
+
+  it('keeps one row while every pane fits, wraps into two rows otherwise', () => {
+    expect(gridRows(wide, 4)).toEqual([{ start: 0, count: 4 }])
+    // 5*280 + 4*8 = 1432 > 1400, so five panes wrap 3 + 2.
+    expect(gridRows(wide, 5)).toEqual([
+      { start: 0, count: 3 },
+      { start: 3, count: 2 },
+    ])
+  })
+
+  it.each([5, 6, 7, 8])('places %i panes in two rows that tile the area', (n) => {
+    const placed = placePanes({ ...wide, width: 1200 }, mk(ids(n)))
+    expect(placed).toHaveLength(n)
+    const top = placed.filter((p) => p.row === 0)
+    const bottom = placed.filter((p) => p.row === 1)
+    expect(top).toHaveLength(Math.ceil(n / 2))
+    expect(bottom).toHaveLength(Math.floor(n / 2))
+    expect(top[0]!.rect.y).toBe(0)
+    expect(bottom[0]!.rect.y).toBe(top[0]!.rect.height + 8)
+    expect(bottom[0]!.rect.y + bottom[0]!.rect.height).toBe(800)
+    for (const row of [top, bottom]) {
+      const last = row[row.length - 1]!.rect
+      expect(row[0]!.rect.x).toBe(0)
+      expect(last.x + last.width).toBe(1200)
+    }
+    expect(placed.map((p) => p.index)).toEqual(ids(n).map((_, i) => i))
+  })
+
+  it('resizes columns within one row only, and the row gutter', () => {
+    const split = mk(ids(6))
+    const rows = gridRows({ ...wide, width: 1200 }, 6)
+    const r = resize(split, 3, 100, 1200, 8, 280, rows[1])
+    expect(r.sizes.slice(0, 3)).toEqual(split.sizes.slice(0, 3))
+    expect(r.sizes[3]!).toBeGreaterThan(r.sizes[4]!)
+    // A gutter across the row boundary is not a gutter.
+    expect(resize(split, 2, 100, 1200, 8, 280, rows[0])).toBe(split)
+    const rr = resizeRows(split, 100, 800)
+    expect(rr.rowSize!).toBeCloseTo(0.5 + 100 / 792)
+    expect(resizeRows(split, 5000, 800).rowSize!).toBeCloseTo(1 - 200 / 792)
+    const placed = placePanes({ ...wide, width: 1200 }, rr)
+    expect(placed[0]!.rect.height).toBe(Math.round(rr.rowSize! * 792))
+  })
+
+  it('stays in one row when the window is too short for two', () => {
+    expect(gridRows({ x: 0, y: 0, width: 600, height: 300 }, 6)).toEqual([{ start: 0, count: 6 }])
   })
 })

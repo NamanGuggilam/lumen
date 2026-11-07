@@ -12,7 +12,7 @@ import { SPACE_PALETTE } from '../shared/model'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
-import { addPane, edgeDropTarget, paneRects, removePane, resize as resizeSplit, sanitize, swap as swapSplit, EDGE_FRACTION } from './split/layout'
+import { addPane, edgeDropTarget, gridRows, placePanes, removePane, resize as resizeSplit, resizeRows, sanitize, swap as swapSplit, EDGE_FRACTION, MAX_PANES } from './split/layout'
 import { selectTabsToSuspend } from './views/suspend'
 import { notifyTabsSynced } from './extensions/tabHook'
 import { controlMedia } from './media/nextTrack'
@@ -984,20 +984,17 @@ export class BrowserWindowController {
   /** Tab ids currently on screen, left to right. */
   shownPaneIds(): ID[] {
     const split = this.shownSplit()
-    if (split) return split.tabIds.slice(0, this.paneLayout().length)
+    if (split) return this.paneLayout().map((p) => p.id)
     const id = this.core.model.activeTabId
     return id ? [id] : []
   }
 
   /** Pane rects (window coords) for what's on screen. */
-  paneLayout(): { id: ID; rect: Rect }[] {
+  paneLayout(): { id: ID; index: number; row: number; rect: Rect }[] {
     const split = this.shownSplit()
-    if (split) {
-      const rects = paneRects(this.contentRect, split)
-      return rects.map((rect, i) => ({ id: split.tabIds[i]!, rect }))
-    }
+    if (split) return placePanes(this.contentRect, split).map((p) => ({ id: split.tabIds[p.index]!, ...p }))
     const id = this.core.model.activeTabId
-    return id ? [{ id, rect: this.contentRect }] : []
+    return id ? [{ id, index: 0, row: 0, rect: this.contentRect }] : []
   }
 
   openSplit(anchorId: ID, otherId: ID, at: 'left' | 'right'): void {
@@ -1007,7 +1004,7 @@ export class BrowserWindowController {
     const base = this.split ?? addPane(null, anchorId, 'left', s)
     const next = addPane(base.tabIds.includes(anchorId) ? base : addPane(base, anchorId, 'left', s), otherId, at, s)
     if (next.tabIds.length === base.tabIds.length && !base.tabIds.includes(otherId)) {
-      this.core.pushToast({ id: `split-full-${Date.now()}`, kind: 'info', text: 'Split view holds up to 4 tabs', archivedIds: [] })
+      this.core.pushToast({ id: `split-full-${Date.now()}`, kind: 'info', text: `Split view holds up to ${MAX_PANES} tabs`, archivedIds: [] })
       return
     }
     this.setSplit(s, next)
@@ -1028,10 +1025,15 @@ export class BrowserWindowController {
     if (other) this.openSplit(tab.id, other.id, 'right')
   }
 
-  splitResize(gutter: number, deltaPx: number): void {
+  /** `axis: 'col'` drags the gutter right of tab index `gutter`; `'row'` drags the gutter between the rows. */
+  splitResize(gutter: number, deltaPx: number, axis: 'col' | 'row' = 'col'): void {
     const split = this.split
     if (!split) return
-    this.setSplit(split.spaceId, resizeSplit(split, gutter, deltaPx, this.contentRect.width))
+    const content = this.contentRect
+    if (axis === 'row') return this.setSplit(split.spaceId, resizeRows(split, deltaPx, content.height))
+    const row = gridRows(content, split.tabIds.length).find((r) => gutter >= r.start && gutter < r.start + r.count)
+    if (!row) return
+    this.setSplit(split.spaceId, resizeSplit(split, gutter, deltaPx, content.width, undefined, undefined, row))
   }
 
   /** Swap two panes (default: the first two). */

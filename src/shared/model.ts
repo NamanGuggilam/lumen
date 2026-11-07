@@ -178,12 +178,14 @@ export interface EdgeView extends EdgeSideState {
   floating: boolean
 }
 
-/** Split screen: 2–4 tabs of one Space side by side, each its own page card. */
+/** Split screen: 2–8 tabs of one Space side by side (two rows when they do not fit in one), each its own page card. */
 export interface SplitLayout {
   spaceId: ID
   tabIds: ID[]
-  /** Fractions summing to 1, one per tab. */
+  /** Width fractions, one per tab; normalised within each row. */
   sizes: number[]
+  /** Two-row layouts: the top row's share of the height (default 0.5). */
+  rowSize?: number
 }
 
 export type MusicPreset = 'spotify' | 'youtube-music' | 'apple-music' | 'soundcloud' | 'custom'
@@ -280,7 +282,7 @@ export interface BrowserSnapshot {
     barRect: { x: number; y: number; width: number; height: number } | null
   } | null
   /** Window-coordinate rects of the visible split panes (page views sit 1px inside the card frames). */
-  splitPanes?: { id: ID; rect: { x: number; y: number; width: number; height: number } }[]
+  splitPanes?: { id: ID; index: number; row: number; rect: { x: number; y: number; width: number; height: number } }[]
   focusMode: boolean
 }
 

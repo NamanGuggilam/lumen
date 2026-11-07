@@ -84,6 +84,9 @@ export function App() {
       style={{ ['--space-tint' as string]: space?.color, ['--reserve-left' as string]: reserve('left'), ['--reserve-right' as string]: reserve('right') } as CSSProperties}
     >
       <div className="window-glass" aria-hidden />
+      {(['top', 'bottom', 'left', 'right'] as const).map((at) => (
+        <div key={at} className="drag-strip" data-at={at} aria-hidden />
+      ))}
       {!tabsDocked && state.rail?.keptVisible && (
         <div className={`rail-strip rail-strip-${side}`}>
           <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} railOnly />
@@ -134,7 +137,7 @@ export function App() {
             border={state.settings.appearance.pageInset > 0 ? 1 : 0}
             focusedId={state.activeTabId}
             labels={Object.fromEntries(split.map((p) => [p.id, state.tabs.find((t) => t.id === p.id)?.title ?? 'Tab']))}
-            onResize={(gutter, delta) => api.invoke('split:resize', { gutter, delta })}
+            onResize={(gutter, delta, axis) => api.invoke('split:resize', { gutter, delta, axis })}
             onSwap={(a, b) => api.invoke('split:swap', { a, b })}
             onClose={(tabId) => api.invoke('split:close', { tabId })}
           />

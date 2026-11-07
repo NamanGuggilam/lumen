@@ -12,8 +12,12 @@ export interface FrameRect {
 
 export interface SplitFramePane {
   id: string
-  /** The native page view's rect in window coordinates (what `paneRects` returns). */
+  /** The native page view's rect in window coordinates (what `placePanes` returns). */
   rect: FrameRect
+  /** Index in the split's tab list (default: position in `panes`). */
+  index?: number
+  /** Grid row, 0 or 1 (default 0). */
+  row?: number
 }
 
 export interface SplitFramesProps {
@@ -26,8 +30,11 @@ export interface SplitFramesProps {
   focusedId?: string | null
   /** Accessible names for the pane buttons. */
   labels?: Record<string, string>
-  /** Gutter `index` (between pane index and index+1) dragged by `deltaPx`, rAF-throttled, incremental since the last call. */
-  onResize: (gutterIndex: number, deltaPx: number) => void
+  /**
+   * A gutter dragged by `deltaPx` (rAF-throttled, incremental since the last call). `axis 'col'`: the gutter
+   * right of tab `gutterIndex`; `axis 'row'`: the gutter between the two rows (gutterIndex 0, delta is vertical).
+   */
+  onResize: (gutterIndex: number, deltaPx: number, axis: 'col' | 'row') => void
   onResizeEnd?: () => void
   /** Swap this pane with its neighbour (the one to its right, or to its left for the last pane). */
   onSwap: (a: string, b: string) => void
@@ -41,11 +48,13 @@ export const CONTROL_STRIP = { width: 64, height: 32 } as const
 
 function Gutter({
   index,
+  axis,
   rect,
   onResize,
   onResizeEnd,
 }: {
   index: number
+  axis: 'col' | 'row'
   rect: FrameRect
   onResize: SplitFramesProps['onResize']
   onResizeEnd?: () => void
@@ -59,9 +68,9 @@ function Gutter({
     if (d.pending !== 0) {
       const delta = d.pending
       d.pending = 0
-      onResize(index, delta)
+      onResize(index, delta, axis)
     }
-  }, [index, onResize])
+  }, [index, axis, onResize])
 
   useEffect(
     () => () => {
@@ -73,20 +82,22 @@ function Gutter({
   return (
     <div
       className="split-gutter"
+      data-axis={axis}
       role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize panes"
+      aria-orientation={axis === 'col' ? 'vertical' : 'horizontal'}
+      aria-label={axis === 'col' ? 'Resize panes' : 'Resize rows'}
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { lastX: e.screenX, pending: 0, raf: 0 }
+        drag.current = { lastX: axis === 'col' ? e.screenX : e.screenY, pending: 0, raf: 0 }
         e.currentTarget.dataset.dragging = 'true'
       }}
       onPointerMove={(e) => {
         const d = drag.current
         if (!d) return
-        d.pending += e.screenX - d.lastX
-        d.lastX = e.screenX
+        const at = axis === 'col' ? e.screenX : e.screenY
+        d.pending += at - d.lastX
+        d.lastX = at
         if (!d.raf) d.raf = requestAnimationFrame(flush)
       }}
       onPointerUp={(e) => {
@@ -155,19 +166,47 @@ export function SplitFrames({
       })}
       {panes.slice(0, -1).map((p, i) => {
         const next = panes[i + 1]
-        if (!next) return null
+        if (!next || (next.row ?? 0) !== (p.row ?? 0)) return null
         const gx = p.rect.x + p.rect.width
         return (
           <Gutter
             key={`g-${p.id}`}
-            index={i}
+            index={p.index ?? i}
+            axis="col"
             rect={{ x: gx - origin.x, y: p.rect.y - origin.y, width: next.rect.x - gx, height: p.rect.height }}
             onResize={onResize}
             onResizeEnd={onResizeEnd}
           />
         )
       })}
+      {rowGutter(panes, origin, onResize, onResizeEnd)}
     </div>
+  )
+}
+
+/** The horizontal gutter between the two rows, spanning the full grid width (null for a single row). */
+function rowGutter(
+  panes: SplitFramePane[],
+  origin: { x: number; y: number },
+  onResize: SplitFramesProps['onResize'],
+  onResizeEnd?: () => void,
+): ReactNode {
+  const top = panes.filter((p) => (p.row ?? 0) === 0)
+  const bottom = panes.filter((p) => p.row === 1)
+  if (!top.length || !bottom.length) return null
+  const y = Math.max(...top.map((p) => p.rect.y + p.rect.height))
+  const y2 = Math.min(...bottom.map((p) => p.rect.y))
+  const x = Math.min(...panes.map((p) => p.rect.x))
+  const right = Math.max(...panes.map((p) => p.rect.x + p.rect.width))
+  return (
+    <Gutter
+      key="g-row"
+      index={0}
+      axis="row"
+      rect={{ x: x - origin.x, y: y - origin.y, width: right - x, height: y2 - y }}
+      onResize={onResize}
+      onResizeEnd={onResizeEnd}
+    />
   )
 }
 
