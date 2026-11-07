@@ -1,4 +1,4 @@
-import { clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
@@ -6,6 +6,8 @@ import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
 import { resolveIdentity } from './compat/identity'
 import { getUaPolicy } from './sessions'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
+import { chromeInfo, runChromeImport } from './importers'
+import { WELCOME_URL } from '../shared/onboarding'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import type { BrowserWindowController } from './browserWindow'
 import type { AppCore } from './core'
@@ -46,7 +48,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'tab:unpin': z.object({ tabId: id }),
   'tab:returnHome': z.object({ tabId: id }),
   'tab:mute': z.object({ tabId: id, muted: z.boolean() }),
-  'space:create': z.object({ name, color: hex, icon: icon.optional(), private: z.boolean().optional() }),
+  'space:create': z.object({ name, color: hex, icon: icon.optional(), private: z.boolean().optional(), activate: z.boolean().optional() }),
   'space:update': z.object({ spaceId: id, name: name.optional(), color: hex.optional(), icon: icon.nullable().optional() }),
   'space:delete': z.object({ spaceId: id }),
   'space:activate': z.object({ spaceId: id }),
@@ -124,6 +126,10 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'command:run': z.object({ id: z.enum(COMMAND_IDS as [string, ...string[]]) }),
   'clipboard:writeText': z.object({ text: z.string().max(1_000_000) }),
   'window:control': z.object({ action: z.enum(['minimize', 'maximize', 'close']) }),
+  'onboarding:info': z.undefined(),
+  'onboarding:importChrome': z.object({ profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean() }),
+  'onboarding:setDefaultBrowser': z.undefined(),
+  'onboarding:finish': z.undefined(),
 }
 
 type Ctx = { w: BrowserWindowController; core: AppCore }
@@ -164,8 +170,9 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'tab:returnHome': ({ w }, p) => w.returnHome(p.tabId),
   'tab:mute': ({ w }, p) => w.setMuted(p.tabId, p.muted),
   'space:create': ({ core }, p) => {
-    const s = core.model.createSpace(p)
-    core.model.activateSpace(s.id)
+    const { activate, ...input } = p
+    const s = core.model.createSpace(input)
+    if (activate !== false) core.model.activateSpace(s.id)
   },
   'space:update': ({ core }, p) => {
     const { spaceId, icon, ...rest } = p
@@ -262,6 +269,39 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'command:run': ({ w }, p) => w.run(p.id),
   'clipboard:writeText': (_c, p) => clipboard.writeText(p.text),
   'window:control': ({ w }, p) => w.windowControl(p.action),
+  'onboarding:info': () => ({
+    chrome: chromeInfo(),
+    defaultBrowser: { available: app.isPackaged, isDefault: app.isPackaged && isDefaultBrowser() },
+  }),
+  'onboarding:importChrome': ({ core }, p) => {
+    const r = runChromeImport(core.db, p)
+    if (r.bookmarks > 0 || r.history > 0) core.historyChanged() // refreshes the ⌘T index (history and bookmarks)
+    return r
+  },
+  'onboarding:setDefaultBrowser': () => setDefaultBrowser(),
+  'onboarding:finish': ({ w, core }) => {
+    core.setSettings({ startup: { onboardingDone: true } })
+    for (const t of core.model.tabs.filter((x) => x.url === WELCOME_URL)) w.closeTab(t.id, 'close')
+  },
+}
+
+function isDefaultBrowser(): boolean {
+  return app.isDefaultProtocolClient('http') && app.isDefaultProtocolClient('https')
+}
+
+/** Only meaningful in a packaged build; dev builds cannot be the default browser. Reports what really happened. */
+function setDefaultBrowser(): import('../shared/onboarding').DefaultBrowserResult {
+  if (!app.isPackaged) return { ok: false, isDefault: false, message: 'Only the installed app can be your default browser.' }
+  const called = app.setAsDefaultProtocolClient('http') && app.setAsDefaultProtocolClient('https')
+  const isDefault = isDefaultBrowser()
+  if (isDefault) return { ok: true, isDefault, message: 'Lumen is now your default browser.' }
+  return {
+    ok: false,
+    isDefault,
+    message: called
+      ? 'Not confirmed yet. Your system may be waiting for you to approve it (System Settings, Desktop & Dock, Default web browser).'
+      : 'Your system declined the change. You can choose Lumen in System Settings, Desktop & Dock, Default web browser.',
+  }
 }
 
 export interface PrivacyHandlers {

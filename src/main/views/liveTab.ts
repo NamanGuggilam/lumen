@@ -20,7 +20,9 @@ export function isInternalUrl(url: string): boolean {
 }
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 function loadInternalPage(wc: Electron.WebContents, url: string): void {
-  const name = internalPageUrl(url).replace('lumen://', '')
+  // lumen://welcome (onboarding) is loaded only when main opens it; typed URLs never route there.
+  const page = url.replace(/^lumen:\/\//i, '').split(/[/?#]/)[0]!.toLowerCase()
+  const name = page === 'welcome' ? 'onboarding' : internalPageUrl(url).replace('lumen://', '')
   if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html`).catch(() => {})
   else void wc.loadFile(join(__dirname, `../renderer/${name}.html`)).catch(() => {})
 }

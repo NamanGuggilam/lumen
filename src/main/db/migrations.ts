@@ -142,6 +142,27 @@ export const MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Phase 6: bookmarks (Chrome import). Folders are rows too, so the tree survives:
+    // parent_id points at another row's id (NULL = top level). `source` marks imported rows ('chrome').
+    version: 5,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE bookmarks (
+          id TEXT PRIMARY KEY,
+          parent_id TEXT,
+          kind TEXT NOT NULL CHECK (kind IN ('url', 'folder')),
+          title TEXT NOT NULL DEFAULT '',
+          url TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          added_at INTEGER NOT NULL DEFAULT 0,
+          source TEXT NOT NULL DEFAULT 'user'
+        );
+        CREATE INDEX idx_bookmarks_parent ON bookmarks(parent_id, sort_order);
+        CREATE INDEX idx_bookmarks_url ON bookmarks(url);
+      `)
+    },
+  },
+  {
     // Phase 6: download list (persistent partitions only; private Spaces stay in memory).
     version: 6,
     up: (db) => {

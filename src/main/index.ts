@@ -20,6 +20,7 @@ import { DownloadManager } from './downloads/manager'
 import { DownloadsRepo } from './downloads/repo'
 import { downloadHandlers } from './downloads/handlers'
 import { DOWNLOAD_PUSH_MS } from '../shared/downloads'
+import { WELCOME_URL } from '../shared/onboarding'
 
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
 
@@ -198,6 +199,12 @@ void app.whenReady().then(async () => {
   if (process.env.LUMEN_GALLERY) return openGallery()
   if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker, downloads }
   createWindow()
+  // First run (or "Show again"): a calm welcome page in its own tab. Tests skip it unless LUMEN_ONBOARDING=1.
+  if (!core.settings.startup.onboardingDone && (!process.env.LUMEN_TEST || process.env.LUMEN_ONBOARDING === '1')) {
+    if (!core.model.tabs.some((t) => t.url === WELCOME_URL)) core.model.createTab({ url: WELCOME_URL })
+    // Shown once: closing the tab or quitting mid-way never brings it back (only Settings > Show again does).
+    core.setSettings({ startup: { onboardingDone: true } })
+  }
   // Links that arrived during launch (or in this process's own argv on Windows/Linux).
   for (const url of [...pendingExternal.splice(0), ...process.argv.slice(1).filter(isWebUrl)]) openExternal(url)
 

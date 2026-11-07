@@ -10,9 +10,9 @@
 import type { CommandId } from './commands'
 import type { ID } from './model'
 
-export type PaletteSection = 'tabs' | 'history' | 'archived' | 'actions' | 'suggestions'
+export type PaletteSection = 'tabs' | 'bookmarks' | 'history' | 'archived' | 'actions' | 'suggestions'
 /** Display order (empty sections are hidden). */
-export const PALETTE_SECTIONS: readonly PaletteSection[] = ['tabs', 'history', 'archived', 'actions', 'suggestions']
+export const PALETTE_SECTIONS: readonly PaletteSection[] = ['tabs', 'bookmarks', 'history', 'archived', 'actions', 'suggestions']
 
 export type PaletteAction =
   | { kind: 'switchTab'; tabId: ID } // existing tab: switch to it (any Space) instead of duplicating
@@ -71,6 +71,15 @@ export interface PaletteHistoryEntry {
   visitCount: number
 }
 
+export interface PaletteBookmarkEntry {
+  id: ID
+  title: string
+  url: string
+  /** Folder path for context ("Bookmarks bar / Physics"). */
+  folder?: string
+  addedAt: number
+}
+
 export interface PaletteArchivedEntry {
   id: ID
   spaceId: ID
@@ -97,6 +106,8 @@ export interface PaletteIndex {
   /** Top N by frecency (N = 10_000). Deeper history comes from `palette:history` (FTS). */
   history: PaletteHistoryEntry[]
   archived: PaletteArchivedEntry[]
+  /** Saved bookmarks (optional so older producers still type-check). */
+  bookmarks?: PaletteBookmarkEntry[]
   actions: PaletteActionEntry[]
   /** Display name of the configured search engine, e.g. "Google". */
   engineName: string

@@ -1,10 +1,29 @@
 /** Builds the PaletteIndex pushed to the overlay, and rebuilds it lazily on change. Main process. */
 import { COMMANDS, type CommandId } from '../../shared/commands'
 import type { ArchivedTab, HistoryEntry, ID, Space, Tab } from '../../shared/model'
-import { PALETTE_HISTORY_LIMIT, type PaletteActionEntry, type PaletteIndex } from '../../shared/palette'
+import { PALETTE_HISTORY_LIMIT, type PaletteActionEntry, type PaletteBookmarkEntry, type PaletteIndex } from '../../shared/palette'
+import type { BookmarkRow } from '../db/repos'
 import { searchTemplate, type Settings } from '../../shared/settings'
 
 export const PALETTE_ARCHIVED_LIMIT = 2000
+export const PALETTE_BOOKMARK_LIMIT = 20_000
+
+/** Link rows with their folder path ("Bookmarks bar / Physics"), in tree order. Pure. */
+export function bookmarkEntries(rows: readonly BookmarkRow[]): PaletteBookmarkEntry[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const pathOf = (id: string | null): string => {
+    const parts: string[] = []
+    for (let n = id ? byId.get(id) : undefined, guard = 0; n && guard < 32; n = n.parentId ? byId.get(n.parentId) : undefined, guard++) if (n.title) parts.unshift(n.title)
+    return parts.join(' / ')
+  }
+  return rows
+    .filter((r) => r.kind === 'url' && r.url)
+    .slice(0, PALETTE_BOOKMARK_LIMIT)
+    .map((r) => {
+      const folder = pathOf(r.parentId)
+      return { id: r.id, title: r.title, url: r.url!, ...(folder ? { folder } : {}), addedAt: r.addedAt }
+    })
+}
 export const PALETTE_NOTIFY_DEBOUNCE_MS = 300
 
 export interface IndexerDeps {
@@ -12,6 +31,8 @@ export interface IndexerDeps {
   db: {
     history: { topByFrecency(limit: number): HistoryEntry[] }
     archived: { list(o: { limit?: number; offset?: number }): ArchivedTab[] }
+    /** Optional so existing callers/mocks keep working. */
+    bookmarks?: { all(): BookmarkRow[] }
   }
   settings: Settings
 }
@@ -116,6 +137,7 @@ export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: Hist
       lastVisitAt: h.lastVisitAt,
       visitCount: h.visitCount,
     })),
+    bookmarks: bookmarkEntries(db.bookmarks?.all() ?? []),
     archived: db.archived.list({ limit: PALETTE_ARCHIVED_LIMIT }).map((a) => ({
       id: a.id,
       spaceId: a.spaceId,

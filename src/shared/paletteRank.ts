@@ -6,6 +6,7 @@ import type {
   PaletteAction,
   PaletteActionEntry,
   PaletteArchivedEntry,
+  PaletteBookmarkEntry,
   PaletteHistoryEntry,
   PaletteIndex,
   PaletteItem,
@@ -32,6 +33,7 @@ const LENGTH_PENALTY = 0.05
 const HOST_WEIGHT = 1.4
 const URL_WEIGHT = 0.8
 const KEYWORD_WEIGHT = 0.7
+const BOOKMARK_BOOST = 1.15 // saved on purpose, so it edges out equally good history
 const CURRENT_SPACE_BOOST = 1.3
 const LOCKED_BOOST = 1.08
 const MAX_FUZZY_TOKEN = 64
@@ -212,6 +214,10 @@ interface PHist extends Searchable {
   boost: number
   open: boolean
 }
+interface PBook extends Searchable {
+  e: PaletteBookmarkEntry
+  open: boolean
+}
 interface PArch extends Searchable {
   e: PaletteArchivedEntry
 }
@@ -226,6 +232,7 @@ export interface PreparedIndex {
   index: PaletteIndex
   tabs: PTab[]
   history: PHist[]
+  bookmarks: PBook[]
   archived: PArch[]
   actions: PAction[]
   spaces: Map<string, PaletteIndex['spaces'][number]>
@@ -267,10 +274,16 @@ export function prepareIndex(index: PaletteIndex): PreparedIndex {
   const tabs = index.tabs.map((e) => ({ e, ...searchable(e.title, e.url) }))
   const openKeys = new Set<string>()
   for (const t of tabs) openKeys.add(t.urlKey)
+  const bookmarks = (index.bookmarks ?? []).map((e) => {
+    const s = searchable(e.title, e.url)
+    return { e, ...s, open: openKeys.has(s.urlKey) }
+  })
+  const bookmarkKeys = new Set(bookmarks.map((b) => b.urlKey))
   // Most-used first: short queries only scan the head of this list.
   const history = [...index.history].sort((a, b) => b.frecency - a.frecency).map((e) => {
     const s = searchable(e.title, e.url)
-    return { e, ...s, boost: 1 + 0.12 * Math.log(1 + Math.max(0, e.frecency)), open: openKeys.has(s.urlKey) }
+    // A bookmarked page is listed under Bookmarks, not twice.
+    return { e, ...s, boost: 1 + 0.12 * Math.log(1 + Math.max(0, e.frecency)), open: openKeys.has(s.urlKey) || bookmarkKeys.has(s.urlKey) }
   })
   const archived = index.archived.map((e) => ({ e, ...searchable(e.title, e.url) }))
   const actions = index.actions.map((e) => ({
@@ -279,7 +292,7 @@ export function prepareIndex(index: PaletteIndex): PreparedIndex {
     keywords: e.keywords.join(' ').toLowerCase(),
     mask: charMask(e.title.toLowerCase()) | charMask(e.keywords.join(' ').toLowerCase()),
   }))
-  return { index, tabs, history, archived, actions, spaces: new Map(index.spaces.map((s) => [s.id, s])) }
+  return { index, tabs, history, bookmarks, archived, actions, spaces: new Map(index.spaces.map((s) => [s.id, s])) }
 }
 
 // ── ranking ─────────────────────────────────────────────────────────────────
@@ -411,10 +424,32 @@ export function rankPalette(prep: PreparedIndex, query: string, opts: PaletteRan
       tabTop.items.map(({ score, v }) => tabItem(v, score, titleRanges(tokens, v.titleLower, v.title))),
     )
 
+  const qLen = query.trim().length
+  // ── bookmarks (skip URLs already open as a tab)
+  const bookTop = new TopK<PBook>(max)
+  const bookRows = qLen <= SHORT_QUERY_CHARS ? prep.bookmarks.slice(0, SHORT_QUERY_HISTORY) : prep.bookmarks
+  for (const b of bookRows) {
+    if (b.open) continue
+    const s = scoreSearchable(tokens, masks, b)
+    if (s) bookTop.add(s * BOOKMARK_BOOST * (1 + 0.03 * decay(now - b.e.addedAt, 90 * 24 * 3600e3)), b)
+  }
+  if (bookTop.items.length)
+    sections.set(
+      'bookmarks',
+      bookTop.items.map(({ score, v }) => ({
+        key: `bm:${v.e.id}`,
+        section: 'bookmarks' as const,
+        title: v.title,
+        subtitle: v.e.folder ? `${v.e.folder} · ${displayUrl(v.e.url)}` : displayUrl(v.e.url),
+        titleMatches: titleRanges(tokens, v.titleLower, v.title),
+        score,
+        action: { kind: 'open', url: v.e.url } as PaletteAction,
+      })),
+    )
+
   // ── history (skip URLs already open)
   const histTop = new TopK<PHist>(max)
   // 1–2 character queries match nearly everything: rank only the most-used pages (keeps keystrokes < 16ms).
-  const qLen = query.trim().length
   const histRows = qLen <= SHORT_QUERY_CHARS ? prep.history.slice(0, SHORT_QUERY_HISTORY) : prep.history
   for (const h of histRows) {
     if (h.open) continue

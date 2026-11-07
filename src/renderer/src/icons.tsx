@@ -12,6 +12,7 @@ import {
   Copy,
   CornerUpLeft,
   Archive,
+  Bookmark,
   Command,
   CornerDownLeft,
   Download,
@@ -76,6 +77,7 @@ export const IconTrash = make(Trash2)
 export const IconUndo = make(Undo2)
 export const IconSettings = make(Settings)
 export const IconHistory = make(History)
+export const IconBookmark = make(Bookmark)
 export const IconCommand = make(Command)
 export const IconEnter = make(CornerDownLeft)
 export const IconDownload = make(Download)

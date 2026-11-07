@@ -10,6 +10,7 @@ import { Greeting } from '../chrome/Greeting'
 import { ErrorSection } from './sections/ErrorSection'
 import { DownloadsSection } from './sections/DownloadsSection'
 import { EdgeSection } from './sections/EdgeSection'
+import { OnboardingSection } from './sections/OnboardingSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
 import { PeekSection } from './sections/PeekSection'
@@ -171,6 +172,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Error pages">
         <ErrorSection />
+      </Section>
+
+      <Section title="Onboarding">
+        <OnboardingSection />
       </Section>
 
       <Section title="Split view">

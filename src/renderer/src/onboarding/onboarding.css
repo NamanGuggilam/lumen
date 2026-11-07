@@ -1,0 +1,216 @@
+/* First-run onboarding. Tokens only; motion is a fade plus var(--nudge). */
+
+.ob-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+.ob-top {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-6);
+}
+.ob-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--space-10) var(--space-6);
+  overflow-y: auto;
+}
+.ob-step {
+  width: 100%;
+  max-width: calc(var(--space-16) * 7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  animation: ob-in var(--dur) var(--ease) both;
+}
+@keyframes ob-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nudge));
+  }
+}
+.ob-dots {
+  display: flex;
+  gap: var(--space-2);
+}
+.ob-dots i {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--hairline-strong);
+  transition: background var(--dur) var(--ease);
+}
+.ob-dots i.is-done {
+  background: var(--text-tertiary);
+}
+.ob-dots i.is-current {
+  background: var(--accent);
+}
+.ob-title {
+  margin: 0;
+  font-size: var(--font-size-greeting);
+  font-weight: var(--weight-regular);
+  line-height: 1.15;
+}
+.ob-sub {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-lg);
+}
+.ob-body {
+  padding: var(--space-2) 0;
+}
+.ob-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ob-input {
+  width: 100%;
+  height: calc(var(--row-height) + var(--space-2));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  outline: none;
+  user-select: text;
+  transition: box-shadow var(--dur) var(--ease);
+}
+.ob-input:focus {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+.ob-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ob-label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+.ob-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--row-height);
+}
+.ob-check input {
+  accent-color: var(--accent-text);
+}
+.ob-note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.ob-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-secondary);
+}
+.ob-status.ok {
+  color: var(--text);
+}
+.ob-status.bad {
+  color: var(--danger);
+}
+.ob-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ob-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+.ob-hint kbd {
+  font: inherit;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-favicon);
+  background: var(--hover);
+  color: var(--text-secondary);
+}
+
+/* Spaces */
+.ob-spaces {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ob-space-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ob-space-name {
+  flex: 1;
+}
+.ob-dot,
+.ob-swatch {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.ob-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-1) var(--space-8);
+  animation: ob-in var(--dur) var(--ease) both;
+}
+.ob-swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--swatch);
+}
+.ob-add {
+  align-self: flex-start;
+}
+
+/* Music */
+.ob-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+.ob-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--tile-size) + var(--space-2));
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-row);
+  transition:
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.ob-tile:hover {
+  background: var(--surface-raised);
+}
+.ob-tile[aria-checked='true'] {
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 0 0 4px var(--accent-soft);
+}
