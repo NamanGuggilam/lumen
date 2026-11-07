@@ -207,7 +207,7 @@ async function relaunch() {
 
 // ── shortcuts (all 42 commands) ──────────────────────────────────────────────
 
-const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6']
+const KEYS = [...'ABCDEFGHIJKLMOPQRSTUVWXYZ'.split('') /* no N: ⌥⇧⌘N is New Folder */, ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12']
 const codeOf = (k: string) => (/^[A-Z]$/.test(k) ? `Key${k}` : /^[0-9]$/.test(k) ? `Digit${k}` : k)
 const newAccel = (i: number) => `Alt+Shift+CmdOrCtrl+${KEYS[i]}`
 const HOLD = new Set<CommandId>(['sidebar.toggle', 'rightPanel.toggle'])
@@ -274,9 +274,9 @@ async function checkShortcuts(label: string) {
   expect(failures, `${label}: ${failures.join(' | ')}`).toEqual([])
 }
 
-test('shortcuts: rebind all 42 commands in the Settings recorder; Menu and key presses follow live', async () => {
+test('shortcuts: rebind every command in the Settings recorder; Menu and key presses follow live', async () => {
   test.setTimeout(300_000)
-  expect(COMMAND_IDS.length).toBe(42)
+  expect(KEYS.length).toBeGreaterThanOrEqual(COMMAND_IDS.length)
   for (const [i, id] of COMMAND_IDS.entries()) {
     const k = KEYS[i]!
     await ui('shortcut', COMMANDS[id].label, codeOf(k))
