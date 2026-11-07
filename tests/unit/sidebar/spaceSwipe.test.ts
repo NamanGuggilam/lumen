@@ -248,15 +248,23 @@ describe('chaining swipes (no waiting out the momentum tail)', () => {
     for (const d of [-3, -3, -2, -2, -2, -1, -1]) expect(m.push(d, 0, t(), ctx).consume).toBe(true)
     expect(m.phase).toBe('released')
   })
-  it('rising deltas during the tail start a new swipe at once', async () => {
+  it('a wobbly momentum tail (5, 4, 6, 3, 5…) never becomes a second swipe (no skipped Space)', async () => {
+    const { m, t } = await released()
+    for (const d of [-3, -5, -4, -6, -3, -5, -2, -4, -2, -3, -1, -2, -1]) m.push(d, 0, t(), ctx)
+    expect(m.phase).toBe('released')
+  })
+  it('rising deltas right after the release are ignored; a clear new touch after the cooldown starts a new swipe', async () => {
     const { m, t } = await released()
     m.push(-3, 0, t(), ctx)
     m.push(-5, 0, t(), ctx)
     m.push(-8, 0, t(), ctx)
+    m.push(-12, 0, t(), ctx)
+    expect(m.phase).toBe('released') // within ~100ms of lifting: still the same swipe's momentum
+    for (let i = 0; i < 10; i++) m.push(-1, 0, t(), ctx) // tail dies down past the cooldown
+    m.push(-3, 0, t(), ctx)
+    m.push(-5, 0, t(), ctx)
+    m.push(-8, 0, t(), ctx)
     expect(m.phase).not.toBe('released')
-    let started = false
-    for (let i = 0; i < 4; i++) if (m.push(-10, 0, t(), ctx).started) started = true
-    expect(started || m.phase === 'tracking').toBe(true)
   })
   it('reversing direction during the tail starts a new swipe at once (going back)', async () => {
     const { m, t } = await released()

@@ -304,7 +304,9 @@ test('swipes chain: a second swipe that starts during the first one\'s momentum 
   const list = await normal()
   // swipe 1 (drag + the start of a macOS-style integer momentum tail), then the fingers come down again: rising
   // deltas and a second full drag, with no idle gap in between.
-  const seq: [number, number][] = [...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0], [3, 0], [5, 0], [8, 0], [12, 0], ...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0]]
+  // The second touch comes after the first swipe's momentum has run ~300ms (past the re-engage cooldown).
+  const tail1: [number, number][] = [[6, 0], [5, 0], [5, 0], [4, 0], [4, 0], [3, 0], [3, 0], [2, 0], [2, 0], [2, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]]
+  const seq: [number, number][] = [...repeat(n, 14), ...tail1, [3, 0], [5, 0], [8, 0], [12, 0], ...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0]]
   const t0 = Date.now()
   await wheels(seq)
   await expect.poll(activeId, { timeout: 3000 }).toBe(list[2]!.id)
@@ -324,4 +326,18 @@ test('the neighbour preview becomes the current list (same element: nothing is r
   await settled()
   expect(await chrome<string>(`document.querySelector('.dock .sb-cur').__marker ?? 'rebuilt'`)).toBe('kept')
   expect(await chrome<string>(`document.querySelector('.dock .sb-cur').dataset.spaceId`)).toBe(list[1]!.id)
+})
+
+test('one strong swipe with a wobbly momentum tail moves exactly one Space (never skips)', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  const n = Math.ceil((w * 0.8) / 18)
+  const wobble: [number, number][] = [[9, 0], [7, 0], [9, 0], [6, 0], [8, 0], [5, 0], [7, 0], [4, 0], [6, 0], [3, 0], [5, 0], [3, 0], [4, 0], [2, 0], [3, 0], [2, 0], [2, 0], [1, 0], [2, 0], [1, 0], [1, 0], [1, 0]]
+  await wheels([...repeat(n, 18), ...wobble])
+  await expect.poll(activeId).toBe(list[1]!.id)
+  await settled()
+  await new Promise((r) => setTimeout(r, 400))
+  expect(await acts()).toEqual([list[1]!.id])
+  expect(await activeId()).toBe(list[1]!.id)
 })

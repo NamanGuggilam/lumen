@@ -39,8 +39,15 @@ export const SPACE_SWIPE = {
    * Momentum only decays: after release, this many consecutive rising deltas (each at least reengageRiseMin px), or
    * any reversal of direction, means the fingers are down again: a new swipe starts at once (no waiting out the tail).
    */
-  reengageRises: 2,
+  reengageRises: 3,
   reengageRiseMin: 2,
+  /** Each rising step must grow by at least this factor (macOS momentum wobbles a little; a new touch clearly grows). */
+  reengageRiseRatio: 1.25,
+  /**
+   * For this long after a release, only a reversal (or a sudden big jump) can start a new swipe: one swipe's
+   * momentum must never become a second switch (it skipped a Space).
+   */
+  reengageCooldownMs: 250,
   /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
   flingVelocity: 0.35,
   /** A flick must have moved at least this far (px) to count. */
@@ -133,6 +140,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
   let looseRun = 0
   /** Consecutive rising deltas after a release (a new touch; momentum never rises). */
   let rises = 0
+  /** When the current gesture was released (for the re-engage cooldown). */
+  let releasedAt = -Infinity
   let samples: { t: number; dx: number }[] = []
   let lastCtx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
 
@@ -163,6 +172,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
     const v = rested ? 0 : velocity()
     const target = snapTarget(Math.max(-1, Math.min(1, raw)), v, ctx.width, ctx, o)
     phase = 'released'
+    releasedAt = lastT
+    rises = 0
     return { consume: true, pos: from, release: { target, from, velocity: v } }
   }
 
@@ -183,8 +194,9 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
         const p = Math.abs(prevDx)
         const horizontal = a > Math.abs(dy)
         const reversed = horizontal && a >= 1 && p > 0 && Math.sign(dx) !== Math.sign(prevDx)
-        rises = horizontal && a > p && a >= o.reengageRiseMin ? rises + 1 : 0
-        if (reversed || rises >= o.reengageRises || (a >= o.reengageMin && a > p * o.reengageRatio && horizontal)) reset()
+        rises = horizontal && a >= o.reengageRiseMin && a >= p * o.reengageRiseRatio ? rises + 1 : 0
+        const cooled = t - releasedAt >= o.reengageCooldownMs
+        if (reversed || (cooled && rises >= o.reengageRises) || (cooled && a >= o.reengageMin && a > p * o.reengageRatio && horizontal)) reset()
         else {
           prevDx = dx
           return { consume: true }

@@ -1,5 +1,10 @@
 # Changelog
 
+## One swipe never skips a Space (2026-11-07)
+
+- Real macOS momentum wobbles (5, 4, 6, 3…), and the "two rising deltas = new touch" rule could turn one swipe's momentum into a second switch. Now: for 250ms after a release only a reversal (or a sudden big jump after the cooldown) can start a new swipe, and a new touch needs three clearly rising deltas (each ≥1.25×). Reversals still re-engage at once.
+- Tests: wobbly-tail unit cases; e2e "one strong swipe with a wobbly tail moves exactly one Space".
+
 ## Space switches reuse the pane; heavier, longer swipe (2026-11-07)
 
 - **No pop-in after a switch:** the previous / current / next Space are now one keyed list of `SpacePane`s, so the pane that was already showing as the swipe preview *becomes* the current list (same DOM: rows and favicons already there). Before, the current list was a separate element remounted on every Space change, so everything re-rendered and favicons re-loaded. Current stays first in the DOM.
