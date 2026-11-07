@@ -16,3 +16,10 @@ export interface Profile {
   color: string
   createdAt: number
 }
+
+/** Partition a brand-new install gives "Personal" (existing installs keep the Inbox's old partition). */
+export const FRESH_PERSONAL_PARTITION = 'persist:profile-personal'
+export const PERSONAL_COLOR = '#7c6cff'
+/** Colours offered for profile chips (also used round-robin for migrated profiles). */
+export const PROFILE_COLORS = ['#7c6cff', '#2f9e6f', '#d9822b', '#c2456b', '#3b82c4', '#8a6d3b'] as const
+export const PROFILE_NAME_MAX = 40

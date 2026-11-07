@@ -32,6 +32,8 @@ interface SpaceRow {
   partition: string
   kind: string
   private: number
+  profile_id: string | null
+  profile_partition: string | null
 }
 
 export class SpacesRepo {
@@ -41,7 +43,13 @@ export class SpacesRepo {
   }
 
   all(): Space[] {
-    const rows = this.q.get('SELECT * FROM spaces ORDER BY sort_order, created_at').all() as SpaceRow[]
+    // A non-private Space's effective partition is its profile's; spaces.partition is kept for history.
+    const rows = this.q
+      .get(
+        `SELECT s.*, p.partition AS profile_partition FROM spaces s LEFT JOIN profiles p ON p.id = s.profile_id
+         ORDER BY s.sort_order, s.created_at`,
+      )
+      .all() as SpaceRow[]
     return rows.map((r) => {
       const s: Space = {
         id: r.id,
@@ -49,8 +57,9 @@ export class SpacesRepo {
         color: r.color,
         order: r.sort_order,
         createdAt: r.created_at,
-        partition: r.partition,
+        partition: r.private !== 1 && r.profile_partition ? r.profile_partition : r.partition,
       }
+      if (r.profile_id && r.private !== 1 && r.profile_partition) s.profileId = r.profile_id
       if (r.icon !== null) s.icon = r.icon
       if (r.kind === 'inbox') s.kind = 'inbox'
       if (r.private === 1) s.private = true
@@ -61,11 +70,11 @@ export class SpacesRepo {
   upsert(s: Space): void {
     this.q
       .get(
-        `INSERT INTO spaces (id, name, color, icon, sort_order, created_at, partition, kind, private)
-      VALUES (@id, @name, @color, @icon, @order, @createdAt, @partition, @kind, @private)
+        `INSERT INTO spaces (id, name, color, icon, sort_order, created_at, partition, kind, private, profile_id)
+      VALUES (@id, @name, @color, @icon, @order, @createdAt, @partition, @kind, @private, @profileId)
       ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color, icon=excluded.icon,
-        sort_order=excluded.sort_order, created_at=excluded.created_at, partition=excluded.partition,
-        kind=excluded.kind, private=excluded.private`,
+        sort_order=excluded.sort_order, created_at=excluded.created_at,
+        kind=excluded.kind, private=excluded.private, profile_id=excluded.profile_id`,
       )
       .run({
         id: s.id,
@@ -77,6 +86,7 @@ export class SpacesRepo {
         partition: s.partition,
         kind: s.kind ?? 'normal',
         private: num(s.private === true),
+        profileId: s.private ? null : (s.profileId ?? null),
       })
   }
 

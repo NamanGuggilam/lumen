@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { DEFAULT_SETTINGS, type Settings } from '../../../shared/settings'
 import type { PanelDef, Space } from '../../../shared/model'
+import type { Profile } from '../../../shared/profiles'
 import { IconClose, IconSearch, IconUndo } from '../icons'
 import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
@@ -15,6 +16,7 @@ interface Ctx {
   platform: string
   spaces: Space[]
   panels: PanelDef[]
+  profiles: Profile[]
 }
 
 const WIDE = new Set(['accent', 'list', 'css', 'folder', 'section'])
@@ -28,7 +30,7 @@ function Row({ entry, ctx }: { entry: Entry; ctx: Ctx }) {
           <div className="st-label">{entry.label}</div>
           <div className="st-desc">{entry.description}</div>
         </div>
-        <SectionBlock section={c.section} settings={ctx.settings} spaces={ctx.spaces} panels={ctx.panels} />
+        <SectionBlock section={c.section} settings={ctx.settings} spaces={ctx.spaces} panels={ctx.panels} profiles={ctx.profiles} />
       </div>
     )
   const differs = !isDefault(ctx.settings, DEFAULT_SETTINGS, entry.id)
@@ -110,7 +112,7 @@ export function SettingsApp() {
   }, [settings, query, searching, category])
 
   if (!state || !settings) return null
-  const ctx: Ctx = { settings, platform, spaces: state.spaces, panels: state.panels }
+  const ctx: Ctx = { settings, platform, spaces: state.spaces, panels: state.panels, profiles: state.profiles ?? [] }
 
   const go = (id: CategoryId) => {
     setQuery('')

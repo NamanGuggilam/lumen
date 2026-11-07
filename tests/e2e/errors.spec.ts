@@ -135,9 +135,9 @@ test('a certificate error warns, does not proceed by default, and proceeds only 
   expect((await activeRuntime())?.kind).toBeUndefined()
 })
 
-test('the exception is exact: a different tab in another Space partition is still blocked', async () => {
-  // Same host and cert, but in a new Space (different partition) the warning returns.
-  const spaceId = await ev<string>(`(w, core) => core.model.createSpace({ name: 'Other', color: '#7a8cff' }).id`)
+test('the exception is exact: a different tab in another profile partition is still blocked', async () => {
+  // Same host and cert, but in a Space on another profile (different partition) the warning returns.
+  const spaceId = await ev<string>(`(w, core) => core.model.createSpace({ name: 'Other', color: '#7a8cff', profileId: core.profiles.create({ name: 'Other' }).id }).id`)
   await ev(`(w, core) => core.model.createTab({ url: ${JSON.stringify(`https://127.0.0.1:${httpsPort}/`)}, spaceId: ${JSON.stringify(spaceId)} })`)
   await expect.poll(async () => (await activeRuntime())?.kind, { timeout: 20_000 }).toBe('cert')
 })

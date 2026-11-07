@@ -182,6 +182,23 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Phase 7: profiles (Arc-style sessions). spaces.profile_id is NULL for private Spaces; the
+    // data mapping for existing installs happens at startup (src/main/profiles/migrate.ts), not here.
+    version: 7,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE profiles (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          partition TEXT NOT NULL UNIQUE,
+          color TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        ALTER TABLE spaces ADD COLUMN profile_id TEXT;
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

@@ -35,6 +35,8 @@ export interface CreateSpaceInput {
   icon?: string
   /** "Private — nothing saved after you quit". */
   private?: boolean
+  /** Profile (session) the Space uses; default Personal. Ignored for private Spaces. */
+  profileId?: ID
 }
 
 export type WindowAction = 'minimize' | 'maximize' | 'close'
@@ -73,6 +75,8 @@ export interface SidebarActions {
   activateSpace(id: ID): Maybe<void>
   createSpace(input: CreateSpaceInput): Maybe<void>
   updateSpace(id: ID, patch: SpacePatch): Maybe<void>
+  /** Point a Space at another profile; its tabs reload in that profile's session. */
+  setSpaceProfile(id: ID, profileId: ID): Maybe<void>
   deleteSpace(id: ID): Maybe<void>
   reorderSpaces(ids: ID[]): Maybe<void>
   /** Switch to the Inbox Space. */

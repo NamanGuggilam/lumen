@@ -46,7 +46,9 @@ test('first run seeds Physics, Apps, School with a home tab', async () => {
   const normal = s.spaces.filter((x: any) => x.kind !== 'inbox')
   expect(normal.map((x: any) => x.name)).toEqual(['Physics', 'Apps', 'School'])
   expect(s.spaces.filter((x: any) => x.kind === 'inbox').map((x: any) => x.name)).toEqual(['Inbox']) // built-in, listed last
-  expect(new Set(s.spaces.map((x: any) => x.partition)).size).toBe(4)
+  // Profiles (Phase 7): every Space starts on the one Personal profile (one shared session).
+  expect(new Set(s.spaces.map((x: any) => x.partition)).size).toBe(1)
+  expect(new Set(s.spaces.map((x: any) => x.profileId))).toEqual(new Set(['personal']))
   expect(s.activeSpaceId).toBe(s.spaces[0].id)
   await expect.poll(activeTitle, { timeout: 15_000 }).toBe('Home')
 })
@@ -67,8 +69,9 @@ test('new tabs, ⌘1–9 Space switching, and an empty Space shows no page view'
   await expect.poll(activeTitle).toBe('Second') // remembers the Space's last active tab
 })
 
-test('Spaces have separate cookie jars', async () => {
-  const parts = (await snap()).spaces.map((x: any) => x.partition)
+test('Profiles have separate cookie jars (Spaces on one profile share theirs)', async () => {
+  const other = await ev<string>('(w, core) => core.profiles.create({ name: "Other" }).partition')
+  const parts = [(await snap()).spaces[0].partition, other]
   const result = await app.evaluate(async ({ session }, [a, b]) => {
     await session.fromPartition(a!).cookies.set({ url: 'https://example.com', name: 'who', value: 'physics' })
     const inA = await session.fromPartition(a!).cookies.get({ url: 'https://example.com' })
@@ -107,13 +110,15 @@ test('Locked tabs, subpages, Done/⌘W with ⌘⇧T, and moving a tab to another
   await ev(`w => w.run('tab.reopen')`)
   expect(await tab(childId)).toBeTruthy()
 
-  // Move "Second" to Apps: its subpage is promoted, and its view reloads in Apps' cookie jar.
+  // Move "Second" to Apps (on another profile, so a different cookie jar): its subpage is promoted and its view reloads there.
+  // (Moving between Spaces on the same profile keeps the live tab: see profiles.spec.ts.)
   const apps = s.spaces.find((x: any) => x.name === 'Apps').id
+  const otherPartition = await ev<string>(`(w, core, id) => { const p = core.profiles.list().find((x) => x.name === 'Other'); core.model.setSpaceProfile(id, p.id); return p.partition }`, apps)
   await ev(`(w, core, a) => core.model.moveToSpace(a.id, a.apps)`, { id: second.id, apps })
   expect(await tab(second.id)).toMatchObject({ spaceId: apps, parentId: null, live: false })
   expect((await tab(childId)).parentId).toBeNull()
   await ev(`(w, core, id) => core.model.activateTab(id)`, second.id)
-  expect(await ev<string>(`(w, core, id) => w.livePartition.get(id)`, second.id)).toBe(s.spaces.find((x: any) => x.name === 'Apps').partition)
+  expect(await ev<string>(`(w, core, id) => w.livePartition.get(id)`, second.id)).toBe(otherPartition)
   await expect.poll(activeTitle).toBe('Second')
 })
 

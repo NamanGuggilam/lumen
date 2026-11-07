@@ -71,6 +71,7 @@ export type Control =
 /** Settings-page blocks that are not a single schema value. */
 export type SectionId =
   | 'spaces'
+  | 'profiles'
   | 'panels'
   | 'adblockStatus'
   | 'permissions'
@@ -265,6 +266,7 @@ export const REGISTRY_BY_ID: ReadonlyMap<string, Entry> = new Map(REG.map((e) =>
 export const EXTRA_ENTRIES: readonly Entry[] = [
   { id: 'section.theme', category: 'appearance', label: 'Theme', description: 'Preview your colours in light and dark, and share them as a theme file.', keywords: ['theme editor', 'preview', 'import', 'export', 'json', 'contrast', 'share'], control: { kind: 'section', section: 'theme' } },
   { id: 'section.spaces', category: 'spaces', label: 'Your Spaces', description: 'Rename, recolour, reorder or delete Spaces.', keywords: ['workspace', 'emoji', 'icon', 'colour', 'private', 'order'], control: { kind: 'section', section: 'spaces' } },
+  { id: 'section.profiles', category: 'spaces', label: 'Profiles', description: 'Each profile is its own set of logins and cookies. Spaces use Personal unless you pick another; private Spaces use none.', keywords: ['session', 'login', 'account', 'cookies', 'school', 'work', 'personal'], control: { kind: 'section', section: 'profiles' } },
   { id: 'section.panels', category: 'rightPanel', label: 'Web panels', description: 'Sites that live in the right panel. Rename, reorder, remove or add.', keywords: ['sidebar', 'bookmark', 'add url', 'sites'], control: { kind: 'section', section: 'panels' } },
   { id: 'section.shortcutsReset', category: 'shortcuts', label: 'Reset all shortcuts', description: 'Put every shortcut back to its default.', keywords: ['restore', 'defaults', 'keybindings'], control: { kind: 'section', section: 'shortcutsReset' } },
   { id: 'section.adblockStatus', category: 'privacy', label: 'Ad blocker status', description: 'Whether blocking is ready, and how much it has blocked.', keywords: ['blocked', 'count', 'ready', 'filters'], control: { kind: 'section', section: 'adblockStatus' } },

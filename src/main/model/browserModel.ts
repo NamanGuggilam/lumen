@@ -25,6 +25,8 @@ export interface ModelDeps {
   now: () => number
   newId: () => string
   settings: () => Settings
+  /** Profiles (Phase 7). Without it Spaces keep their own `persist:space-<id>` partition (unit tests). */
+  profiles?: { partitionOf(profileId: string): string | null; defaultId: string }
 }
 
 export interface ModelInit {
@@ -225,7 +227,7 @@ export class BrowserModel {
 
   // -------------------------------------------------------------- spaces
 
-  createSpace(input: { name: string; color: string; icon?: string; private?: boolean }): Space {
+  createSpace(input: { name: string; color: string; icon?: string; private?: boolean; profileId?: string }): Space {
     const s = this.addSpace(input, this.normalSpaces().length)
     if (!this._activeSpaceId) this._activeSpaceId = s.id
     this.emit()
@@ -243,16 +245,17 @@ export class BrowserModel {
       color: '#6b7f99',
       order: INBOX_ORDER,
       createdAt: this.deps.now(),
-      partition: 'persist:space-inbox',
+      partition: this.deps.profiles?.partitionOf(this.deps.profiles.defaultId) ?? 'persist:space-inbox',
       kind: 'inbox',
     }
+    if (this.deps.profiles) s.profileId = this.deps.profiles.defaultId
     this._spaces.set(id, s)
     this.markS(s)
     this.emit()
     return clone(s)
   }
 
-  private addSpace(input: { name: string; color: string; icon?: string; private?: boolean }, order: number): Space {
+  private addSpace(input: { name: string; color: string; icon?: string; private?: boolean; profileId?: string }, order: number): Space {
     const name = this.cleanName(input.name, 'Space name')
     if (!HEX.test(input.color)) throw new ModelError('invalid_argument', `Invalid color: ${input.color}`)
     const id = this.deps.newId()
@@ -263,6 +266,14 @@ export class BrowserModel {
       order,
       createdAt: this.deps.now(),
       partition: input.private ? `space-private-${id}` : `persist:space-${id}`,
+    }
+    const prof = this.deps.profiles
+    if (prof && !input.private) {
+      const profileId = input.profileId ?? prof.defaultId
+      const partition = prof.partitionOf(profileId)
+      if (!partition) throw new ModelError('invalid_argument', `Unknown profile: ${profileId}`)
+      s.profileId = profileId
+      s.partition = partition
     }
     if (input.private) s.private = true
     if (input.icon !== undefined) s.icon = input.icon
@@ -285,6 +296,27 @@ export class BrowserModel {
     this.markS(s)
     this.emit()
     return clone(s)
+  }
+
+  /** Point a (non-private) Space at another profile; its effective partition follows. Returns true if it changed. */
+  setSpaceProfile(id: ID, profileId: string): boolean {
+    const s = this.needSpace(id)
+    const prof = this.deps.profiles
+    if (s.private) throw new ModelError('invalid_argument', 'Private Spaces do not use a profile')
+    if (!prof) throw new ModelError('invalid_argument', 'Profiles are not available')
+    const partition = prof.partitionOf(profileId)
+    if (!partition) throw new ModelError('invalid_argument', `Unknown profile: ${profileId}`)
+    if (s.profileId === profileId && s.partition === partition) return false
+    s.profileId = profileId
+    s.partition = partition
+    this.markS(s)
+    this.emit()
+    return true
+  }
+
+  /** Number of Spaces using a profile. */
+  profileUsage(profileId: string): number {
+    return [...this._spaces.values()].filter((s) => !s.private && s.profileId === profileId).length
   }
 
   /** Deletes the Space with its tabs. Returns the removed tab ids (so views can be destroyed). The Inbox can't be deleted. */

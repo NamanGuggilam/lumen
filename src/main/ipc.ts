@@ -54,7 +54,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'tab:unpin': z.object({ tabId: id }),
   'tab:returnHome': z.object({ tabId: id }),
   'tab:mute': z.object({ tabId: id, muted: z.boolean() }),
-  'space:create': z.object({ name, color: hex, icon: icon.optional(), private: z.boolean().optional(), activate: z.boolean().optional() }),
+  'space:create': z.object({ name, color: hex, icon: icon.optional(), private: z.boolean().optional(), profileId: id.optional(), activate: z.boolean().optional() }),
   'space:update': z.object({ spaceId: id, name: name.optional(), color: hex.optional(), icon: icon.nullable().optional() }),
   'space:delete': z.object({ spaceId: id }),
   'space:activate': z.object({ spaceId: id }),
@@ -87,6 +87,10 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'extensions:openMenu': z.object({ anchor: rect }),
   'extensions:respondPermission': z.object({ requestId: z.string().max(80), allow: z.boolean() }),
   'profiles:list': z.undefined(),
+  'profiles:create': z.object({ name: z.string().trim().min(1).max(40), color: hex.optional() }),
+  'profiles:update': z.object({ id, name: z.string().trim().min(1).max(40).optional(), color: hex.optional() }),
+  'profiles:delete': z.object({ id, eraseData: z.boolean().optional() }),
+  'space:setProfile': z.object({ spaceId: id, profileId: id }),
   'theme:export': z.object({ name: z.string().max(60) }),
   'theme:import': z.object({ json: z.string().max(200_000) }),
   'theme:reset': z.undefined(),
@@ -237,6 +241,17 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'extensions:openMenu': ({ w }, p) => (w as unknown as { openExtensionsMenu?: (a: typeof p.anchor) => void }).openExtensionsMenu?.(p.anchor),
   'extensions:respondPermission': (_c, p) => extensionsApi().respondPermission(p.requestId, p.allow),
   'profiles:list': () => profileRegistry().list(),
+  'profiles:create': ({ core }, p) => core.profiles.create(p),
+  'profiles:update': ({ core }, p) => {
+    core.profiles.update(p.id, { name: p.name, color: p.color })
+  },
+  'profiles:delete': async ({ core }, p) => {
+    const removed = core.profiles.remove(p.id)
+    if (p.eraseData) await privacy?.eraseProfileData(removed.partition)
+  },
+  'space:setProfile': ({ core }, p) => {
+    core.model.setSpaceProfile(p.spaceId, p.profileId)
+  },
   'theme:export': ({ core }, p) => core.exportTheme(p.name),
   'theme:import': ({ core }, p) => core.importTheme(p.json),
   'theme:reset': ({ core }) => core.resetTheme(),
@@ -370,6 +385,8 @@ export interface PrivacyHandlers {
   setPermission(origin: string, permission: PromptKind, decision: PermissionDecision): void
   removePermission(origin: string, permission: PromptKind): void
   clearPermissions(): void
+  /** Wipe cookies/storage/cache of a deleted profile's session. */
+  eraseProfileData(partition: string): Promise<void>
 }
 
 let privacy: PrivacyHandlers | null = null
@@ -467,5 +484,5 @@ export function registerIpc(
 function activeProfileId(w: BrowserWindowController, core: AppCore): string {
   const space = core.model.getSpace(core.model.activeSpaceId ?? '')
   void w
-  return (space && profileRegistry().byPartition(space.partition)?.id) ?? 'personal'
+  return (space && !space.private && profileRegistry().byPartition(space.partition)?.id) || 'personal'
 }

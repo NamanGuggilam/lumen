@@ -4,6 +4,9 @@ import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
 import { DEFAULT_SETTINGS, loadSettings, mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
 import { defaultThemePatch, parseTheme, themeFromSettings, themeToPatch } from '../shared/theme'
 import { openDatabase, type Db } from './db'
+import { PERSONAL_PROFILE_ID } from '../shared/profiles'
+import { migrateToProfiles } from './profiles/migrate'
+import { ProfileStore } from './profiles/store'
 import {
   adjustForClosedTime,
   archiveTabs,
@@ -32,6 +35,7 @@ export interface CoreOptions {
 export class AppCore {
   readonly db: Db
   readonly model: BrowserModel
+  readonly profiles: ProfileStore
   settings: Settings
   session: WindowSession
   toasts: Toast[] = []
@@ -44,6 +48,9 @@ export class AppCore {
 
   constructor(private readonly opts: CoreOptions) {
     this.db = openDatabase(join(opts.userDataDir, 'lumen.db'))
+    // Profiles (Phase 7): one-time Space -> profile mapping, before any Space session exists. Never touches partition data.
+    const mapped = migrateToProfiles(this.db.raw, opts.userDataDir, () => randomUUID())
+    if (mapped) console.log(`[profiles] ${mapped}`)
     purgeStoredPrivate(this.db.raw) // private Spaces never survive a restart (and older builds stored them)
     this.settings = this.db.kv.getSettings()
     const now = Date.now()
@@ -54,6 +61,11 @@ export class AppCore {
       sidebar: { width: this.settings.sidebar.width, collapsed: this.settings.sidebar.collapsed },
       lastSeenAt: now,
     }
+    this.profiles = new ProfileStore(this.db.raw, {
+      newId: () => randomUUID(),
+      now: () => Date.now(),
+      usage: (id) => this.model.profileUsage(id),
+    })
     this.model = new BrowserModel(
       {
         spaces: this.db.spaces.all(),
@@ -62,8 +74,14 @@ export class AppCore {
         activeSpaceId: this.session.activeSpaceId ?? undefined,
         activeTabBySpace: this.session.activeTabBySpace,
       },
-      { now: () => Date.now(), newId: () => randomUUID(), settings: () => this.settings },
+      {
+        now: () => Date.now(),
+        newId: () => randomUUID(),
+        settings: () => this.settings,
+        profiles: { partitionOf: (id) => this.profiles.partitionOf(id), defaultId: PERSONAL_PROFILE_ID },
+      },
     )
+    this.profiles.onChange(() => this.emit())
     this.model.onChange(() => {
       this.persistSoon()
       this.emit()

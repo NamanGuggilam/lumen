@@ -1,4 +1,5 @@
 import BetterSqlite3, { type Database } from 'better-sqlite3'
+import { backupBeforeProfiles } from '../profiles/migrate'
 import { runMigrations } from './migrations'
 import { ArchivedRepo, BookmarksRepo, FoldersRepo, HistoryRepo, KvRepo, SpacesRepo, TabsRepo } from './repos'
 
@@ -21,6 +22,7 @@ export function openDatabase(path: string | ':memory:'): Db {
     if (path !== ':memory:') raw.pragma('journal_mode = WAL')
     raw.pragma('foreign_keys = ON')
     raw.pragma('synchronous = NORMAL')
+    backupBeforeProfiles(raw, path) // a copy of the pre-profiles database, before schema 7 touches it
     runMigrations(raw)
   } catch (e) {
     raw.close()

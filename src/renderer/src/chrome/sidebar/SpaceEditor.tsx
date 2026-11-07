@@ -3,6 +3,8 @@ import { SPACE_PALETTE, type Space } from '../../../../shared/model'
 import { IconBack, IconForward } from '../../icons'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
+import { PERSONAL_PROFILE_ID } from '../../../../shared/profiles'
+import { ProfilePicker, ProfileSwitchConfirm } from './ProfilePicker'
 import { isHexColor, moveId, normalSpaces } from './model'
 
 const EMOJI_CHOICES = ['⚛️', '🧩', '🎓', '🏠', '💼', '🎮', '📚', '🧪']
@@ -28,6 +30,9 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
   const [icon, setIcon] = useState(space?.icon ?? '')
   const [isPrivate, setPrivate] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const profiles = snapshot.profiles ?? []
+  const [profileId, setProfileId] = useState(space?.profileId ?? PERSONAL_PROFILE_ID)
+  const [switching, setSwitching] = useState(false)
   const ids = normalSpaces(snapshot.spaces).map((s) => s.id)
   useHold('space-editor', true)
   useDismiss(ref, onClose)
@@ -36,10 +41,14 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
     setColor(c)
     setHex(c)
   }
-  const save = () => {
+  const profileChanged = !!space && !space.private && profileId !== (space.profileId ?? PERSONAL_PROFILE_ID)
+  const save = (confirmed = false) => {
+    if (profileChanged && !confirmed) return setSwitching(true)
     const finalName = name.trim() || space?.name || 'Space'
-    if (space) void actions.updateSpace(space.id, { name: finalName, color, icon })
-    else void actions.createSpace({ name: finalName, color, icon: icon || undefined, private: isPrivate || undefined })
+    if (space) {
+      void actions.updateSpace(space.id, { name: finalName, color, icon })
+      if (profileChanged) void actions.setSpaceProfile(space.id, profileId)
+    } else void actions.createSpace({ name: finalName, color, icon: icon || undefined, private: isPrivate || undefined, profileId: isPrivate ? undefined : profileId })
     onClose()
   }
 
@@ -102,6 +111,20 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
         </button>
       </div>
       {!space && <PrivateToggle checked={isPrivate} onChange={setPrivate} />}
+      {profiles.length > 0 && (
+        <ProfilePicker
+          profiles={profiles}
+          value={profileId}
+          onChange={(id) => {
+            setProfileId(id)
+            setSwitching(false)
+          }}
+          isPrivate={space ? space.private : isPrivate}
+        />
+      )}
+      {switching && (
+        <ProfileSwitchConfirm profileName={profiles.find((p) => p.id === profileId)?.name ?? 'that profile'} onCancel={() => setSwitching(false)} onConfirm={() => save(true)} />
+      )}
       <div className="sb-pop-row sb-pop-foot">
         {space && (
           <>
@@ -139,7 +162,7 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
           </>
         )}
         <span className="sb-spacer" />
-        <button className="sb-primary" onClick={save}>
+        <button className="sb-primary" onClick={() => save()}>
           {space ? 'Save' : 'Create'}
         </button>
       </div>

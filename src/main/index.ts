@@ -5,7 +5,7 @@ import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
 import { applyChromeIdentity } from './compat/uaOverride'
-import { interimProfileRegistry, setProfileRegistry } from './profiles/registry'
+import { setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
 import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
@@ -95,6 +95,8 @@ async function prepareWidevine(maxWaitMs = 3000): Promise<void> {
 }
 
 let blocker: ContentBlocker | null = null
+/** Every web session Lumen owns: each profile plus the in-memory partitions of private Spaces. */
+const allPartitions = (): string[] => [...new Set([...core.profiles.list().map((p) => p.partition), ...core.model.spaces.filter((s) => s.private).map((s) => s.partition)])]
 let downloads!: DownloadManager
 
 // ── Links opened from other apps land in the Inbox (default-browser behaviour) ──
@@ -150,8 +152,8 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
-  // Profiles (Phase 7): interim 1:1 Space→profile mapping until the Profiles model replaces it.
-  setProfileRegistry(interimProfileRegistry(() => core.model.spaces))
+  // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).
+  setProfileRegistry(core.profiles)
   const permissionStore = new PermissionStore(core.db.raw)
   setPermissionManager(new PermissionManager(permissionStore, (wcId) => [...windows].map((w) => w.permissions).find((p) => p.ownsContents(wcId)) ?? null))
 
@@ -217,11 +219,11 @@ void app.whenReady().then(async () => {
     clearData: (opts) =>
       clearBrowsingData(opts, {
         db: core.db,
-        sessions: () => [...new Set([...core.model.spaces.map((s) => s.partition), 'persist:panels'])].map((p) => getSession(p)),
+        sessions: () => allPartitions().map((p) => getSession(p)),
       }).then(() => {
         core.historyChanged()
         // Client-hint opt-ins are site data too (only a full clear of cookies forgets them, like Chrome's "all time").
-        if (opts.cookies && opts.range === 'all') for (const p of new Set([...core.model.spaces.map((x) => x.partition), 'persist:panels'])) clearAcceptCh(getSession(p))
+        if (opts.cookies && opts.range === 'all') for (const p of allPartitions()) clearAcceptCh(getSession(p))
       }),
     chooseDirectory: (w) => chooseDirectory(w.win as unknown as Electron.BrowserWindow, core.settings.downloads.directory || undefined),
     listPermissions: () => permissionStore.list(),
@@ -229,6 +231,12 @@ void app.whenReady().then(async () => {
       if (originOf(origin) === origin) permissionStore.set(origin, permission, decision)
     },
     removePermission: (origin, permission) => permissionStore.remove(origin, permission),
+    eraseProfileData: async (partition) => {
+      const s = getSession(partition)
+      await Promise.all([s.clearStorageData(), s.clearCache(), s.clearAuthCache()])
+      clearAcceptCh(s)
+      core.db.kv.setRaw(`accept_ch:${partition}`, {})
+    },
     clearPermissions: () => permissionStore.clear(),
   }, {
     index: () => palette.get(),
