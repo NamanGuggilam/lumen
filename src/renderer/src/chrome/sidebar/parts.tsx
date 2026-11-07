@@ -28,23 +28,34 @@ export function ResizeHandle() {
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const el = e.currentTarget
-      el.setPointerCapture(e.pointerId)
+      e.preventDefault()
+      try {
+        el.setPointerCapture(e.pointerId)
+      } catch {
+        // capture is best-effort; the window listeners below carry the drag
+      }
+      const root = el.closest('.sb-root') as HTMLElement | null
       const move = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return
         // The handle sits on the tab column's inner edge; the rail is not part of `sidebar.width`.
-        const kept = (el.closest('.sb-root') as HTMLElement | null)?.dataset.rail === 'hidden' // column-only view: coordinates start at the column
+        const kept = root?.dataset.rail === 'hidden' // column-only view: coordinates start at the column
         const rail = kept ? 0 : Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-width')) || 0
         const width = (side === 'left' ? ev.clientX : window.innerWidth - ev.clientX) - rail
         cancelAnimationFrame(frame.current)
         frame.current = requestAnimationFrame(() => void actionsRef.current.setSidebarWidth(width))
       }
-      const up = () => {
-        el.removeEventListener('pointermove', move)
-        el.removeEventListener('pointerup', up)
-        el.removeEventListener('pointercancel', up)
+      // Listen on the window, not the handle: the dock re-lays out as it widens, which can drop element capture.
+      const up = (ev: PointerEvent) => {
+        if (ev.pointerId !== e.pointerId) return
+        window.removeEventListener('pointermove', move, true)
+        window.removeEventListener('pointerup', up, true)
+        window.removeEventListener('pointercancel', up, true)
+        document.documentElement.classList.remove('is-resizing')
       }
-      el.addEventListener('pointermove', move)
-      el.addEventListener('pointerup', up)
-      el.addEventListener('pointercancel', up)
+      document.documentElement.classList.add('is-resizing')
+      window.addEventListener('pointermove', move, true)
+      window.addEventListener('pointerup', up, true)
+      window.addEventListener('pointercancel', up, true)
     },
     [side],
   )

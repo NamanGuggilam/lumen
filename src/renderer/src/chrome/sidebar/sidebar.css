@@ -649,6 +649,12 @@ body.sb-dragging * {
   right: auto;
   left: 0;
 }
+/* While dragging the edge: keep the resize cursor and don't select text anywhere. */
+:root.is-resizing,
+:root.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
 
 /* ── toasts (rendered in the overlay layer, bottom-centre of the page) ─ */
 .toasts {

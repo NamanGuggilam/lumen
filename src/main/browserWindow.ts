@@ -414,8 +414,10 @@ export class BrowserWindowController {
         },
         windowFocused: () => !this.win.isDestroyed() && (this.testFocused ?? this.win.isFocused()),
       },
-      // The Space rail sits between the window edge and the tab column: it counts as part of the sidebar.
-      lead: (side) => (side === this.tabsSide ? SPACE_RAIL_PX : 0),
+      // Everything the floating card covers counts as "over the sidebar": the Space rail between the edge and the
+      // tab column, plus the card's inset on both sides (otherwise its outer strip, where the row hover actions
+      // and the resize handle live, reads as "left" and the sidebar hides under the pointer).
+      lead: (side) => (side === this.tabsSide ? SPACE_RAIL_PX : 0) + 2 * core.settings.appearance.pageInset,
       // The trigger zone covers the whole gutter (window edge → page card), never less than hotZonePx.
       timing: () => {
         const e = core.settings.edges
