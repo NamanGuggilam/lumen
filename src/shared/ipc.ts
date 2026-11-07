@@ -2,6 +2,8 @@ import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
 import type { DownloadEntry, DownloadsPayload } from './downloads'
+import type { ExtensionInfo, ExtensionPermissionPrompt, ExtensionsUpdate, InstallPreview } from './extensions'
+import type { Profile } from './profiles'
 import type { PermissionDecision, PermissionPromptPayload, PromptKind, SitePermission } from './permissions'
 import type { BrowserId, ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
@@ -16,7 +18,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -99,6 +101,23 @@ export interface InvokeMap {
   'settings:export': [void, string]
   'settings:import': [{ json: string }, { ok: boolean; error?: string }]
   'settings:open': [void, void]
+  // ── Extensions (Phase 7) ── (main side: src/main/extensions/api.ts)
+  /** Installed extensions for a profile (default: the active Space's profile). */
+  'extensions:list': [{ profileId?: ID }, ExtensionInfo[]]
+  /** Resolve a Chrome Web Store link or id into a permission card preview (downloads + reads the manifest; installs nothing). */
+  'extensions:installPreview': [{ input: string; profileId?: ID }, { ok: true; preview: InstallPreview } | { ok: false; error: string }]
+  'extensions:install': [{ id: string; profileId?: ID }, { ok: boolean; error?: string }]
+  'extensions:uninstall': [{ id: string; profileId?: ID }, void]
+  'extensions:setEnabled': [{ id: string; profileId?: ID; enabled: boolean }, void]
+  'extensions:setPinned': [{ id: string; profileId?: ID; pinned: boolean }, { ok: boolean; error?: string }]
+  'extensions:setAllowPrivate': [{ id: string; profileId?: ID; allow: boolean }, void]
+  'extensions:checkUpdates': [void, { updated: number }]
+  /** Toolbar/menu click: open the action popup (or fire chrome.action.onClicked) for the active tab. */
+  'extensions:activate': [{ id: string; anchor: Rect }, void]
+  /** Open the extensions popover (sidebar header icon). */
+  'extensions:openMenu': [{ anchor: Rect }, void]
+  'extensions:respondPermission': [{ requestId: string; allow: boolean }, void]
+  'profiles:list': [void, Profile[]]
   // ── Themes (Phase 5) ──
   /** The current visual settings as a theme JSON file. */
   'theme:export': [{ name: string }, string]
@@ -193,6 +212,10 @@ export interface EventMap {
   'overlay:enter': { seq: number }
   /** Palette index changed (pushed to the overlay; the palette ranks locally). */
   'palette:index': PaletteIndex
+  /** An extension list changed (install, toggle, pin, badge/icon/title updates). */
+  'extensions:update': ExtensionsUpdate
+  /** Runtime / install permission card to show in the overlay (null = none). */
+  'extensions:permissionPrompt': ExtensionPermissionPrompt | null
   /** Download list changed (progress pushes are throttled in main). */
   'downloads:update': DownloadsPayload
   /** The permission prompt to show (null = none). */
@@ -278,6 +301,18 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'palette:suggest',
   'palette:history',
   'tab:snooze',
+  'extensions:list',
+  'extensions:installPreview',
+  'extensions:install',
+  'extensions:uninstall',
+  'extensions:setEnabled',
+  'extensions:setPinned',
+  'extensions:setAllowPrivate',
+  'extensions:checkUpdates',
+  'extensions:activate',
+  'extensions:openMenu',
+  'extensions:respondPermission',
+  'profiles:list',
   'tab:unsnooze',
   'snoozed:list',
   'peek:open',
@@ -301,7 +336,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'onboarding:finish',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt']
 
 export interface BrowserAPI {
   platform: string

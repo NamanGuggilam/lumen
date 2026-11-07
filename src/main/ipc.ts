@@ -4,6 +4,8 @@ import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
 import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
 import { resolveIdentity } from './compat/identity'
+import { extensionsApi } from './extensions/api'
+import { profileRegistry } from './profiles/registry'
 import { hasChromeIdentity } from './compat/uaOverride'
 import { getUaPolicy } from './sessions'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
@@ -21,6 +23,8 @@ const name = z.string().trim().min(1).max(80)
 const icon = z.string().max(16)
 
 /** Payload validators, one per channel. Main never trusts renderer input. */
+const rect = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().min(0), height: z.number().finite().min(0) })
+
 const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'state:get': z.undefined(),
   'layout:setContentRect': z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
@@ -71,6 +75,18 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'settings:export': z.undefined(),
   'settings:import': z.object({ json: z.string().max(2_000_000) }),
   'settings:open': z.undefined(),
+  'extensions:list': z.object({ profileId: z.string().max(80).optional() }),
+  'extensions:installPreview': z.object({ input: z.string().max(2048), profileId: z.string().max(80).optional() }),
+  'extensions:install': z.object({ id: z.string().regex(/^[a-p]{32}$/), profileId: z.string().max(80).optional() }),
+  'extensions:uninstall': z.object({ id: z.string().regex(/^[a-p]{32}$/), profileId: z.string().max(80).optional() }),
+  'extensions:setEnabled': z.object({ id: z.string().regex(/^[a-p]{32}$/), profileId: z.string().max(80).optional(), enabled: z.boolean() }),
+  'extensions:setPinned': z.object({ id: z.string().regex(/^[a-p]{32}$/), profileId: z.string().max(80).optional(), pinned: z.boolean() }),
+  'extensions:setAllowPrivate': z.object({ id: z.string().regex(/^[a-p]{32}$/), profileId: z.string().max(80).optional(), allow: z.boolean() }),
+  'extensions:checkUpdates': z.undefined(),
+  'extensions:activate': z.object({ id: z.string().regex(/^[a-p]{32}$/), anchor: rect }),
+  'extensions:openMenu': z.object({ anchor: rect }),
+  'extensions:respondPermission': z.object({ requestId: z.string().max(80), allow: z.boolean() }),
+  'profiles:list': z.undefined(),
   'theme:export': z.object({ name: z.string().max(60) }),
   'theme:import': z.object({ json: z.string().max(200_000) }),
   'theme:reset': z.undefined(),
@@ -209,6 +225,18 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'settings:export': ({ core }) => core.exportSettings(),
   'settings:import': ({ core }, p) => core.importSettings(p.json),
   'settings:open': ({ w }) => w.run('settings.open'),
+  'extensions:list': ({ w, core }, p) => extensionsApi().list(p.profileId ?? activeProfileId(w, core)),
+  'extensions:installPreview': ({ w, core }, p) => extensionsApi().installPreview(p.input, p.profileId ?? activeProfileId(w, core)),
+  'extensions:install': ({ w, core }, p) => extensionsApi().install(p.id, p.profileId ?? activeProfileId(w, core)),
+  'extensions:uninstall': ({ w, core }, p) => extensionsApi().uninstall(p.id, p.profileId ?? activeProfileId(w, core)),
+  'extensions:setEnabled': ({ w, core }, p) => extensionsApi().setEnabled(p.id, p.profileId ?? activeProfileId(w, core), p.enabled),
+  'extensions:setPinned': ({ w, core }, p) => extensionsApi().setPinned(p.id, p.profileId ?? activeProfileId(w, core), p.pinned),
+  'extensions:setAllowPrivate': ({ w, core }, p) => extensionsApi().setAllowPrivate(p.id, p.profileId ?? activeProfileId(w, core), p.allow),
+  'extensions:checkUpdates': () => extensionsApi().checkUpdates(),
+  'extensions:activate': ({ w }, p) => extensionsApi().activate(w.win.id, p.id, p.anchor),
+  'extensions:openMenu': ({ w }, p) => (w as unknown as { openExtensionsMenu?: (a: typeof p.anchor) => void }).openExtensionsMenu?.(p.anchor),
+  'extensions:respondPermission': (_c, p) => extensionsApi().respondPermission(p.requestId, p.allow),
+  'profiles:list': () => profileRegistry().list(),
   'theme:export': ({ core }, p) => core.exportTheme(p.name),
   'theme:import': ({ core }, p) => core.importTheme(p.json),
   'theme:reset': ({ core }) => core.resetTheme(),
@@ -433,4 +461,11 @@ export function registerIpc(
       return (handlers[channel] as Handler<typeof channel>)({ w, core }, parsed.data as never)
     })
   }
+}
+
+/** Profile of the asking window's active Space (Personal when the Space is private or unknown). */
+function activeProfileId(w: BrowserWindowController, core: AppCore): string {
+  const space = core.model.getSpace(core.model.activeSpaceId ?? '')
+  void w
+  return (space && profileRegistry().byPartition(space.partition)?.id) ?? 'personal'
 }

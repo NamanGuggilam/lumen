@@ -5,6 +5,7 @@ import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
 import { applyChromeIdentity } from './compat/uaOverride'
+import { interimProfileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
 import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
@@ -149,6 +150,8 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+  // Profiles (Phase 7): interim 1:1 Space→profile mapping until the Profiles model replaces it.
+  setProfileRegistry(interimProfileRegistry(() => core.model.spaces))
   const permissionStore = new PermissionStore(core.db.raw)
   setPermissionManager(new PermissionManager(permissionStore, (wcId) => [...windows].map((w) => w.permissions).find((p) => p.ownsContents(wcId)) ?? null))
 
