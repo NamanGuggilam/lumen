@@ -169,15 +169,24 @@ describe('gesture model', () => {
     let t = 0
     for (const d of ds) expect(m.push(d, 0, (t += FRAME), both).release).toBeUndefined()
   })
-  it('a fresh touch during the momentum tail starts a new gesture', () => {
+  it('a fresh touch (the fingers land again: small deltas that ramp up) after the tail starts a new gesture', () => {
     const m = createSpaceSwipe(CLASSIC)
     const f = fingers(m, 8, 16, 0)
-    const tail = momentum(m, 16, f.t, both, 0.9, 8)
+    const tail = momentum(m, 16, f.t, both, 0.7, 8) // decays to ~1-2px
     expect(released(tail)).toHaveLength(1)
-    const t = f.t + 8 * FRAME
-    const u = m.push(-40, 0, t + FRAME, both)
-    expect(u.started).toBe(true)
-    expect(u.pos).toBeCloseTo(-40 / W)
+    let t = f.t + 8 * FRAME
+    let started = false
+    for (const d of [-2, -4, -7, -11, -16, -16]) if (m.push(d, 0, (t += FRAME), both).started) started = true
+    expect(started || m.phase === 'tracking').toBe(true)
+  })
+  it('one long drag with merged events (30, 60, 30, 90…) after a release never starts a second gesture', () => {
+    const m = createSpaceSwipe(CLASSIC)
+    const f = fingers(m, 8, 16, 0)
+    momentum(m, 16, f.t, both, 0.9, 5)
+    expect(m.phase).toBe('released')
+    let t = f.t + 5 * FRAME
+    for (const d of [-30, -60, -30, -90, -30, -45, -60, -90, -30, -60]) m.push(d, 0, (t += FRAME), both)
+    expect(m.phase).toBe('released')
   })
   it('rubber-bands at the first Space and never targets a neighbour that does not exist', () => {
     const first: SwipeCtx = { hasPrev: false, hasNext: true, width: W }
@@ -253,17 +262,12 @@ describe('chaining swipes (no waiting out the momentum tail)', () => {
     for (const d of [-3, -5, -4, -6, -3, -5, -2, -4, -2, -3, -1, -2, -1]) m.push(d, 0, t(), ctx)
     expect(m.phase).toBe('released')
   })
-  it('rising deltas right after the release are ignored; a clear new touch after the cooldown starts a new swipe', async () => {
+  it('an immediate second swipe (clearly rising deltas right after the lift) starts at once: no cooldown', async () => {
     const { m, t } = await released()
     m.push(-3, 0, t(), ctx)
-    m.push(-5, 0, t(), ctx)
-    m.push(-8, 0, t(), ctx)
-    m.push(-12, 0, t(), ctx)
-    expect(m.phase).toBe('released') // within ~100ms of lifting: still the same swipe's momentum
-    for (let i = 0; i < 10; i++) m.push(-1, 0, t(), ctx) // tail dies down past the cooldown
-    m.push(-3, 0, t(), ctx)
-    m.push(-5, 0, t(), ctx)
-    m.push(-8, 0, t(), ctx)
+    m.push(-4, 0, t(), ctx)
+    m.push(-6, 0, t(), ctx)
+    m.push(-9, 0, t(), ctx)
     expect(m.phase).not.toBe('released')
   })
   it('reversing direction during the tail starts a new swipe at once (going back)', async () => {

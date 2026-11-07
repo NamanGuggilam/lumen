@@ -367,3 +367,39 @@ test('the model switches when the fingers lift (page loads during the snap), the
   await settled()
   expect(await chrome<string>(`document.querySelector('.dock .sb-cur').dataset.spaceId`)).toBe(list[1]!.id)
 })
+
+test('one swipe moves at most one Space, however long or fast', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  const n = Math.ceil((w * 3) / GAIN / 30) // three column widths, fast
+  await wheels([...repeat(n, 30), ...tail(30, 30, 0.88)])
+  await new Promise((r) => setTimeout(r, 1200)) // the whole momentum tail has played out
+  await expect.poll(activeId).toBe(list[1]!.id)
+  await settled()
+  await new Promise((r) => setTimeout(r, 300))
+  expect(await acts()).toEqual([list[1]!.id])
+})
+
+test('an immediate second swipe (no pause, right after the first lands) switches again', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  const n = Math.ceil((w * 0.8) / GAIN / 14)
+  // Short coast after the first lift, then the fingers accelerate again straight away.
+  const seq: [number, number][] = [...repeat(n, 14), [6, 0], [5, 0], [4, 0], [3, 0], [4, 0], [6, 0], [9, 0], [13, 0], ...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0], [3, 0]]
+  await wheels(seq)
+  await expect.poll(activeId, { timeout: 3000 }).toBe(list[2]!.id)
+  await settled()
+  expect(await acts()).toEqual([list[1]!.id, list[2]!.id])
+})
+
+test('a slightly diagonal swipe still switches (not mistaken for vertical scrolling)', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  const n = Math.ceil((w * 0.8) / GAIN / 14)
+  await wheels(repeat(n, 14, 10)) // 1.4 : 1 sideways vs. down
+  await expect.poll(activeId).toBe(list[1]!.id)
+  await settled()
+})

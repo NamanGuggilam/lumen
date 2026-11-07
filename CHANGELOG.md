@@ -1,5 +1,12 @@
 # Changelog
 
+## Swipes: never skip, never ignored (2026-11-07)
+
+- **One swipe = one Space, however long or fast:** when a swipe was already at its target, the landing finished instantly and its cleanup reset the gesture model, so the rest of that swipe's momentum looked like a new swipe (a second switch). The model now stays in "released" (swallowing its momentum) across the cleanup. A new swipe also requires the deltas to have dipped to ≤3px first (a new touch always starts slowly; one long drag, even with merged events, never does).
+- **Immediate second swipe, no dead time:** no time cooldown any more (the 250ms lock made quick second swipes do nothing); a new touch = near-zero dip then three rising deltas, or a reversal. A swipe that starts while the previous one is still landing is kept and continues from the new Space instead of being dropped.
+- **Slightly diagonal swipes register:** axis lock 1.2:1 (was 1.5:1) after 10px (was 14).
+- Tests: long fast swipe moves exactly one Space; immediate second swipe switches twice; diagonal swipe switches; merged-event drag never re-engages.
+
 ## Floating sidebar is solid when it has no glass backdrop (2026-11-07)
 
 - Owner: "when I open the sidebar no tabs are showing". With real data the floating card often had no blurred page snapshot behind it, so its 90%-alpha glass let the page show through; on busy pages (Google results) the Space name and tabs were unreadable. Now the card is solid unless a backdrop snapshot is actually there (`Overlay.tsx`).

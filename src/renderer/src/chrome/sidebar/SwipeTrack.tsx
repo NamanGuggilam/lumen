@@ -68,6 +68,8 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
     let finishSettle: (() => void) | null = null
     /** Switched; waiting for the snapshot to confirm the new Space. */
     let awaiting = false
+    /** A new swipe started while the previous one was landing: begin it as soon as the landing is done. */
+    let pendingBegin = false
     let ctx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
     let geo: { tops: number[]; step: number; colors: string[]; idx: number } | null = null
     const track = () => trackRef.current
@@ -94,8 +96,11 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       engaged.current = false
       settling = false
       finishSettle = null
-      // A swipe that began while this one was landing starts fresh from the new Space.
-      if (awaiting) model.reset()
+      // A swipe that began while this one was landing carries on from the new Space (begun at its next event);
+      // anything else left over in the model is dropped.
+      // A model still in 'released' keeps swallowing that swipe's momentum: resetting it here made the rest of one
+      // long swipe's tail look like a new swipe (a second switch).
+      if (awaiting && !pendingBegin && model.phase !== 'released') model.reset()
       awaiting = false
       latest.current.setHeld(null) // never leave the sidebar held on the old Space
       const t = track()
@@ -216,9 +221,19 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       const u = model.push(e.deltaX, e.deltaY, e.timeStamp, ctx)
       if (u.consume) e.preventDefault()
       if (settling || awaiting) {
-        // New fingers while the last swipe is still landing: land it now so the next one can start immediately.
-        if (settling && u.started) finishSettle?.()
+        // New fingers while the last swipe is still landing: land it now and keep the new gesture for afterwards.
+        if (u.started) {
+          pendingBegin = true
+          if (settling) finishSettle?.()
+        }
         return
+      }
+      if (pendingBegin) {
+        pendingBegin = false
+        if (model.phase === 'tracking') {
+          begin()
+          if (u.pos !== undefined) apply(u.pos)
+        }
       }
       if (u.started) begin()
       if (u.pos !== undefined) apply(u.pos)

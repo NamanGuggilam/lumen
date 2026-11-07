@@ -10,13 +10,13 @@
  */
 export const SPACE_SWIPE = {
   /** Total movement (px) before the gesture axis is decided. */
-  lockDistance: 14,
+  lockDistance: 10,
   /** Content moves this many px per px of finger travel (under 1:1: deliberate friction, moving Spaces takes intent). */
   gain: 0.7,
   /** Released past this fraction of the column, it lands on the neighbour (otherwise springs back). */
   snapDistance: 0.55,
   /** |dx| must exceed |dy| by this factor to lock horizontal. */
-  lockRatio: 1.5,
+  lockRatio: 1.2,
   /** Gap (ms) with no wheel events that ends a gesture. */
   idleMs: 100,
   /** Consecutive smoothly shrinking same-direction deltas that mean "fingers lifted, momentum started". */
@@ -44,10 +44,16 @@ export const SPACE_SWIPE = {
   /** Each rising step must grow by at least this factor (macOS momentum wobbles a little; a new touch clearly grows). */
   reengageRiseRatio: 1.25,
   /**
-   * For this long after a release, only a reversal (or a sudden big jump) can start a new swipe: one swipe's
-   * momentum must never become a second switch (it skipped a Space).
+   * Optional time lock after a release (0 = none). The momentum/new-touch distinction is by shape alone (momentum
+   * only decays; a new touch rises 3× in a row by ≥1.25×, or reverses), so an immediate second swipe is never ignored.
    */
-  reengageCooldownMs: 250,
+  reengageCooldownMs: 0,
+  /**
+   * After a release, a new swipe can only start once a delta at most this small (px) has been seen: a new touch always
+   * begins slowly (the fingers lift and land again), while one long drag, even with events merged when the app is
+   * busy, never dips that low, so a single gesture can never switch twice.
+   */
+  reengageLowPx: 3,
   /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
   flingVelocity: 0.55,
   /** A flick must have moved at least this far (px) to count. */
@@ -142,6 +148,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
   let rises = 0
   /** When the current gesture was released (for the re-engage cooldown). */
   let releasedAt = -Infinity
+  /** Since the last release, the deltas have dipped to near zero (a lift/new touch boundary). */
+  let sawLow = false
   let samples: { t: number; dx: number }[] = []
   let lastCtx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
 
@@ -174,6 +182,7 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
     phase = 'released'
     releasedAt = lastT
     rises = 0
+    sawLow = false
     return { consume: true, pos: from, release: { target, from, velocity: v } }
   }
 
@@ -196,7 +205,9 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
         const reversed = horizontal && a >= 1 && p > 0 && Math.sign(dx) !== Math.sign(prevDx)
         rises = horizontal && a >= o.reengageRiseMin && a >= p * o.reengageRiseRatio ? rises + 1 : 0
         const cooled = t - releasedAt >= o.reengageCooldownMs
-        if (reversed || (cooled && rises >= o.reengageRises) || (cooled && a >= o.reengageMin && a > p * o.reengageRatio && horizontal)) reset()
+        if (a <= o.reengageLowPx) sawLow = true
+        const fresh = sawLow && cooled
+        if (fresh && (reversed || rises >= o.reengageRises || (a >= o.reengageMin && a > p * o.reengageRatio && horizontal))) reset()
         else {
           prevDx = dx
           return { consume: true }
