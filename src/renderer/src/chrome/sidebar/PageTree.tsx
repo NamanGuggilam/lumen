@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
-import { IconChevron, IconDone, IconFolderPlus, IconGrip, IconLayers, IconLock, IconMore, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
+import { IconChevron, IconDone, IconFolderPlus, IconGrip, IconLayers, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
@@ -73,7 +73,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     : [{ label: 'Open in split view', onSelect: () => actions.openInSplit(tab.id) }]
   // Favorites exist for non-private Spaces only (private ones have no profile to share them through).
   const space = snapshot.spaces.find((s) => s.id === tab.spaceId)
-  const favoriteItem: MenuItem[] = space && !space.private && space.kind !== 'quick' ? [{ label: 'Add to Favorites', onSelect: () => actions.addFavorite({ tabId: tab.id }) }] : []
+  const favoriteItem: MenuItem[] = space && !space.private && space.kind !== 'quick' ? [{ label: 'Pin Tab (to the top)', onSelect: () => actions.addFavorite({ tabId: tab.id }) }] : []
   const lockedMenu = (): MenuItem[] => [
     { label: 'Unlock', onSelect: () => actions.unlockTab(tab.id) },
     { label: 'Rename', onSelect: startRename },
@@ -204,6 +204,21 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
             }}
           >
             {tab.muted ? <IconVolumeOff /> : <IconVolume />}
+          </button>
+        )}
+        {!parent && space && !space.private && space.kind !== 'quick' && (
+          <button
+            className="sb-act sb-act-hover"
+            data-act="pin"
+            tabIndex={-1}
+            title="Pin to the top"
+            aria-label="Pin"
+            onClick={(e) => {
+              e.stopPropagation()
+              void actions.addFavorite({ tabId: tab.id })
+            }}
+          >
+            <IconPin />
           </button>
         )}
         <button
@@ -423,6 +438,23 @@ export function PageTree({ view }: { view: SpaceView }) {
 
   return (
     <div className="sb-scroll no-drag" data-dnd-list data-top-count={view.items.length} onKeyDown={onKeyDown}>
+      {view.lockedNodes.length > 0 && (
+        <>
+          {/* Locked tabs on top, a divider, then the regular tabs. */}
+          <div className="sb-section-head sb-section-locked" data-testid="locked-section">
+            <span className="sb-section-icon">
+              <IconLock />
+            </span>
+            <span className="sb-section-name">Locked</span>
+          </div>
+          <div role="tree" aria-orientation="vertical" aria-label="Locked tabs">
+            {view.lockedNodes.map((n, i) => (
+              <Group key={n.tab.id} node={n} view={view} index={i} topId={n.tab.id} topIndex={i} lockedBlock />
+            ))}
+          </div>
+          <div className="sb-section-divider" role="separator" />
+        </>
+      )}
       <div className="sb-section-head" data-testid="tabs-section">
         <span className="sb-section-icon">
           <IconLayers />
@@ -451,9 +483,6 @@ export function PageTree({ view }: { view: SpaceView }) {
             Drop here to lock
           </div>
         )}
-        {view.lockedNodes.map((n, i) => (
-          <Group key={n.tab.id} node={n} view={view} index={i} topId={n.tab.id} topIndex={i} lockedBlock />
-        ))}
         {view.items.map((it, i) =>
           it.kind === 'tab' ? (
             <Group key={it.node.tab.id} node={it.node} view={view} index={i} topId={it.node.tab.id} topIndex={i} />

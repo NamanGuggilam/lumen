@@ -1,5 +1,11 @@
 # Changelog
 
+## Arc-style pinning; more friction on Space swipes (2026-11-07)
+
+- **Pin = the logo grid at the top (Arc):** "Pin Tab (to the top)" in the tab menu, a pin button on each row's hover actions, and ⌘D (Arc's shortcut; settings v26 moves the old ⇧⌘D default) put the site into the top grid of logo-only squares, shared by the profile's Spaces. The grid's menu says "Unpin". (This grid was already there as "Favorites".)
+- **Lock** stays the SigmaOS-style "stays in the list, can't be closed by accident", now under its own "Locked" label with a divider above the regular tabs.
+- **Friction:** content moves 0.7× finger travel, lands on the neighbour from 55%, a flick needs ≥0.55 px/ms and ≥32px, the swipe engages after 14px, and the snap takes 380ms.
+
 ## One swipe never skips a Space (2026-11-07)
 
 - Real macOS momentum wobbles (5, 4, 6, 3…), and the "two rising deltas = new touch" rule could turn one swipe's momentum into a second switch. Now: for 250ms after a release only a reversal (or a sudden big jump after the cooldown) can start a new swipe, and a new touch needs three clearly rising deltas (each ≥1.25×). Reversals still re-engage at once.

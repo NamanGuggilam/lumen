@@ -31,6 +31,6 @@ describe('favorites drop slots', () => {
 
 describe('tab.favorite command', () => {
   it('has a safe ⌘ default', () => {
-    expect(COMMANDS['tab.favorite'].accelerator).toBe('Shift+CmdOrCtrl+D')
+    expect(COMMANDS['tab.favorite'].accelerator).toBe('CmdOrCtrl+D') // Arc-style ⌘D pin
   })
 })

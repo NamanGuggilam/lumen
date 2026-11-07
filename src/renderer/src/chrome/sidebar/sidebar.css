@@ -1534,3 +1534,10 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
     0 0 0 1.5px var(--dot, var(--accent)),
     var(--shadow-row);
 }
+
+/* Arc-style Pinned section: its own label, then a hairline divider before the regular tabs. */
+.sb-section-divider {
+  height: 1px;
+  margin: var(--space-2) var(--space-3);
+  background: var(--hairline);
+}

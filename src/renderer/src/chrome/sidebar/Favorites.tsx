@@ -151,7 +151,7 @@ export function FavoritesGrid() {
 
   const menu = (f: FavoriteView): MenuItem[] => [
     { label: `Back to ${homeDomain(f.url)}`, disabled: !f.away, onSelect: () => actions.resetFavorite(f.id) },
-    { label: 'Remove from Favorites', danger: true, onSelect: () => actions.removeFavorite(f.id) },
+    { label: 'Unpin', danger: true, onSelect: () => actions.removeFavorite(f.id) },
   ]
 
   return (
@@ -166,7 +166,7 @@ export function FavoritesGrid() {
           ref={gridRef}
           className={'sb-favs' + (dropping !== null ? ' drop-over' : '') + (moving?.out ? ' removing' : '')}
           role="group"
-          aria-label="Favorites"
+          aria-label="Pinned"
           data-dnd-favs
           data-testid="favorites"
         >

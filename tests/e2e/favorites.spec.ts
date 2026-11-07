@@ -97,8 +97,8 @@ test('add via the tab menu: the tab leaves the list and becomes a tile with no t
   await expect.poll(rowTitles).toContain('Alpha page')
   const rid = await rowId('Alpha page')
   await contextMenuOn(`[data-dnd-row="${rid}"]`)
-  expect(await menuLabels()).toContain('Add to Favorites')
-  await clickMenu('Add to Favorites')
+  expect(await menuLabels()).toContain('Pin Tab (to the top)')
+  await clickMenu('Pin Tab (to the top)')
   await expect.poll(async () => (await favorites()).length).toBe(1)
   const [fav] = await favorites()
   expect(fav).toMatchObject({ tabId: a, url: base + '/alpha', away: false })
@@ -169,7 +169,7 @@ test('shared by Spaces of one profile; absent in another profile and in private 
   const r = await invoke<{ favoriteId: string | null }>('favorites:add', { tabId: pt })
   expect(r.favoriteId).toBeNull()
   expect((await tabInfo(pt))!.favoriteId).toBeUndefined()
-  expect(await ev<string[]>('(w, core) => core.toasts.map((t) => t.text)')).toContain('Private Spaces have no Favorites')
+  expect(await ev<string[]>('(w, core) => core.toasts.map((t) => t.text)')).toContain("Private Spaces can't pin sites")
   await invoke('space:activate', { spaceId: personal })
   await expect.poll(tileCount).toBe(4)
 })
@@ -207,7 +207,7 @@ test('navigate away: "Back to <domain>" on the tile and in its menu restores the
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('${tileFor(gamma.id)} [data-testid="fav-back"]')`)).toBe(true)
   // The tile's menu offers "Back to 127.0.0.1" (enabled while away).
   await contextMenuOn(tileFor(gamma.id))
-  expect(await menuLabels()).toEqual(['Back to 127.0.0.1', 'Remove from Favorites'])
+  expect(await menuLabels()).toEqual(['Back to 127.0.0.1', 'Unpin'])
   expect(await chrome<boolean>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].disabled`)).toBe(false)
   await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
   await chrome(`document.querySelector('${tileFor(gamma.id)} [data-testid="fav-back"]').click()`)
@@ -261,7 +261,7 @@ test('reorder by dragging within the grid; drag out removes', async () => {
 test('remove via the menu; a dragged-in tab becomes a favorite at the drop slot', async () => {
   const delta = (await favorites()).find((f) => f.url.endsWith('/delta'))!
   await contextMenuOn(tileFor(delta.id))
-  await clickMenu('Remove from Favorites')
+  await clickMenu('Unpin')
   await expect.poll(async () => (await favorites()).length).toBe(2)
   // Drag a list row into the grid.
   const t = await mkTab('Dragged page', '/dragged')

@@ -724,7 +724,7 @@ export class BrowserWindowController {
     const tab = this.core.model.getTab(tabId)
     if (!tab) return
     if (tab.pinned || tab.favoriteId) {
-      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: tab.favoriteId ? 'Favorites cannot be snoozed' : 'Locked', archivedIds: [], tabId: tab.pinned ? tabId : undefined })
+      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: tab.favoriteId ? "Pinned sites can't be snoozed" : 'Locked', archivedIds: [], tabId: tab.pinned ? tabId : undefined })
       return
     }
     this.closeSplit(tabId)
@@ -1740,7 +1740,7 @@ export class BrowserWindowController {
       this.core.pushToast({
         id: 'favorite-refused',
         kind: 'info',
-        text: sp?.private ? 'Private Spaces have no Favorites' : 'Only web pages can be favorites',
+        text: sp?.private ? "Private Spaces can't pin sites" : 'Only web pages can be pinned',
         archivedIds: [],
       })
     }

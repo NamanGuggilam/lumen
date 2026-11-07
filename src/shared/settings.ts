@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 25
+export const SETTINGS_VERSION = 26
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -355,6 +355,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
     if (edges.hideDelayMs === 320) edges.hideDelayMs = 200
     return { ...s, edges, version: 25 }
+  },
+  // v25 → v26: Arc-style pinning. The top grid (Favorites) is "Pinned"; its shortcut moves from ⇧⌘D to ⌘D like Arc
+  // (custom bindings kept).
+  25: (s) => {
+    const shortcuts = { ...((s.shortcuts as Record<string, unknown>) ?? {}) }
+    if (shortcuts['tab.favorite'] === 'Shift+CmdOrCtrl+D') shortcuts['tab.favorite'] = 'CmdOrCtrl+D'
+    return { ...s, shortcuts, version: 26 }
   },
 }
 

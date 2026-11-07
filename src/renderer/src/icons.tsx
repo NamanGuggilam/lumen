@@ -2,56 +2,7 @@
  * Icon set: Lucide, 16px, 1.5px stroke, coloured by `currentColor`
  * (text-secondary/tertiary via the parent). No filled or multicolour icons.
  */
-import {
-  AlarmClock,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Columns2,
-  ChevronRight,
-  Copy,
-  CornerUpLeft,
-  Archive,
-  Blocks,
-  Pin,
-  EllipsisVertical,
-  Bookmark,
-  Command,
-  CornerDownLeft,
-  Download,
-  ExternalLink,
-  History,
-  Settings,
-  Shield,
-  ShieldOff,
-  ChevronDown,
-  ChevronUp,
-  Search,
-  Trash2,
-  Undo2,
-  Folder,
-  FolderPlus,
-  Inbox,
-  Lock,
-  LockOpen,
-  Globe,
-  Maximize2,
-  Minus,
-  Plus,
-  RotateCw,
-  Volume2,
-  VolumeX,
-  X,
-  PanelLeft,
-  GripVertical,
-  CircleHelp,
-  RotateCcw,
-  Zap,
-  Layers,
-  Keyboard,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react'
+import { AlarmClock, Archive, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, Globe, GripVertical, History, Inbox, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
 
 const make = (Icon: LucideIcon) => {
   const C = () => <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -80,6 +31,8 @@ export const IconFolderPlus = make(FolderPlus)
 export const IconDone = make(Check)
 export const IconLock = make(Lock)
 export const IconUnlock = make(LockOpen)
+export const IconPin = make(Pin)
+export const IconPinOff = make(PinOff)
 export const IconInbox = make(Inbox)
 export const IconArchive = make(Archive)
 export const IconSplit = make(Columns2)
@@ -98,7 +51,6 @@ export const IconEnter = make(CornerDownLeft)
 export const IconDownload = make(Download)
 export const IconOpenFile = make(ExternalLink)
 export const IconBlocks = make(Blocks)
-export const IconPin = make(Pin)
 export const IconWarning = make(TriangleAlert)
 export const IconMore = make(EllipsisVertical)
 export const IconPanelLeft = make(PanelLeft)

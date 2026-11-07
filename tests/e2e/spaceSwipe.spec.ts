@@ -152,7 +152,7 @@ test('mid-gesture the track follows the fingers (× gain), the neighbour is besi
 test('a drag past half snaps to the next Space with exactly one space:activate', async () => {
   await goto(0)
   const { w } = await trackPoint()
-  const n = Math.ceil((w * 0.7) / 14)
+  const n = Math.ceil((w * 0.7) / GAIN / 14)
   await wheels(repeat(n, 14))
   const want = (await normal())[1]!.id
   await expect.poll(activeId).toBe(want)
@@ -167,7 +167,7 @@ test('a drag past half snaps to the next Space with exactly one space:activate',
 test('swiping back (fingers right) goes to the previous Space', async () => {
   await goto(2)
   const { w } = await trackPoint()
-  await wheels(repeat(Math.ceil((w * 0.7) / 14), -14))
+  await wheels(repeat(Math.ceil((w * 0.7) / GAIN / 14), -14))
   const want = (await normal())[1]!.id
   await expect.poll(activeId).toBe(want)
   await settled()
@@ -176,7 +176,8 @@ test('swiping back (fingers right) goes to the previous Space', async () => {
 
 test('a short fast flick advances (released by momentum, well under half the width)', async () => {
   await goto(0)
-  await wheels([...repeat(3, 14), ...tail(14)])
+  // A deliberate flick: fast and with real travel (the friction tuning ignores tiny or slow ones).
+  await wheels([...repeat(4, 18), ...tail(18)])
   const want = (await normal())[1]!.id
   await expect.poll(activeId).toBe(want)
   await settled()
@@ -300,7 +301,7 @@ test('the floating sidebar (overlay view) swipes between Spaces too', async () =
 test('swipes chain: a second swipe that starts during the first one\'s momentum tail switches again right away', async () => {
   await goto(0)
   const { w } = await trackPoint()
-  const n = Math.ceil((w * 0.7) / 14)
+  const n = Math.ceil((w * 0.7) / GAIN / 14)
   const list = await normal()
   // swipe 1 (drag + the start of a macOS-style integer momentum tail), then the fingers come down again: rising
   // deltas and a second full drag, with no idle gap in between.
@@ -320,7 +321,7 @@ test('the neighbour preview becomes the current list (same element: nothing is r
   const { w } = await trackPoint()
   const list = await normal()
   await chrome(`(() => { const n = document.querySelector('.dock [data-testid="swipe-neighbor"][data-side="next"]'); n.__marker = 'kept'; return n.dataset.spaceId })()`)
-  const n = Math.ceil((w * 0.75) / 14)
+  const n = Math.ceil((w * 0.75) / GAIN / 14)
   await wheels(repeat(n, 14))
   await expect.poll(activeId).toBe(list[1]!.id)
   await settled()
@@ -332,7 +333,7 @@ test('one strong swipe with a wobbly momentum tail moves exactly one Space (neve
   await goto(0)
   const { w } = await trackPoint()
   const list = await normal()
-  const n = Math.ceil((w * 0.8) / 18)
+  const n = Math.ceil((w * 0.8) / GAIN / 18)
   const wobble: [number, number][] = [[9, 0], [7, 0], [9, 0], [6, 0], [8, 0], [5, 0], [7, 0], [4, 0], [6, 0], [3, 0], [5, 0], [3, 0], [4, 0], [2, 0], [3, 0], [2, 0], [2, 0], [1, 0], [2, 0], [1, 0], [1, 0], [1, 0]]
   await wheels([...repeat(n, 18), ...wobble])
   await expect.poll(activeId).toBe(list[1]!.id)

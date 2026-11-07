@@ -10,11 +10,11 @@
  */
 export const SPACE_SWIPE = {
   /** Total movement (px) before the gesture axis is decided. */
-  lockDistance: 8,
-  /** Content moves this many px per px of finger travel (slightly under 1:1: a little resistance, never "too fast"). */
-  gain: 0.9,
+  lockDistance: 14,
+  /** Content moves this many px per px of finger travel (under 1:1: deliberate friction, moving Spaces takes intent). */
+  gain: 0.7,
   /** Released past this fraction of the column, it lands on the neighbour (otherwise springs back). */
-  snapDistance: 0.45,
+  snapDistance: 0.55,
   /** |dx| must exceed |dy| by this factor to lock horizontal. */
   lockRatio: 1.5,
   /** Gap (ms) with no wheel events that ends a gesture. */
@@ -49,9 +49,9 @@ export const SPACE_SWIPE = {
    */
   reengageCooldownMs: 250,
   /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
-  flingVelocity: 0.35,
+  flingVelocity: 0.55,
   /** A flick must have moved at least this far (px) to count. */
-  flingMinDistance: 16,
+  flingMinDistance: 32,
   /** Window (ms) over which release velocity is measured. */
   velocityWindowMs: 100,
   /** Assumed duration (ms) one wheel event stands for when measuring velocity. */
