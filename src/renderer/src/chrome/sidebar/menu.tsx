@@ -37,15 +37,51 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const [pos, setPos] = useState({ x, y })
   const [flip, setFlip] = useState(false)
   const [sub, setSub] = useState<number | null>(null)
+  // In the floating sidebar the overlay view widens toward the page while a menu is open (main: MENU_ROOM_PX), so
+  // submenus can open to the right. Pin the card's width first so the wider view doesn't stretch it.
+  useLayoutEffect(() => {
+    const card = ref.current?.closest<HTMLElement>('.sidebar-float')
+    if (!card) return
+    const fromRight = card.classList.contains('from-right')
+    card.style.width = `${card.getBoundingClientRect().width}px`
+    if (fromRight) card.style.left = 'auto'
+    else card.style.right = 'auto'
+    return () => {
+      // Unpin after main has narrowed the view again.
+      setTimeout(() => {
+        if (card.querySelector('.sb-menu')) return // another menu opened meanwhile
+        card.style.width = ''
+        card.style.left = ''
+        card.style.right = ''
+      }, 250)
+    }
+  }, [])
   useHold('context-menu', true)
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect()
     if (r) {
-      const px = Math.min(x, window.innerWidth - r.width - 8)
+      const px = Math.max(0, Math.min(x, window.innerWidth - r.width - 8))
       setPos({ x: px, y: Math.min(y, window.innerHeight - r.height - 8) })
-      setFlip(px + r.width * 2 > window.innerWidth)
     }
   }, [x, y])
+  // Submenus open to the right; only when that would leave the window AND the left side has room do they flip.
+  useLayoutEffect(() => {
+    if (sub === null) return setFlip(false)
+    const m = ref.current?.getBoundingClientRect()
+    const sm = ref.current?.querySelector<HTMLElement>('.sb-submenu')?.getBoundingClientRect()
+    if (!m || !sm) return
+    setFlip(m.right + sm.width > window.innerWidth && m.left - sm.width >= 0)
+  }, [sub])
+  // The view may widen just after the menu opens: re-check on resize.
+  useEffect(() => {
+    const onResize = () => {
+      const m = ref.current?.getBoundingClientRect()
+      const sm = ref.current?.querySelector<HTMLElement>('.sb-submenu')?.getBoundingClientRect()
+      if (m && sm) setFlip(m.right + sm.width > window.innerWidth && m.left - sm.width >= 0)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose()

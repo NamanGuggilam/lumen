@@ -1,5 +1,10 @@
 # Changelog
 
+## Menus open to the right; "Copied URL" (2026-11-07)
+
+- **"Move to Space" / "Move to folder" lists opened to the left, off the window** from the floating sidebar: its overlay view is only as wide as the sidebar, so the submenu flipped. While a context menu is open the view now widens toward the page by `MENU_ROOM_PX` (the card's width is pinned so it doesn't stretch), and submenus open to the right; they flip left only when the right doesn't fit and the left does. `floatingSubmenu.spec.ts`.
+- **⇧⌘C (Copy URL)** now confirms with a "Copied URL" toast (it copied silently before).
+
 ## Pinned sidebar works again; split view up to 8; swipe back/forward; SigmaOS rail (2026-11-07)
 
 - **Pinned sidebar was dead** (owner: "when I pin the sidebar nothing works"): the window-drag region on `.shell` / `.sb-root` swallowed REAL clicks and scrolls on everything inside it, even children marked `no-drag` (synthetic test input bypasses macOS's hit test, so tests stayed green). Reproduced with a copy of the owner's data and real CGEvent clicks: 1/4 Space clicks landed; after the fix 4/4, and the window still drags from blank glass. Drag regions are now empty leaf elements only (page gutters, top-bar blanks, rail blanks). `dragRegions.spec.ts` fails if any interactive element sits inside a drag region.

@@ -37,7 +37,7 @@ import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/exte
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
-import { SPACE_RAIL_PX } from '../shared/layout'
+import { MENU_ROOM_PX, SPACE_RAIL_PX } from '../shared/layout'
 import { favoriteAway, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
@@ -1491,7 +1491,8 @@ export class BrowserWindowController {
     // The card sits inset inside this strip; extra room on the page side keeps its soft shadow unclipped.
     // A kept rail already sits at the edge: the tab column floats next to it. Otherwise the rail is part of the floating sidebar.
     const rail = this.railKept ? SPACE_RAIL_PX : 0
-    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + (this.railKept ? 0 : SPACE_RAIL_PX) + this.floatShadowRoom(), width - rail)
+    const room = this.menuRoom ? MENU_ROOM_PX : 0
+    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + (this.railKept ? 0 : SPACE_RAIL_PX) + this.floatShadowRoom() + room, width - rail)
     return { x: this.tabsSide === 'left' ? rail : width - rail - w, y: 0, width: w, height }
   }
 
@@ -1503,7 +1504,13 @@ export class BrowserWindowController {
   /** Floating panel renderers report holds/hover so auto-hide never hides mid-drag or mid-typing. */
   edgeHold(side: EdgeSide, reason: string, on: boolean): void {
     this.edges.hold(side, reason, on)
+    if (reason === 'context-menu' && side === this.tabsSide && this.menuRoom !== on) {
+      this.menuRoom = on
+      if (this.overlayHost.kind === 'sidebar') this.layout()
+    }
   }
+  /** A context menu is open in the floating sidebar: its overlay view is wider (see MENU_ROOM_PX). */
+  private menuRoom = false
   edgePointer(side: EdgeSide, inside: boolean): void {
     // While an e2e test drives a simulated cursor, ignore hover reports from the real mouse.
     if (this.testCursor !== undefined) return
@@ -1891,7 +1898,9 @@ export class BrowserWindowController {
         return this.openOverlay('url', model.activeTabId ? 'navigate' : 'newTab')
       case 'url.copy': {
         const t = this.activeTab()
-        if (t) clipboard.writeText(t.url)
+        if (!t) return
+        clipboard.writeText(t.url)
+        this.core.pushToast({ id: `copied-${Date.now()}`, kind: 'info', text: 'Copied URL', archivedIds: [] })
         return
       }
       case 'nav.back':
