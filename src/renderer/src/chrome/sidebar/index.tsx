@@ -58,6 +58,12 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   // showing the Space it is sliding away from as "current"; the swipe hook releases the hold when the snap ends.
   const [held, setHeld] = useState<string | null>(null)
   const activeSpaceId = held && spaces.some((s) => s.id === held) ? held : realActiveSpaceId
+  // Watchdog: a hold never outlives a swipe's landing (a lost confirmation must not leave the old Space showing).
+  useEffect(() => {
+    if (!held) return
+    const t = window.setTimeout(() => setHeld(null), 1500)
+    return () => window.clearTimeout(t)
+  }, [held])
   const rootRef = useRef<HTMLElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
   const isFocused = useWindowFocus(focused)

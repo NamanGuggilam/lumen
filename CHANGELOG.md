@@ -1,5 +1,10 @@
 # Changelog
 
+## Floating sidebar robustness (2026-11-07)
+
+- If the overlay page (re)loads while the floating sidebar is revealed (first launch, renderer crash recovery), the sidebar is opened again; before, the edge stayed "revealed" with nothing drawn (`overlayReload.spec.ts`).
+- The swipe's hold on the old Space has a 1.5s watchdog, so a lost confirmation can never leave the sidebar showing the previous Space.
+
 ## Space swipe: the page switches when you lift your fingers (2026-11-07)
 
 - The model used to switch only after the 380ms snap animation, so the new Space's page (and final list) appeared late. Now `space:activate` fires at release; the sidebar holds the old Space as "current" while the snap animates and adopts the new one in the same commit when it ends (the reused pane takes over, no jump). `SwipeLatest.realActiveSpaceId` / `setHeld`.

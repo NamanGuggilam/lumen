@@ -357,6 +357,11 @@ export class BrowserWindowController {
       } else if (this.overlayHost.kind === 'extensionPermission') {
         this.overlayHost.close({ refocus: false })
         this.syncExtensionPermission()
+      } else if (this.overlayHost.kind === 'sidebar') {
+        // The overlay page (re)loaded while the floating sidebar was revealed (first launch, crash recovery): show it
+        // again instead of leaving the edge "revealed" with nothing drawn.
+        this.overlayHost.close({ refocus: false })
+        if (this.edges.view(this.tabsSide).visible && this.edges.view(this.tabsSide).floating) this.openOverlay('sidebar')
       } else if (this.overlayHost.isOpen) this.closeOverlay()
     })
 
