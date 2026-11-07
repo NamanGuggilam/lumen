@@ -83,7 +83,7 @@ test('the media preload exposes nothing to the page (globals identical to a prel
 
 test('with an extension loaded in the profile, a web page still sees exactly the globals of a preload-less page; extension pages have no bridge', async () => {
   const { FIX, fixtureMap } = await import('./helpers/extensions')
-  const pid: string = await app.evaluate(() => (globalThis as any).__lumen.core.model.spaces.find((s: any) => !s.private).partition)
+  const pid: string = await app.evaluate(() => (globalThis as any).__lumen.core.model.spaces.find((s: any) => !s.private).profileId)
   const ext = await app.evaluate(async ({}, [id, map, p]) => {
     const x = (globalThis as any).__lumen.extensions
     x.useFixtures(map)

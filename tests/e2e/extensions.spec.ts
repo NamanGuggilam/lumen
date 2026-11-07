@@ -11,6 +11,8 @@ let app: ElectronApplication
 let server: Server
 let pageUrl: string
 let pid: string
+/** The profile's Electron partition (sessions are looked up by partition, extensions by profile id). */
+let part: string
 let userData: string
 
 const ext = <T>(fn: string, ...args: unknown[]): Promise<T> =>
@@ -26,6 +28,7 @@ test.beforeAll(async () => {
   app = await launch(userData, pageUrl)
   await expect.poll(() => activeTitle(app), { timeout: 20_000 }).toBe('Fixture page')
   pid = await profileId(app)
+  part = await app.evaluate((_e, id) => (globalThis as any).__lumen.core.profiles.get(id).partition, pid)
 })
 
 test.afterAll(async () => {
@@ -55,7 +58,7 @@ test('defaultSession and lumen-internal never get an extension', async () => {
     internal: session.fromPartition('persist:lumen-internal').extensions.getAllExtensions().length,
   }))
   expect(counts).toEqual({ def: 0, internal: 0 })
-  const profile = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), pid)
+  const profile = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), part)
   expect(profile).toEqual([FIX.basic])
 })
 
@@ -126,7 +129,7 @@ test('pinning is capped at three per profile', async () => {
 })
 
 test('disable unloads, enable loads again', async () => {
-  const loaded = () => app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), pid)
+  const loaded = () => app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), part)
   await ext('setEnabled', FIX.plainA, pid, false)
   expect(await loaded()).not.toContain(FIX.plainA)
   expect((await list()).find((i) => i.id === FIX.plainA).enabled).toBe(false)
@@ -142,7 +145,7 @@ test('proxy extensions are refused at preview and install, and never touch disk 
     expect(await ext('install', FIX[name], pid)).toEqual({ ok: false, error: PROXY_BLOCKED_MESSAGE })
   }
   expect((await list()).map((i) => i.id)).not.toContain(FIX.proxy)
-  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), pid)
+  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), part)
   expect(loaded).not.toContain(FIX.proxy)
   expect(loaded).not.toContain(FIX.optproxy)
 })
@@ -184,7 +187,7 @@ test('an extension page in a tab has no window.browserAPI, and neither it nor a 
       v.webContents.close()
     }
     return out
-  }, [FIX.basic, pid, pageUrl, preload] as const)
+  }, [FIX.basic, part, pageUrl, preload] as const)
   expect(result.extension).toMatch(/not available to web content/)
   expect(result.web).toMatch(/not available to web content/)
   expect(result.extensionApi).toBe('undefined')
@@ -203,7 +206,7 @@ test('a Lumen tab showing an extension page does not get the browserAPI bridge',
 test('uninstall removes files, row and session extension', async () => {
   await ext('uninstall', FIX.plainB, pid)
   expect((await list()).map((i) => i.id)).not.toContain(FIX.plainB)
-  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), pid)
+  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), part)
   expect(loaded).not.toContain(FIX.plainB)
 })
 
@@ -220,7 +223,7 @@ test('a proxy extension already on disk is listed as blocked and never loaded', 
   const info = (await list()).find((i) => i.id === FIX.proxy)
   expect(info.blockedReason).toBe(PROXY_BLOCKED_MESSAGE)
   await expect.poll(async () => (await list()).map((i) => i.id), { timeout: 20_000 }).toContain(FIX.basic) // earlier installs persisted
-  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), pid)
+  const loaded = await app.evaluate(({ session }, p) => session.fromPartition(p as string).extensions.getAllExtensions().map((e) => e.id), part)
   expect(loaded).toContain(FIX.basic)
   expect(loaded).not.toContain(FIX.proxy)
 })

@@ -24,9 +24,9 @@ export async function launch(userData: string, startUrl: string): Promise<Electr
   return app
 }
 
-/** The first normal Space's profile id (interim registry: the partition). */
+/** The first normal Space's profile id (Personal on a fresh install). */
 export const profileId = (app: ElectronApplication): Promise<string> =>
-  app.evaluate(() => (globalThis as any).__lumen.core.model.spaces.find((s: any) => !s.private).partition)
+  app.evaluate(() => (globalThis as any).__lumen.core.model.spaces.find((s: any) => !s.private).profileId)
 
 /** A tiny local web server so content scripts (which need http) can run. */
 export function serve(): Promise<{ server: Server; url: string }> {
