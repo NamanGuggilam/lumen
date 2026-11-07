@@ -43,6 +43,13 @@ test('the page renders every category and a control change applies live', async 
   expect(await ev<number>('(w, core) => core.settings.appearance.radius')).toBe(10)
 })
 
+test('the open Settings page follows changes made elsewhere (state is pushed to internal tabs)', async () => {
+  await ev('(w, core) => core.setSettings({ appearance: { customCSS: "/*from-main*/" } })')
+  await expect.poll(() => inSettings<string>(`document.getElementById('user-css')?.textContent ?? ''`)).toBe('/*from-main*/')
+  await ev('(w, core) => core.resetSetting("appearance.customCSS")')
+  await expect.poll(() => inSettings<string>(`document.getElementById('user-css')?.textContent ?? ''`)).toBe('')
+})
+
 test('the privileged settings view cannot navigate to the web', async () => {
   await inSettings(`location.href = 'https://example.com/'`).catch(() => {})
   await new Promise((r) => setTimeout(r, 1500))

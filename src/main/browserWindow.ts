@@ -1047,6 +1047,12 @@ export class BrowserWindowController {
       const fid = this.panels.frameWebContentsId()
       const frame = fid !== null ? webContents.fromId(fid) : undefined
       if (frame && !frame.isDestroyed()) frame.send('state:update', st)
+      // Internal pages (lumen://settings) mirror state too, so their controls and theme follow changes
+      // made anywhere (their own controls, menus, theme import). Web tabs never get this.
+      for (const id of this.views.liveIds()) {
+        const lt = this.views.get(id)
+        if (lt?.internal && !lt.wc.isDestroyed()) lt.wc.send('state:update', st)
+      }
     })
   }
 
