@@ -101,7 +101,7 @@ export interface PaletteActionEntry {
 export interface PaletteIndex {
   version: number
   activeSpaceId: ID
-  spaces: { id: ID; name: string; color: string; icon?: string; kind?: 'normal' | 'inbox' }[]
+  spaces: { id: ID; name: string; color: string; icon?: string; kind?: 'normal' | 'inbox' | 'quick' }[]
   tabs: PaletteTabEntry[]
   /** Top N by frecency (N = 10_000). Deeper history comes from `palette:history` (FTS). */
   history: PaletteHistoryEntry[]

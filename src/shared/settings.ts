@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 14
+export const SETTINGS_VERSION = 15
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -65,6 +65,12 @@ export const SettingsSchema = z.object({
       collapsed: z.boolean().default(false),
       titleDisplay: z.enum(['full', 'truncate', 'favicon-only']).default('truncate'),
       showSpaceNames: z.boolean().default(true),
+      /** Space rail: filled colour circles (default) or the Space's emoji. */
+      spaceIconStyle: z.enum(['circle', 'emoji']).default('circle'),
+      /** Auto-hide mode: keep the narrow Space rail on screen while the tab column is hidden. */
+      keepRailVisible: z.boolean().default(false),
+      /** ⌘-click a link opens it as a subpage nested under its tab (one level, collapsible). */
+      subpagesOnCmdClick: z.boolean().default(true),
     })
     .prefault({}),
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
@@ -158,6 +164,12 @@ export const SettingsSchema = z.object({
       maxPerSection: z.number().int().min(1).max(20).default(5),
       /** Include archived tabs in ⌘T results. */
       includeArchived: z.boolean().default(true),
+    })
+    .prefault({}),
+  extensions: z
+    .object({
+      /** Extension id opened by the Password Manager shortcut ('' = none chosen). */
+      passwordManagerId: z.string().max(64).default(''),
     })
     .prefault({}),
   privacy: z
@@ -281,6 +293,9 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (edges.closeMs === 150) edges.closeMs = 120
     return { ...s, edges, version: 14 }
   },
+  // v14 → v15: Sigma-style sidebar (Space rail + tab column): sidebar.spaceIconStyle / keepRailVisible /
+  // subpagesOnCmdClick, extensions.passwordManagerId, and new commands (defaults fill them in).
+  14: (s) => ({ ...s, version: 15 }),
 }
 
 /**

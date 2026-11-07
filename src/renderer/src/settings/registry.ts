@@ -208,6 +208,9 @@ segmented('sidebar.side', 'sidebars', { label: 'Sidebar side', description: 'Whi
 slider('sidebar.width', 'sidebars', { label: 'Sidebar width', description: 'Drag to make the tab list wider or narrower.', keywords: ['size', 'resize'] }, { step: 2, format: px })
 select('sidebar.titleDisplay', 'sidebars', { label: 'Tab titles', description: 'How tab titles show in the sidebar.', keywords: ['favicon', 'truncate', 'names'] }, { full: 'Full title', truncate: 'Shortened', 'favicon-only': 'Icon only' })
 toggle('sidebar.showSpaceNames', 'sidebars', { label: 'Show Space names', description: 'Show names next to Space icons.', keywords: ['labels'] })
+segmented('sidebar.spaceIconStyle', 'sidebars', { label: 'Space icon style', description: 'How Spaces show in the Space rail.', keywords: ['rail', 'circle', 'emoji', 'icon', 'colour'] }, { circle: 'Colour circle', emoji: 'Emoji' })
+toggle('sidebar.keepRailVisible', 'sidebars', { label: 'Keep Space rail visible when sidebar is hidden', description: 'In auto-hide mode the narrow Space rail stays on screen; the tab list still slides in at the edge.', keywords: ['rail', 'spaces', 'auto-hide', 'always'] })
+toggle('sidebar.subpagesOnCmdClick', 'tabs', { label: '⌘-click opens a subpage', description: 'A link you ⌘-click opens nested under its tab (one level, collapsible).', keywords: ['subpage', 'nested', 'child', 'command click', 'tree'] })
 toggle('sidebar.collapsed', 'sidebars', { label: 'Start collapsed', description: 'Keep the sidebar contents tucked away until you ask for them.', keywords: ['hide', 'minimise'] })
 segmented('rightPanel.mode', 'sidebars', { label: 'Right panel', description: 'Auto-hide slides in at the right edge; Pinned stays docked.', keywords: ['pin', 'dock', 'auto-hide', 'web panel'] }, { auto: 'Auto-hide', pinned: 'Pinned' })
 slider('rightPanel.width', 'sidebars', { label: 'Right panel width', description: 'How wide the right panel opens at its Mini size.', keywords: ['size', 'resize'] }, { step: 2, max: 1600, format: px })
@@ -251,6 +254,8 @@ select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents
   firefox: 'Firefox',
   chrome: 'Google Chrome',
 })
+
+add('extensions.passwordManagerId', 'extensions', { label: 'Password manager', description: 'The extension the Password Manager shortcut opens.', keywords: ['password', '1password', 'bitwarden', 'keychain', 'login'] }, { kind: 'text', placeholder: 'Extension id', maxLength: 64, mono: true })
 
 // ── Advanced ────────────────────────────────────────────────────────────────
 add('appearance.customCSS', 'advanced', { label: 'Custom CSS', description: 'Style Lumen’s own interface. Applies as you type.', keywords: ['stylesheet', 'theme', 'style', 'userstyle'] }, { kind: 'css' })

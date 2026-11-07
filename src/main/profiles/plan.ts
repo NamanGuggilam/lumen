@@ -14,7 +14,7 @@ export interface PlanSpace {
   name: string
   partition: string
   private?: boolean
-  kind?: 'normal' | 'inbox'
+  kind?: 'normal' | 'inbox' | 'quick'
 }
 
 export interface PlannedProfile {

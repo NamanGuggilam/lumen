@@ -48,9 +48,21 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
     tabId: id,
     spaceId: id.optional(),
     parentId: id.nullable().optional(),
+    folderId: id.nullable().optional(),
     pinned: z.boolean().optional(),
     index: z.number().int().min(0).max(100_000),
   }),
+  'tab:duplicate': z.object({ tabId: id }),
+  'folder:create': z.object({ spaceId: id.optional(), name: z.string().max(200).optional(), tabIds: z.array(id).max(500).optional(), index: z.number().int().min(0).max(100_000).optional() }),
+  'folder:rename': z.object({ folderId: id, name: z.string().max(200) }),
+  'folder:setCollapsed': z.object({ folderId: id, collapsed: z.boolean() }),
+  'folder:delete': z.object({ folderId: id, closeTabs: z.boolean().optional() }),
+  'folder:move': z.object({ folderId: id, spaceId: id.optional(), index: z.number().int().min(0).max(100_000) }),
+  'space:restore': z.object({ spaceId: id }),
+  'space:toggleQuick': z.undefined(),
+  'extensions:setSpaces': z.object({ id: z.string().max(64), profileId: id.optional(), spaces: z.union([z.literal('all'), z.array(id).max(100)]) }),
+  'extensions:pinToSpace': z.object({ id: z.string().max(64), spaceId: id, pinned: z.boolean() }),
+  'extensions:openPasswordManager': z.undefined(),
   'tab:pin': z.object({ tabId: id }),
   'tab:unpin': z.object({ tabId: id }),
   'tab:returnHome': z.object({ tabId: id }),
@@ -178,6 +190,18 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'tab:move': ({ core }, p) => {
     core.model.moveTab(p.tabId, { spaceId: p.spaceId, parentId: p.parentId, pinned: p.pinned, index: p.index })
   },
+  // ── #4 Sigma-style sidebar: contract stubs, implemented in the main/model work ──
+  'tab:duplicate': () => notYet('tab:duplicate'),
+  'folder:create': () => notYet('folder:create'),
+  'folder:rename': () => notYet('folder:rename'),
+  'folder:setCollapsed': () => notYet('folder:setCollapsed'),
+  'folder:delete': () => notYet('folder:delete'),
+  'folder:move': () => notYet('folder:move'),
+  'space:restore': () => notYet('space:restore'),
+  'space:toggleQuick': () => notYet('space:toggleQuick'),
+  'extensions:setSpaces': () => notYet('extensions:setSpaces'),
+  'extensions:pinToSpace': () => notYet('extensions:pinToSpace'),
+  'extensions:openPasswordManager': () => notYet('extensions:openPasswordManager'),
   'tab:lock': ({ core }, p) => core.model.lockTab(p.tabId),
   'tab:unlock': ({ core }, p) => core.model.unlockTab(p.tabId),
   'tab:rename': ({ core }, p) => {
@@ -492,4 +516,9 @@ function activeProfileId(w: BrowserWindowController, core: AppCore): string {
   const space = core.model.getSpace(core.model.activeSpaceId ?? '')
   void w
   return (space && !space.private && profileRegistry().byPartition(space.partition)?.id) || 'personal'
+}
+
+/** #4 contract stubs (replaced by the implementation). */
+function notYet(channel: string): never {
+  throw new Error(`IPC ${channel}: not implemented yet`)
 }

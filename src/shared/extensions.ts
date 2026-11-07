@@ -33,6 +33,10 @@ export interface ExtensionInfo {
    * switch is remembered but has no effect. The UI shows this text instead of pretending it works.
    */
   privateNote?: string
+  /** Per-Space use: 'all' Spaces (default when absent; e.g. password managers) or only these Space ids. */
+  spaces?: 'all' | ID[]
+  /** Spaces whose header row shows this extension's icon ("Pin to this Space"). */
+  pinnedSpaceIds?: ID[]
 }
 
 export interface InstallPreview {

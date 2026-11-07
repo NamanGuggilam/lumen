@@ -39,6 +39,12 @@ export const COMMANDS = {
   /** Chrome uses Cmd+Shift+J; Alt+CmdOrCtrl+L is already Lock / Unlock Tab. */
   'downloads.open': { label: 'Downloads', menu: 'View', accelerator: 'Shift+CmdOrCtrl+J' },
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
+  /** Temporary Space for one-off lookups; its tabs clear when you leave it. (⌘K is left to web pages.) */
+  'space.quickSearch': { label: 'Quick Search', menu: 'Window', accelerator: 'Alt+CmdOrCtrl+K' },
+  /** Opens the extension chosen in Settings → Extensions → Password manager. */
+  'extensions.passwordManager': { label: 'Password Manager', menu: 'Edit', accelerator: 'Shift+CmdOrCtrl+L' },
+  'space.new': { label: 'New Space…', menu: 'File', accelerator: 'Alt+CmdOrCtrl+N' },
+  'folder.new': { label: 'New Folder', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+N' },
 } as const satisfies Record<string, CommandDef>
 
 function spaceCommands() {

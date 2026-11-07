@@ -73,7 +73,19 @@ export interface InvokeMap {
   'tab:moveToSpace': [{ tabId: ID; spaceId: ID }, void]
   'inbox:open': [void, void]
   'archive:list': [{ query?: string }, ArchivedTab[]]
-  'tab:move': [{ tabId: ID; spaceId?: ID; parentId?: ID | null; pinned?: boolean; index: number }, void]
+  'tab:move': [{ tabId: ID; spaceId?: ID; parentId?: ID | null; folderId?: ID | null; pinned?: boolean; index: number }, void]
+  'tab:duplicate': [{ tabId: ID }, void]
+  // Sigma-style sidebar (#4): folders in the Tabs section.
+  'folder:create': [{ spaceId?: ID; name?: string; tabIds?: ID[]; index?: number }, { folderId: ID }]
+  'folder:rename': [{ folderId: ID; name: string }, void]
+  'folder:setCollapsed': [{ folderId: ID; collapsed: boolean }, void]
+  /** closeTabs: archive its tabs too; otherwise they move out of the folder in place. */
+  'folder:delete': [{ folderId: ID; closeTabs?: boolean }, void]
+  'folder:move': [{ folderId: ID; spaceId?: ID; index: number }, void]
+  /** Undo a Space delete (toast "Undo" or ⌘Z while the toast shows). */
+  'space:restore': [{ spaceId: ID }, void]
+  /** Quick Search: enter the temporary Space (or leave it, back to the previous Space). */
+  'space:toggleQuick': [void, void]
   'tab:pin': [{ tabId: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
@@ -110,6 +122,10 @@ export interface InvokeMap {
   'extensions:uninstall': [{ id: string; profileId?: ID }, void]
   'extensions:setEnabled': [{ id: string; profileId?: ID; enabled: boolean }, void]
   'extensions:setPinned': [{ id: string; profileId?: ID; pinned: boolean }, { ok: boolean; error?: string }]
+  'extensions:setSpaces': [{ id: string; profileId?: ID; spaces: 'all' | ID[] }, { ok: boolean; error?: string }]
+  'extensions:pinToSpace': [{ id: string; spaceId: ID; pinned: boolean }, void]
+  /** Open the default password manager (settings.extensions.passwordManagerId) for the active tab. */
+  'extensions:openPasswordManager': [void, { ok: boolean; error?: string }]
   'extensions:setAllowPrivate': [{ id: string; profileId?: ID; allow: boolean }, void]
   'extensions:checkUpdates': [void, { updated: number }]
   /** Toolbar/menu click: open the action popup (or fire chrome.action.onClicked) for the active tab. */
@@ -262,6 +278,17 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'space:delete',
   'space:activate',
   'space:reorder',
+  'tab:duplicate',
+  'folder:create',
+  'folder:rename',
+  'folder:setCollapsed',
+  'folder:delete',
+  'folder:move',
+  'space:restore',
+  'space:toggleQuick',
+  'extensions:setSpaces',
+  'extensions:pinToSpace',
+  'extensions:openPasswordManager',
   'archive:restore',
   'toast:dismiss',
   'edge:hold',

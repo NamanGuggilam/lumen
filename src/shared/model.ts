@@ -28,7 +28,7 @@ export interface Space {
    * other apps land; it is not listed with the Spaces, appears in the sidebar's bottom strip, and
    * can't be deleted. (Phase 2.75)
    */
-  kind?: 'normal' | 'inbox'
+  kind?: 'normal' | 'inbox' | 'quick'
   /** Private Space: in-memory partition (no 'persist:'), no history recorded. (Phase 2.75) */
   private?: boolean
 }
@@ -46,7 +46,10 @@ export interface Folder {
 export interface Tab {
   id: ID
   spaceId: ID
-  /** @deprecated Phase 2.75 — always null after the folder→subpage migration. */
+  /**
+   * Folder (Sigma-style sidebar, settings v15): loose top-level tabs only (never locked, never a
+   * subpage; a parent's subpages follow it). null = not in a folder.
+   */
   folderId: ID | null
   /**
    * Subpage parent (Phase 2.75). Unlocked tabs only; max depth 2 (a child's parent has no parent).
