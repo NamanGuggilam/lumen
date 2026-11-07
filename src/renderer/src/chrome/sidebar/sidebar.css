@@ -524,6 +524,20 @@ body.sb-dragging * {
 .sb-pop-foot {
   margin-top: var(--space-1);
 }
+/* The Space dialog never grows past the window: its body scrolls, its Create / Save row stays visible. */
+.sb-pop[role='dialog'] {
+  max-height: calc(100vh - var(--space-8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sb-pop[role='dialog'] > .sb-pop-foot {
+  position: sticky;
+  bottom: calc(var(--space-4) * -1);
+  margin: var(--space-1) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+}
 .sb-spacer {
   flex: 1;
 }
@@ -1439,6 +1453,10 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: var(--space-1);
+  /* About four rows; the rest scrolls (search narrows it), so the dialog's buttons stay on screen. */
+  max-height: calc(var(--space-8) * 4 + var(--space-1) * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .sb-icon-opt {
   display: grid;

@@ -206,8 +206,11 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
           </>
         )}
         <span className="sb-spacer" />
-        <button className="sb-primary" onClick={() => void save()}>
-          {space ? 'Save' : 'Create'}
+        <button className="sb-link" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="sb-primary" data-testid="space-editor-submit" onClick={() => void save()}>
+          {space ? 'Save' : 'Create Space'}
         </button>
       </div>
     </div>

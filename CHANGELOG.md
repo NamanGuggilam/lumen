@@ -1,5 +1,9 @@
 # Changelog
 
+## Fix: New Space dialog's Create button was off screen (2026-11-07)
+
+- The icon picker (113 glyphs) made the dialog ~1030px tall, pushing **Create** below the window. The icon grid now shows about four rows and scrolls; the dialog fits the window and its footer (Cancel / **Create Space** or Save) stays pinned and visible. Regression test `tests/e2e/spaceDialog.spec.ts` (short window).
+
 ## Quicker edge sensing, smoother right-panel close (2026-11-07)
 
 - Settings v22: resting at an edge reveals after 40 ms (was 100; moving toward it is still instant) and the minimum trigger strip is 10 px (was 6; the whole gutter still counts).
