@@ -18,7 +18,7 @@ export interface ProfileRegistry {
   onChange(l: () => void): () => void
 }
 
-export function interimProfileRegistry(spaces: () => { partition: string; name: string; private?: boolean }[]): ProfileRegistry {
+export function interimProfileRegistry(spaces: () => readonly { partition: string; name: string; private?: boolean }[]): ProfileRegistry {
   const listeners = new Set<() => void>()
   const all = (): Profile[] => [
     { id: PERSONAL_PROFILE_ID, name: 'Personal', partition: 'persist:panels', color: '#7c6cff', createdAt: 0 },
