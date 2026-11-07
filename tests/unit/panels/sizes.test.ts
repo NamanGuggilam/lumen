@@ -123,3 +123,18 @@ describe('settings v7', () => {
     expect(custom.rightPanel).toMatchObject({ wideFraction: 0.5, maxFraction: 0.6 })
   })
 })
+
+describe('previous track', () => {
+  it('uses the site shortcut when known, else the preload fallback', async () => {
+    const { controlMedia, sitePrevKeys } = await import('../../../src/main/media/nextTrack')
+    expect(sitePrevKeys('https://music.youtube.com/watch?v=x', 'darwin')).toEqual([{ keyCode: 'P', modifiers: ['shift'] }])
+    expect(sitePrevKeys('https://open.spotify.com/', 'darwin')).toEqual([{ keyCode: 'Left', modifiers: ['meta'] }])
+    const sent: string[] = []
+    const keys: unknown[] = []
+    const target = (url: string) => ({ url: () => url, sendControl: (a: string) => sent.push(a), sendKey: (k: unknown) => keys.push(k) })
+    controlMedia(target('https://example.com/song'), 'previous', 'darwin')
+    expect(sent).toEqual(['previous'])
+    controlMedia(target('https://open.spotify.com/'), 'previous', 'darwin')
+    expect(keys).toHaveLength(1)
+  })
+})

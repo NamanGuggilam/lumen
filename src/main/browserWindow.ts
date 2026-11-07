@@ -1241,7 +1241,8 @@ export class BrowserWindowController {
     } else {
       if (this.panelShown && slide && !this.panelHideTimer) {
         const panelClose = this.panelCloseMs()
-        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: { duration: panelClose, easing: 'ease-in' } })
+        // ease-in-out: an accelerate-only curve crammed most of the wide panel's travel into the last frames.
+        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: { duration: panelClose, easing: 'ease-in-out' } })
         this.panelHideTimer = setTimeout(() => {
           this.panelHideTimer = null
           this.panelShown = false
@@ -1272,7 +1273,7 @@ export class BrowserWindowController {
 
   /** Panel IPC is only accepted from this window's panel frame renderer. */
   ownsPanelFrame(sender: Electron.WebContents): boolean {
-    return this.panels.frameWebContentsId() === sender.id
+    return this.panels.ownsFrameWebContents(sender.id)
   }
 
   /** Map a WebContents id to a media source (tab or panel) for the Now Playing hub. */
@@ -1335,9 +1336,10 @@ export class BrowserWindowController {
       this.send(this.chrome, 'state:update', st)
       this.send(this.overlay, 'state:update', st)
       // The panel frame mirrors settings too (theme, accent, motion), read-only.
-      const fid = this.panels.frameWebContentsId()
-      const frame = fid !== null ? webContents.fromId(fid) : undefined
-      if (frame && !frame.isDestroyed()) frame.send('state:update', st)
+      for (const fid of this.panels.frameWebContentsIds()) {
+        const frame = webContents.fromId(fid)
+        if (frame && !frame.isDestroyed()) frame.send('state:update', st)
+      }
       // Internal pages (lumen://settings) mirror state too, so their controls and theme follow changes
       // made anywhere (their own controls, menus, theme import). Web tabs never get this.
       for (const id of this.views.liveIds()) {

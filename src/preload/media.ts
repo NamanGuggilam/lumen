@@ -76,6 +76,10 @@ ipcRenderer.on(MEDIA_CONTROL_CHANNEL, (_e, action: unknown) => {
   } else if (action === 'play') {
     const target = lastActive && lastActive.isConnected ? lastActive : all.find((el) => el.paused)
     void target?.play().catch(() => {})
+  } else if (action === 'previous') {
+    // 'previous' without a known site shortcut: restart the current item (what most players do first).
+    const el = playing[0] ?? (lastActive && lastActive.isConnected ? lastActive : undefined)
+    if (el) el.currentTime = 0
   } else {
     // 'next' without a known site shortcut: finish the current item so the site advances itself.
     const el = playing[0]

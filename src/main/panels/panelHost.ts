@@ -104,12 +104,25 @@ export class PanelHost {
   private readonly views = new Map<ID, PanelViewHandle>()
   private readonly autoTitle = new Set<ID>()
   private frame: FrameHandle | null = null
+  /**
+   * The Now Playing pill gets its own small frame view, never animated. Reusing the panel frame failed: after the
+   * native slide-out animation, moving that view into the pill spot left it unpainted (blank pill on macOS).
+   */
+  private pillView: FrameHandle | null = null
   /** Animation for the layout() call in progress (cleared after it). */
   private anim: BoundsAnim | undefined
 
   /** webContents id of the frame renderer (for IPC sender checks); null until first shown. */
   frameWebContentsId(): number | null {
     return this.frame?.webContentsId ?? null
+  }
+  /** webContents ids of the panel's own renderers (frame + pill), for state mirroring. */
+  frameWebContentsIds(): number[] {
+    return [this.frame?.webContentsId, this.pillView?.webContentsId].filter((x): x is number => typeof x === 'number')
+  }
+  /** Both of this panel's own renderers (frame + pill) may use panel IPC. */
+  ownsFrameWebContents(id: number): boolean {
+    return this.frame?.webContentsId === id || this.pillView?.webContentsId === id
   }
   private parent: { addChildView(v: View, i?: number): void } | null = null
   private insertIndex: number | undefined
@@ -329,6 +342,7 @@ export class PanelHost {
   /** `animate`: slide the frame + active web view to these rects with a native bounds animation. */
   layout(l: { frame: Rect; web: Rect; visible: boolean; animate?: BoundsAnim['animate'] }): void {
     this.mode = 'frame'
+    this.pillView?.setVisible(false)
     this.visible = l.visible
     this.webRect = l.web
     this.anim = l.animate ? { animate: l.animate } : undefined
@@ -344,9 +358,10 @@ export class PanelHost {
   layoutPill(l: { frame: Rect; visible: boolean }): void {
     this.mode = 'pill'
     this.visible = false
-    const f = this.ensureFrame()
-    f.setBounds(l.frame)
-    f.setVisible(l.visible)
+    this.frame?.setVisible(false)
+    const p = this.ensurePill()
+    p.setBounds(l.frame)
+    p.setVisible(l.visible)
     this.applyVisibility()
     this.pushState()
   }
@@ -363,7 +378,8 @@ export class PanelHost {
   /** Never destroys anything; hides everything (music keeps playing). */
   setVisible(visible: boolean): void {
     this.visible = visible && this.mode === 'frame'
-    this.frame?.setVisible(visible)
+    this.frame?.setVisible(visible && this.mode === 'frame')
+    this.pillView?.setVisible(visible && this.mode === 'pill')
     this.applyVisibility()
   }
 
@@ -372,14 +388,14 @@ export class PanelHost {
   }
 
   // ── frame renderer requests (validated) ───────────────────────────────
-  handleInvoke(channel: PanelInvokeChannel, raw: unknown): unknown {
+  handleInvoke(channel: PanelInvokeChannel, raw: unknown, sender?: number): unknown {
     const schema = PANEL_PAYLOAD_SCHEMAS[channel]
     const parsed = schema.safeParse(raw)
     if (!parsed.success) return undefined
     const p = parsed.data as never
     switch (channel) {
       case 'panel:state':
-        return this.uiState()
+        return sender !== undefined && sender === this.pillView?.webContentsId ? { ...this.uiState(), mode: 'pill' } : this.uiState()
       case 'panel:select':
         return this.select((p as { id: ID }).id)
       case 'panel:add': {
@@ -437,7 +453,7 @@ export class PanelHost {
       this.o.onReveal?.(np.source)
       return
     }
-    const a: MediaAction = action === 'next' ? 'next' : np.playbackState === 'playing' ? 'pause' : 'play'
+    const a: MediaAction = action === 'next' || action === 'previous' ? action : np.playbackState === 'playing' ? 'pause' : 'play'
     if (np.source.kind === 'panel') this.control(np.source.id, a)
     else this.o.onControlTab?.(np.source.id, a)
   }
@@ -501,7 +517,18 @@ export class PanelHost {
     this.pushState()
   }
   private pushState(): void {
-    this.frame?.send(this.uiState())
+    const st = this.uiState()
+    this.frame?.send(st)
+    this.pillView?.send({ ...st, mode: 'pill' }) // the pill view only ever renders the pill
+  }
+
+  private ensurePill(): FrameHandle {
+    if (!this.pillView) {
+      this.pillView = this.o.createFrame()
+      // Topmost of the panel's views: above the page card and the (hidden) frame.
+      if (this.parent) this.parent.addChildView(this.pillView.view)
+    }
+    return this.pillView
   }
 
   private ensureFrame(): FrameHandle {

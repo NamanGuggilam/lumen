@@ -29,6 +29,7 @@ export function PanelApp() {
         np={state.nowPlaying}
         onToggle={() => void api.invoke('panel:pill', { action: 'toggle' })}
         onNext={() => void api.invoke('panel:pill', { action: 'next' })}
+        onPrev={() => void api.invoke('panel:pill', { action: 'previous' })}
         onReveal={() => void api.invoke('panel:pill', { action: 'reveal' })}
       />
     ) : null

@@ -488,7 +488,7 @@ export function registerIpc(
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {
       const w = [...windows()].find((x) => x.ownsPanelFrame(event.sender))
       if (!w) throw new Error(`IPC ${channel}: unknown sender`)
-      return w.panels.handleInvoke(channel, payload)
+      return w.panels.handleInvoke(channel, payload, event.sender.id)
     })
   }
   // Media Session state from tab/panel pages (isolated-world preload). Unknown senders are ignored.

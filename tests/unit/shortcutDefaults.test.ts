@@ -74,7 +74,7 @@ describe('v22 migration (quicker sensing, right panel close)', () => {
     const { loadSettings } = await import('../../src/shared/settings')
     const s = loadSettings({ version: 17, edges: { revealDelayMs: 100, hotZonePx: 6, closeMs: 60 } })
     expect(s.edges).toMatchObject({ revealDelayMs: 40, hotZonePx: 10, closeMs: 60 })
-    expect(s.rightPanel.closeMs).toBe(180)
+    expect(s.rightPanel.closeMs).toBe(260)
     expect(loadSettings({ version: 21, edges: { revealDelayMs: 250, hotZonePx: 20 } }).edges).toMatchObject({ revealDelayMs: 250, hotZonePx: 20 })
   })
 })

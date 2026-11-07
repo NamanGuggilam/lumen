@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 22
+export const SETTINGS_VERSION = 23
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -104,7 +104,7 @@ export const SettingsSchema = z.object({
       /** Drag-resize cap for the Mini width, as a fraction of the window. */
       maxFraction: z.number().min(0.4).max(0.8).default(0.6),
       /** Slide-out of the right panel (a wide native view with no fade: it needs longer than the left card). */
-      closeMs: z.number().min(60).max(600).default(180),
+      closeMs: z.number().min(60).max(600).default(260),
     })
     .prefault({}),
   panels: z
@@ -337,6 +337,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (edges.revealDelayMs === 100) edges.revealDelayMs = 40
     if (edges.hotZonePx === 6) edges.hotZonePx = 10
     return { ...s, edges, version: 22 }
+  },
+  // v22 → v23: the right panel's slide-out still read as "closes immediately": it now eases in and out (not
+  // accelerate-only, which spent most of the distance in the last frames) over 260ms (was 180ms default).
+  22: (s) => {
+    const rightPanel = { ...((s.rightPanel as Record<string, unknown>) ?? {}) }
+    if (rightPanel.closeMs === 180) rightPanel.closeMs = 260
+    return { ...s, rightPanel, version: 23 }
   },
 }
 

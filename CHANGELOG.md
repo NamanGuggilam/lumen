@@ -1,5 +1,12 @@
 # Changelog
 
+## Now Playing pill is back; smoother right-panel close (2026-11-07)
+
+- **Bug:** with music in the right panel, sliding the panel away left an empty space where the Now Playing pill should be. The pill reused the panel's frame view, and after the native slide-out animation that view stayed unpainted on macOS (verified with screen captures; no-slide worked). The pill now has its own small view that is never animated, above the page at the bottom corner.
+- The pill has **previous**, play/pause and next. Previous uses the site's shortcut (YouTube Music ⇧P, Spotify ⌘←; Apple Music unverified) or restarts the current track.
+- Right panel close: ease-in-out (an accelerate-only curve put most of the wide panel's travel in the last frames) over 260 ms (settings v23; `rightPanel.closeMs`).
+- Test: `tests/e2e/nowPlayingPill.spec.ts` (real audio in a panel, slide-out, pill controls).
+
 ## Fix: New Space dialog's Create button was off screen (2026-11-07)
 
 - The icon picker (113 glyphs) made the dialog ~1030px tall, pushing **Create** below the window. The icon grid now shows about four rows and scrolls; the dialog fits the window and its footer (Cancel / **Create Space** or Save) stays pinned and visible. Regression test `tests/e2e/spaceDialog.spec.ts` (short window).

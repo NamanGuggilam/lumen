@@ -182,7 +182,7 @@ export interface PanelUiState {
   nowPlaying: NowPlaying | null
 }
 
-export type PillAction = 'toggle' | 'next' | 'reveal'
+export type PillAction = 'toggle' | 'next' | 'previous' | 'reveal'
 
 export interface PanelInvokeMap {
   'panel:state': [void, PanelUiState]
@@ -223,7 +223,7 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:closeForm': z.undefined(),
   'panel:contextMenu': z.object({ id }),
   'panel:resize': z.object({ width: z.number().finite() }),
-  'panel:pill': z.object({ action: z.enum(['toggle', 'next', 'reveal']) }),
+  'panel:pill': z.object({ action: z.enum(['toggle', 'next', 'previous', 'reveal']) }),
   'panel:setSize': z.object({ size: z.enum(['mini', 'wide', 'full']) }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 

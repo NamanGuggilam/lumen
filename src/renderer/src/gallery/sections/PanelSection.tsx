@@ -58,10 +58,10 @@ export function PanelSection() {
       <h2 className="caps">Now Playing pill</h2>
       <div className="g-line">
         <div style={{ width: 280, height: 48 }}>
-          <NowPlayingPill np={np('playing')} onToggle={noop} onNext={noop} onReveal={noop} />
+          <NowPlayingPill np={np('playing')} onToggle={noop} onNext={noop} onPrev={noop} onReveal={noop} />
         </div>
         <div style={{ width: 280, height: 48 }}>
-          <NowPlayingPill np={np('paused')} onToggle={noop} onNext={noop} onReveal={noop} />
+          <NowPlayingPill np={np('paused')} onToggle={noop} onNext={noop} onPrev={noop} onReveal={noop} />
         </div>
       </div>
     </section>

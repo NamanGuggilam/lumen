@@ -28,6 +28,24 @@ export function siteNextKeys(url: string, platform: string): KeyPress[] | null {
   return null
 }
 
+/**
+ * Per-site "previous track" shortcuts (same sources as siteNextKeys): YouTube Music Shift+P, Spotify web
+ * Cmd/Ctrl+Left. Apple Music web UNVERIFIED.
+ */
+export function sitePrevKeys(url: string, platform: string): KeyPress[] | null {
+  let host: string
+  try {
+    host = new URL(url).hostname
+  } catch {
+    return null
+  }
+  const mod = platform === 'darwin' ? 'meta' : 'control'
+  if (host === 'music.youtube.com') return [{ keyCode: 'P', modifiers: ['shift'] }]
+  if (host === 'open.spotify.com') return [{ keyCode: 'Left', modifiers: [mod] }]
+  if (host === 'music.apple.com') return [{ keyCode: 'Left', modifiers: [mod] }]
+  return null
+}
+
 /** What can act on a page without injecting into its main world. */
 export interface MediaTarget {
   url(): string
@@ -43,8 +61,8 @@ export interface MediaTarget {
  * fallback (seek the playing element to its end so the site advances itself).
  */
 export function controlMedia(target: MediaTarget, action: MediaAction, platform: string): void {
-  if (action !== 'next') return target.sendControl(action)
-  const keys = siteNextKeys(target.url(), platform)
+  if (action !== 'next' && action !== 'previous') return target.sendControl(action)
+  const keys = action === 'next' ? siteNextKeys(target.url(), platform) : sitePrevKeys(target.url(), platform)
   if (keys) for (const k of keys) target.sendKey(k)
-  else target.sendControl('next')
+  else target.sendControl(action)
 }
