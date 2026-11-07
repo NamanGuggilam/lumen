@@ -1,5 +1,10 @@
 # Changelog
 
+## Floating sidebar is solid when it has no glass backdrop (2026-11-07)
+
+- Owner: "when I open the sidebar no tabs are showing". With real data the floating card often had no blurred page snapshot behind it, so its 90%-alpha glass let the page show through; on busy pages (Google results) the Space name and tabs were unreadable. Now the card is solid unless a backdrop snapshot is actually there (`Overlay.tsx`).
+- Verified on a copy of the owner's data (screenshots) and with the real cursor: revealing, resting over the tab column and leaving behave correctly.
+
 ## Floating sidebar robustness (2026-11-07)
 
 - If the overlay page (re)loads while the floating sidebar is revealed (first launch, renderer crash recovery), the sidebar is opened again; before, the edge stayed "revealed" with nothing drawn (`overlayReload.spec.ts`).

@@ -60,7 +60,8 @@ export function Overlay() {
   const warm = (
     <SlidingPanel open={sidebarOpen}>
       {sidebarOpen?.style === 'glass' && primeSnap && <img className="snapshot strong" src={primeSnap.dataUrl} alt="" draggable={false} />}
-      <div className={`sidebar-float-glass ${sidebarOpen?.style === 'glass' ? '' : 'solid'}`} />
+      {/* Glass only over a real backdrop; without one the card is solid, so the page never bleeds through the tabs. */}
+      <div className={`sidebar-float-glass ${sidebarOpen?.style === 'glass' && primeSnap ? '' : 'solid'}`} />
       <FloatingSidebar />
     </SlidingPanel>
   )
