@@ -1,5 +1,54 @@
 # Changelog
 
+## Phase 6 — Polish & safety (2026-11-06)
+Five agents worked in parallel worktrees (each worktree was deleted right after its merge). Integration, the settings bump and the animation sweep were done on main.
+
+- **Theme editor AA confirm (Phase 5 follow-up).**
+  - A window or card colour, or a theme file, that drops text below 4.5:1 asks "Some text may be hard to read. Save anyway?" first. Cancel restores the field.
+  - The check reads the built-in tokens through a `.tokens-base` opt-out, so your current colours don't skew it.
+- **Ad-block site info.**
+  - Blocked requests are counted per tab, and the count resets on each new page.
+  - A popover shows the host, whether the connection is secure, "Blocked on this page: N", a per-site "Block ads and trackers on <host>" switch (stored in `privacy.adblockExceptions`, so it shows in Settings) and "Manage exceptions", which opens `lumen://settings#privacy`.
+  - It opens from a shield in the ⌘L bar and one in the sidebar top bar.
+- **Permissions.**
+  - Styled prompts in the overlay for camera, microphone, location, notifications, clipboard-read and screen share. Screen share has a source picker.
+  - Prompts queue per tab. Esc or a click-away blocks for this time only. Navigating away denies.
+  - "Remember for this site" is off by default. Choices are stored in SQLite (migration 4), and never for private Spaces.
+  - Nothing is ever granted without an explicit or remembered Allow.
+  - Settings → Privacy lists choices by site, with change, remove and "Remove all".
+- **Downloads.**
+  - A download manager, with the list in SQLite (migration 6); private-Space downloads stay in memory.
+  - A quiet ring in the sidebar while anything is downloading.
+  - `lumen://downloads` (⇧⌘J; ⌥⌘L was taken by Lock tab) offers Open, Show in Finder, Cancel, Retry (resumes in place when possible), Remove and Clear.
+  - Opening an executable or disk image asks first, and main enforces that too, not only the page.
+- **Error pages.**
+  - Calm cards for offline (retries quietly when the network returns), DNS, timeout, refused and reset.
+  - Certificate errors are always rejected by default. The card's primary button is "Go back"; "Proceed anyway" sits behind Advanced and allows only that host + fingerprint + partition, in memory, for this session.
+- **Crashes.**
+  - A crashed tab keeps its reload screen.
+  - The chrome, overlay, panel frame and internal pages reload themselves, at most 3 times in 30 seconds.
+  - A GPU or child process crash is logged and every view repaints. The handlers never throw.
+- **Private Spaces never touch disk.** Fixed leaks:
+  - history and visit titles
+  - tab and Space rows
+  - archive (now in memory)
+  - the ⌘⇧T stack
+  - session restore (active Space, active tab per Space and splits now drop private Spaces)
+
+  Deleting a private Space now wipes its partition, and a startup purge removes rows left by older builds. An e2e test scans every file under userData for the private cookie, storage value, title and URL.
+- **Onboarding** (`lumen://welcome`, first run only, every step skippable):
+  - name
+  - Chrome import of bookmarks and history (from a copy of History, never passwords or cookies; bookmarks go in SQLite, migration 5, and appear in ⌘T)
+  - Spaces
+  - music service
+  - default browser (packaged builds only)
+- **Animation sweep.**
+  - A shared `lumen-enter` (fade + `var(--nudge)`) now covers UI that used to pop in: crash and error cards, certificate Advanced, inline confirms, status notes, the download confirm, onboarding status and prompt sub-parts.
+  - Palette rows deliberately don't animate.
+- **Fix found during integration:** a permission prompt raised before the overlay page had loaded, or while it reloaded after a crash, was silently blocked. It is now re-shown, and there's a regression test.
+- **Settings v9** adds `network.autoRetryOffline` and `network.offlinePollSeconds`. DB migrations now run 4 → 5 → 6.
+- Tests: unit 643. New e2e specs: `errors`, `downloads`, `permissions`, `siteinfo`, `private`, `onboarding` (each also passes alone).
+
 ## Phase 5 — Customization: theme editor, theme files, Do Not Track (2026-11-06)
 
 - **Fix: the Settings tab now updates live.** Main only ever pushed `state:update` to the chrome, overlay and panel frame, never to the `lumen://settings` tab. Changes made outside the page's own controls (menus, ⌘S, theme import, a reset) didn't show until you reopened Settings. Internal tabs now get the same read-only state push; web tabs never do. A regression test is in `settings.spec.ts`.
