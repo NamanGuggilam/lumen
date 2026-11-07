@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 8 follow-up — VMP-signed build, app icon choice (2026-11-06)
+
+- **The .dmg is now production VMP-signed** through the owner's castLabs EVS account ("Signature is valid: streaming, 1349 days left"). The signature is applied before ad-hoc code signing and verified again inside the final .dmg.
+- **App icon:** "Serif L" (C) is the bundle icon.
+  - New setting **Settings → Appearance → App icon**, with previews of Serif L, Glow and Page card.
+  - It switches the Dock icon live (`app.dock.setIcon`), is remembered, and is applied on launch (settings v12).
+- Tests: unit and e2e for the icon setting; the packaged smoke test has 10 checks.
+
 ## Phase 8 — macOS packaging (2026-11-06)
 
 - **`npm run dist:mac` builds `Lumen-0.1.0-arm64.dmg`** (about 130 MB, drag to Applications) for this Mac (Apple M4). It uses the castLabs Electron, so Widevine ships. Only the .dmg is kept afterwards.
