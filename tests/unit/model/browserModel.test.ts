@@ -124,7 +124,7 @@ describe('tabs', () => {
     expect(() => model.createTab({ url: 'x', parentId: 'bad' })).toThrowError(expect.objectContaining({ code: 'tab_not_found' }))
     expect(() => model.createTab({ url: 'x', parentId: c1.id })).toThrow(ModelError) // depth
     model.pinTab(t.id)
-    expect(() => model.createTab({ url: 'x', parentId: t.id })).toThrow(ModelError) // locked parent
+    expect(() => model.createTab({ url: 'x', parentId: t.id })).not.toThrow() // a locked parent is fine
     expect(() => model.createTab({ spaceId: 'bad', url: 'x' })).toThrow(ModelError)
     const { model: empty } = makeModel({ init: {} })
     expect(() => empty.createTab({ url: 'x' })).toThrowError(expect.objectContaining({ code: 'no_spaces' }))

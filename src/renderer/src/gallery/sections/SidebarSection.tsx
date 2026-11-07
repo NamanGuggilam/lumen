@@ -1,14 +1,15 @@
 /**
- * Gallery section for the two-column sidebar: Space rail (active / hover / emoji), tab column header, folder
- * rows (open / closed with count), subpages, row hover actions, the Done animation state, the new-Space
- * dialog, the rail context menu and the Space-deleted Undo toast, plus the pieces that stayed (bottom strip,
- * Archive popover, Private toggle, profile picker, tab context menu). Rendered with the real components and
- * classes; the integrator mounts it once per theme.
+ * Gallery section for the two-column sidebar: Space rail (icon style with the tinted active square, circle,
+ * emoji), top bar, Space header with its gear, the Space settings popover, the one list (locked rows with a lock
+ * and subpages with a grip, folders, the active pill, "+ New Tab"), footer, row hover actions, the Done
+ * animation state, the new-Space dialog with the icon picker, the rail context menu and the Space-deleted Undo
+ * toast, plus the Archive popover, Private toggle, profile picker and tab context menu. Rendered with the real
+ * components and classes; the integrator mounts it once per theme.
  */
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { Toast } from '../../../../shared/model'
-import { IconArchive, IconChevron, IconDone, IconFolder, IconLock, IconMore, IconPlus, IconSearch, IconSplit } from '../../icons'
+import { IconArchive, IconChevron, IconDone, IconGrip, IconInbox, IconLock, IconMore, IconPlus, IconSplit, IconUnlock } from '../../icons'
 import { ArchivePanel } from '../../chrome/sidebar/BottomStrip'
 import type { SidebarActions } from '../../chrome/sidebar/actions'
 import { SidebarCtx, type SidebarCtxValue } from '../../chrome/sidebar/context'
@@ -17,7 +18,9 @@ import { buildSpaceView, normalSpaces } from '../../chrome/sidebar/model'
 import { PageTree } from '../../chrome/sidebar/PageTree'
 import { PrivateToggle, SpaceEditor } from '../../chrome/sidebar/SpaceEditor'
 import { ProfilePicker, ProfileSwitchConfirm } from '../../chrome/sidebar/ProfilePicker'
-import { RailCircle, RailIconButton } from '../../chrome/sidebar/SpaceRail'
+import { SidebarFooter } from '../../chrome/sidebar/BottomStrip'
+import { RailIconButton, RailSpace } from '../../chrome/sidebar/SpaceRail'
+import { SpaceSettingsView } from '../../chrome/sidebar/SpaceSettings'
 import { TabHeader } from '../../chrome/sidebar/TabHeader'
 import { ToastCard } from '../../chrome/sidebar/Toasts'
 
@@ -69,11 +72,15 @@ interface DemoRow {
   locked?: boolean
 }
 
-/** Static tab row with the full hover action set (⋮, lock, ✓ Done). */
-function Row({ title, hue, state = '', chevron, count, indent, split }: DemoRow) {
+/** Static tab row with the full hover action set (⋮, lock, ✓ Done); locked rows show the lock at the right edge. */
+function Row({ title, hue, state = '', chevron, count, indent, split, locked }: DemoRow) {
   return (
-    <div className={`sb-row title-truncate ${state}${indent ? ' indent' : ''}`}>
-      {state.includes('active') && <span className="sb-marker" />}
+    <div className={`sb-row title-truncate ${state}${indent ? ' indent' : ''}${locked ? ' locked' : ''}`}>
+      {indent && (
+        <span className="sb-grip">
+          <IconGrip />
+        </span>
+      )}
       {chevron && (
         <span className={`sb-chevron${chevron === 'open' ? ' open' : ''}`}>
           <IconChevron />
@@ -93,12 +100,25 @@ function Row({ title, hue, state = '', chevron, count, indent, split }: DemoRow)
         <button className="sb-act sb-act-hover" title="More">
           <IconMore />
         </button>
-        <button className="sb-act sb-act-hover" title="Lock">
-          <IconLock />
-        </button>
-        <button className="sb-act sb-act-hover" title="Done">
-          <IconDone />
-        </button>
+        {locked ? (
+          <button className="sb-act sb-act-lock" title="Locked. Click to unlock">
+            <span className="sb-lock-shut">
+              <IconLock />
+            </span>
+            <span className="sb-lock-open">
+              <IconUnlock />
+            </span>
+          </button>
+        ) : (
+          <>
+            <button className="sb-act sb-act-hover" title="Lock">
+              <IconLock />
+            </button>
+            <button className="sb-act sb-act-hover" title="Done">
+              <IconDone />
+            </button>
+          </>
+        )}
       </span>
     </div>
   )
@@ -108,6 +128,16 @@ const box: CSSProperties = { width: 'calc(var(--rail-width) + var(--space-16) * 
 const wide: CSSProperties = { ...box, width: 'calc(var(--space-16) * 5)' }
 
 const SPACES = normalSpaces(MOCK_SNAPSHOT.spaces)
+const EMOJI = ['⚛️', '🧩', '🎓']
+const mkSpace = (id: string, name: string, color: string, icon: string) => ({ id, name, color, icon, order: 0, createdAt: 0, partition: 'persist:' + id })
+/** A rail like the reference: mic, work, leaf, school, briefcase. */
+const RAIL_SPACES = [
+  mkSpace('r1', 'Voice', '#b9848c', 'lucide:mic'),
+  mkSpace('r2', 'Work', '#c2a878', 'lucide:briefcase'),
+  mkSpace('r3', 'Physics', '#6b7f99', 'lucide:flask-conical'),
+  mkSpace('r4', 'Reading', '#8a9a7b', 'lucide:leaf'),
+  mkSpace('r5', 'School', '#b5735a', 'lucide:graduation-cap'),
+]
 const railSnapshot = { ...MOCK_SNAPSHOT, toasts: [], sidebar: { width: 260, collapsed: false } }
 const ext = (id: string, name: string, hue: number): ExtensionInfo => ({
   id: id.repeat(32),
@@ -129,6 +159,22 @@ const schoolSnapshot = {
   spaces: railSnapshot.spaces.map((s) => (s.id === 'space-3' ? { ...s, profileId: 'school' } : s)),
   settings: { ...railSnapshot.settings, sidebar: { ...railSnapshot.settings.sidebar, showSpaceNames: false } },
 }
+const privateSnapshot = {
+  ...railSnapshot,
+  activeSpaceId: 'space-2',
+  spaces: railSnapshot.spaces.map((s) => (s.id === 'space-2' ? { ...s, private: true } : s)),
+}
+const kn = railSnapshot.tabs.find((t) => t.title === 'kn-isco: issue #4')!
+const subpageActive = { ...railSnapshot, activeTabId: kn.id }
+const gext = (id: string, name: string, hue: number, pinned: boolean): ExtensionInfo => ({ ...ext(id, name, hue), pinnedSpaceIds: pinned ? ['space-1'] : [] })
+const SETTINGS_STATES: { key: string; props: Omit<Parameters<typeof SpaceSettingsView>[0], 'onReset' | 'onSeparate' | 'onIncognito' | 'onUnpin' | 'onPin' | 'onConfirm' | 'onCancelConfirm'> }[] = [
+  { key: 'none', props: { space: SPACES[0]!, separate: false, extensions: [] } },
+  { key: 'pinned', props: { space: SPACES[0]!, separate: true, profileName: 'Physics', extensions: [gext('a', 'Tidy Tabs', 150, true), gext('b', 'Price Tracker', 30, true), gext('c', 'Dark Reader', 260, false)], initialAdding: false } },
+  { key: 'adding', props: { space: SPACES[0]!, separate: false, extensions: [gext('a', 'Tidy Tabs', 150, true), gext('b', 'Price Tracker', 30, false), gext('c', 'Dark Reader', 260, false)], initialAdding: true } },
+  { key: 'incognito-warn', props: { space: SPACES[0]!, separate: false, extensions: [], confirm: 'incognito' } },
+  { key: 'incognito', props: { space: { ...SPACES[1]!, private: true }, separate: false, extensions: [] } },
+  { key: 'reset', props: { space: SPACES[0]!, separate: true, profileName: 'Physics', extensions: [gext('a', 'Tidy Tabs', 150, true)], confirm: 'reset' } },
+]
 const deleted: Toast = { id: 'u', kind: 'spaceDeleted', text: 'Space “Apps” deleted', archivedIds: [], spaceId: 'space-2' }
 
 export function SidebarSection() {
@@ -136,35 +182,44 @@ export function SidebarSection() {
   const [q, setQ] = useState('')
   const items = MOCK_ARCHIVE.filter((a) => a.title.toLowerCase().includes(q.toLowerCase()))
   const view = buildSpaceView(railSnapshot, 'space-1')
+  const viewSubActive = buildSpaceView(subpageActive, 'space-1')
   return (
     <>
-      <style>{`.g-sb-static .sb-pop{position:static;animation:none}.g-sb-static .sb-menu{position:static}.g-sb-static .sb-submenu{position:absolute}.g-sb-rail .sb-rail{height:auto;padding-top:0}.g-sb-rail .sb-rail-top{display:none}.g-sb-rail .sb-rail-fill{flex:none;height:var(--space-4)}`}</style>
+      <style>{`.g-sb-static .sb-pop{position:static;animation:none}.g-sb-static .sb-menu{position:static}.g-sb-static .sb-submenu{position:absolute}.g-sb-rail .sb-rail{height:auto;padding-top:0}.g-sb-rail .sb-rail-top{display:none}.g-sb-rail .sb-rail-fill{flex:none;height:var(--space-4)}.g-gear-on .sb-gear-btn{opacity:1}.g-list .sb-scroll{overflow:visible}.g-sb-static .sb-root,.sb-root.g-sb-static,.sb-root.g-list{height:auto}.g-sb-static .sb-foot{position:relative}`}</style>
 
-      <Group title="Space rail: circles (active ring · hover tooltip · drop target)">
+      <Group title="Space rail: icon style (active square tinted with the Space colour · hover tooltip · drop target · Inbox below +)">
         <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-          <div style={{ ...box, width: 'calc(var(--space-16) * 3)', paddingBottom: 'var(--space-8)' }} className="g-sb-rail sb-root" data-side="left">
-            <nav className="sb-rail" aria-label="Spaces (circle style)">
+          <div style={{ ...box, width: 'calc(var(--space-16) * 3)' }} className="g-sb-rail sb-root" data-side="left">
+            <nav className="sb-rail" aria-label="Spaces (icon style)">
               <div className="sb-rail-stack">
-                <RailCircle space={SPACES[0]!} style="circle" active />
-                <RailCircle space={SPACES[1]!} style="circle" className="force-hover show-tip" />
-                <RailCircle space={SPACES[2]!} style="circle" className="drop-over" />
-                <RailCircle space={{ id: 'p', name: 'Scratch', color: '#8a6a8c', private: true }} style="circle" />
+                {RAIL_SPACES.map((sp, i) => (
+                  <RailSpace key={sp.id} space={sp} style="icon" active={i === 2} className={i === 1 ? 'force-hover show-tip' : i === 3 ? 'drop-over' : ''} />
+                ))}
+                <RailSpace space={{ id: 'p', name: 'Scratch', color: '#8a6a8c', private: true }} style="icon" />
                 <button className="sb-rail-btn sb-rail-add" aria-label="New Space" data-tip="New Space">
                   <IconPlus />
                 </button>
+                <RailIconButton icon={<IconInbox />} tip="Inbox" count={2} />
               </div>
-              <div className="sb-rail-fill" />
-              <div className="sb-rail-bottom">
-                <RailIconButton icon={<IconSearch />} tip="Quick Search  ⌥⌘K" />
-                <RailIconButton icon={<IconArchive />} tip="Inbox" count={2} />
+            </nav>
+          </div>
+          <div style={{ ...box, width: 'calc(var(--space-16) * 3)' }} className="g-sb-rail sb-root" data-side="left">
+            <nav className="sb-rail" aria-label="Spaces (circle style)">
+              <div className="sb-rail-stack">
+                {RAIL_SPACES.slice(0, 4).map((sp, i) => (
+                  <RailSpace key={sp.id} space={sp} style="circle" active={i === 0} />
+                ))}
+                <button className="sb-rail-btn sb-rail-add" aria-label="New Space">
+                  <IconPlus />
+                </button>
               </div>
             </nav>
           </div>
           <div style={{ ...box, width: 'calc(var(--space-16) * 3)' }} className="g-sb-rail sb-root" data-side="left">
             <nav className="sb-rail" aria-label="Spaces (emoji style)">
               <div className="sb-rail-stack">
-                {SPACES.map((s, i) => (
-                  <RailCircle key={s.id} space={s} style="emoji" active={i === 1} />
+                {SPACES.map((sp, i) => (
+                  <RailSpace key={sp.id} space={{ ...sp, icon: EMOJI[i] }} style="emoji" active={i === 1} />
                 ))}
                 <button className="sb-rail-btn sb-rail-add" aria-label="New Space">
                   <IconPlus />
@@ -175,8 +230,8 @@ export function SidebarSection() {
         </div>
       </Group>
 
-      <Group title="Tab column header (back · forward · reload · Space name · + · pinned extensions · profile)">
-        <div style={wide} className="sb-root g-sb-static" data-side="left">
+      <Group title="Top bar (sidebar toggle · site info · extensions · Quick Search · search) and Space header (name, icon, hover gear)">
+        <div style={wide} className="sb-root g-sb-static g-gear-on" data-side="left">
           <div className="sb-col">
             <Demo snapshot={railSnapshot} extensions={headerExts}>
               <TabHeader />
@@ -190,13 +245,51 @@ export function SidebarSection() {
             </Demo>
           </div>
         </div>
+        <div style={wide} className="sb-root g-sb-static" data-side="left">
+          <div className="sb-col">
+            <Demo snapshot={privateSnapshot}>
+              <TabHeader />
+            </Demo>
+          </div>
+        </div>
       </Group>
 
-      <Group title="Tabs section: folders (open · closed with count), subpages, active row">
-        <div style={{ ...wide, background: 'rgb(var(--bg-rgb) / var(--glass-alpha))' }} className="sb-root">
+      <Group title="Space settings popover (Preferences · Pinned extensions · Reset)">
+        <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', alignItems: 'flex-start' }} className="g-sb-static">
+          {SETTINGS_STATES.map((st) => (
+            <div key={st.key} style={wide} className="sb-root">
+              <div className="sb-col">
+                <SpaceSettingsView {...st.props} onReset={noop} onSeparate={noop} onIncognito={noop} onUnpin={noop} onPin={noop} onConfirm={noop} onCancelConfirm={noop} onEdit={noop} onOpenImport={noop} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="The one list: locked rows (lock at the right) with subpages (grip), folders (open · closed with count), active pill, + New Tab">
+        <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div style={{ ...wide, background: 'rgb(var(--bg-rgb) / var(--glass-alpha))' }} className="sb-root g-list">
+            <div className="sb-col">
+              <Demo snapshot={railSnapshot}>
+                <PageTree view={view} />
+              </Demo>
+            </div>
+          </div>
+          <div style={{ ...wide, background: 'rgb(var(--bg-rgb) / var(--glass-alpha))' }} className="sb-root g-list">
+            <div className="sb-col">
+              <Demo snapshot={subpageActive}>
+                <PageTree view={viewSubActive} />
+              </Demo>
+            </div>
+          </div>
+        </div>
+      </Group>
+
+      <Group title="Footer (Archive · Downloads · Help · Settings)">
+        <div style={wide} className="sb-root g-sb-static" data-side="left">
           <div className="sb-col">
             <Demo snapshot={railSnapshot}>
-              <PageTree view={view} />
+              <SidebarFooter />
             </Demo>
           </div>
         </div>
@@ -204,6 +297,8 @@ export function SidebarSection() {
 
       <Group title="Rows: subpages, hover actions (⋮ · lock · ✓), Done animation state, split">
         <div style={{ ...wide, background: 'rgb(var(--bg-rgb) / var(--glass-alpha))' }}>
+          <Row title="Locked: lock at the right edge, open lock on hover" hue={200} locked />
+          <Row title="Locked and active" hue={200} locked state="active" />
           <Row title="Papers (renamed)" hue={20} chevron="open" />
           <Row title="Catastrophe theory: swallowtail" hue={140} indent />
           <Row title="ER=EPR (Maldacena, Susskind)" hue={210} indent state="active" />
@@ -214,9 +309,6 @@ export function SidebarSection() {
           <div className="sb-row sb-folder" style={{ marginTop: 'var(--space-2)' }}>
             <span className="sb-chevron open">
               <IconChevron />
-            </span>
-            <span className="sb-favicon">
-              <IconFolder />
             </span>
             <span className="sb-title">
               Mail <span className="sb-folder-count">(3 tabs)</span>
@@ -286,16 +378,8 @@ export function SidebarSection() {
         </div>
       </Group>
 
-      <Group title="Bottom strip (Archive, downloads) + Archive popover">
+      <Group title="Archive popover">
         <div style={box} className="g-sb-static">
-          <div className="sb-strip" style={{ padding: 0 }}>
-            <button className="sb-row sb-strip-btn active">
-              <span className="sb-favicon">
-                <IconArchive />
-              </span>
-              <span className="sb-title">Archive</span>
-            </button>
-          </div>
           <ArchivePanel items={items} query={q} now={MOCK_NOW} onQuery={setQ} onRestore={() => {}} onClose={() => {}} />
         </div>
       </Group>

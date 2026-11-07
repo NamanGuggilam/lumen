@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArchivedTab } from '../../../../shared/model'
-import { IconArchive, IconSnooze } from '../../icons'
+import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
+import { IconArchive, IconHelp, IconSettings, IconSnooze } from '../../icons'
+import { formatAcceleratorText } from '../../settings/shortcuts'
 import type { SnoozedItem } from './actions'
 import { wakeLabel } from './snooze'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { ARCHIVE_FILTER_MS, faviconFor, relativeTime, tabLabel } from './model'
 import { Favicon } from './parts'
-import { DownloadsIndicator } from './DownloadsIndicator'
+import { FooterDownloads } from './DownloadsIndicator'
 
 /** Presentational Archive popover: filter input + recent archived tabs with one-click Restore. */
 export function ArchivePanel({
@@ -143,26 +145,38 @@ function ArchivePopover({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** Bottom strip: Archive and the downloads indicator (Inbox and Settings live in the Space rail). */
-export function BottomStrip() {
+/**
+ * Footer: a faint row of small icon buttons at the bottom of the tab column. Archive (popover), Downloads (with
+ * its progress ring while something downloads), Help (keyboard shortcuts) and Settings.
+ */
+export function SidebarFooter() {
+  const { actions, snapshot } = useSidebar()
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const settingsHint = formatAcceleratorText(snapshot.settings.shortcuts?.['settings.open'] ?? DEFAULT_SHORTCUTS['settings.open'], snapshot.platform)
 
   return (
-    <div className="sb-strip no-drag">
+    <footer className="sb-foot no-drag" data-testid="sidebar-footer">
       <button
-        className={'sb-row sb-strip-btn' + (open ? ' active' : '')}
+        className={'icon-btn sb-foot-btn' + (open ? ' active' : '')}
+        title="Archive"
+        aria-label="Archive"
         aria-haspopup="dialog"
         aria-expanded={open}
+        data-testid="footer-archive"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="sb-favicon">
-          <IconArchive />
-        </span>
-        <span className="sb-title">Archive</span>
+        <IconArchive />
       </button>
-      <DownloadsIndicator />
+      <FooterDownloads />
+      <span className="sb-spacer" />
+      <button className="icon-btn sb-foot-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" data-testid="footer-help" onClick={() => void actions.openSettingsSection('shortcuts')}>
+        <IconHelp />
+      </button>
+      <button className="icon-btn sb-foot-btn" title={`Settings  ${settingsHint}`} aria-label="Settings" data-testid="footer-settings" onClick={() => void actions.openSettings()}>
+        <IconSettings />
+      </button>
       {open && <ArchivePopover onClose={close} />}
-    </div>
+    </footer>
   )
 }

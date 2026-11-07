@@ -52,23 +52,28 @@ const typeInto = (selector: string, value: string, key?: string) =>
     return 1
   })()`)
 
-test('rail: one circle per Space, in order, in each Space colour; the active one has the ring', async () => {
+test('rail: one glyph per Space, in order; the active one sits on a rounded square tinted with its colour', async () => {
   const want = await normal()
-  const got = await chrome<{ id: string; dot: string; bg: string; active: boolean; selected: string; shadow: string }[]>(`
+  const got = await chrome<{ id: string; dot: string; style: string; glyph: boolean; active: boolean; selected: string; bg: string; radius: string }[]>(`
     [...document.querySelectorAll('[data-testid="rail-space"]')].map((b) => ({
-      id: b.dataset.spaceId, dot: b.style.getPropertyValue('--dot'), bg: getComputedStyle(b.querySelector('.sb-rail-dot')).backgroundColor,
-      active: b.classList.contains('active'), selected: b.getAttribute('aria-selected'), shadow: getComputedStyle(b).boxShadow,
+      id: b.dataset.spaceId, dot: b.style.getPropertyValue('--dot'), style: b.dataset.style,
+      glyph: !!b.querySelector('.sb-glyph, .sb-glyph-emoji'),
+      active: b.classList.contains('active'), selected: b.getAttribute('aria-selected'),
+      bg: getComputedStyle(b).backgroundColor, radius: getComputedStyle(b).borderRadius,
     }))`)
   expect(got.map((g) => g.id)).toEqual(want.map((s) => s.id))
   want.forEach((s, i) => {
     expect(got[i]!.dot.trim().toLowerCase()).toBe(s.color.toLowerCase())
-    expect(got[i]!.bg).toBe(hexToRgb(s.color))
+    expect(got[i]!.style).toBe('icon')
+    expect(got[i]!.glyph).toBe(true)
   })
   const activeId = await ev<string>('w => w.snapshot().activeSpaceId')
   expect(got.filter((g) => g.active).map((g) => g.id)).toEqual([activeId])
-  expect(got.find((g) => g.active)!.selected).toBe('true')
-  expect(got.find((g) => g.active)!.shadow).not.toBe('none')
-  expect(got.filter((g) => !g.active).every((g) => g.selected === 'false')).toBe(true)
+  const active = got.find((g) => g.active)!
+  expect(active.selected).toBe('true')
+  expect(active.bg).not.toBe('rgba(0, 0, 0, 0)') // the tinted square
+  expect(active.radius).not.toBe('50%')
+  expect(got.filter((g) => !g.active).every((g) => g.selected === 'false' && g.bg === 'rgba(0, 0, 0, 0)')).toBe(true)
 })
 
 test('rail: the tooltip carries the Space name; clicking switches Space', async () => {
@@ -83,27 +88,24 @@ test('rail: the tooltip carries the Space name; clicking switches Space', async 
   await expect.poll(() => ev<string>('w => w.snapshot().activeSpaceId')).toBe(want[0]!.id)
 })
 
-test('rail: Quick Search, Inbox and Settings sit at the bottom, Settings last', async () => {
+test('rail: "+" sits right below the Spaces, the Inbox below it; Quick Search and Settings left the rail', async () => {
   await invoke('inbox:open')
   await invoke('space:activate', { spaceId: (await normal())[0]!.id })
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-inbox"]')`)).toBe(true)
-  const pos = await chrome<Record<string, number | string>>(`(() => {
+  const pos = await chrome<Record<string, number | boolean>>(`(() => {
     const top = (s) => document.querySelector(s).getBoundingClientRect().top
     const spaces = [...document.querySelectorAll('[data-testid="rail-space"]')]
     return {
-      lastSpace: spaces.at(-1).getBoundingClientRect().bottom, add: top('[data-testid="rail-add"]'),
-      quick: top('[data-testid="rail-quick"]'), inbox: top('[data-testid="rail-inbox"]'), settings: top('[data-testid="rail-settings"]'),
-      quickTip: document.querySelector('[data-testid="rail-quick"]').dataset.tip,
-      height: document.querySelector('[data-testid="space-rail"]').getBoundingClientRect().height,
-      bottom: document.querySelector('[data-testid="rail-settings"]').getBoundingClientRect().bottom,
+      lastSpace: spaces.at(-1).getBoundingClientRect().bottom, add: top('[data-testid="rail-add"]'), inbox: top('[data-testid="rail-inbox"]'),
+      quickInRail: !!document.querySelector('[data-testid="space-rail"] [data-testid="rail-quick"]'),
+      settingsInRail: !!document.querySelector('[data-testid="space-rail"] [data-testid="rail-settings"]'),
     }
   })()`)
-  expect(pos.quick!).toBeGreaterThan(pos.lastSpace as number)
-  expect(pos.quick!).toBeLessThan(pos.inbox as number)
-  expect(pos.inbox!).toBeLessThan(pos.settings as number)
-  expect(pos.add!).toBeLessThan(pos.quick as number)
-  expect(pos.bottom as number).toBeGreaterThan((pos.height as number) * 0.9) // pinned to the bottom of the rail
-  expect(pos.quickTip).toMatch(/^Quick Search\s+.*K$/)
+  expect(pos.add!).toBeGreaterThanOrEqual(pos.lastSpace as number)
+  expect(pos.add as number).toBeLessThan(pos.lastSpace as number + 48)
+  expect(pos.inbox!).toBeGreaterThan(pos.add as number)
+  expect(pos.quickInRail).toBe(false)
+  expect(pos.settingsInRail).toBe(false)
 })
 
 test('rail width is the --rail-width token', async () => {
@@ -115,26 +117,50 @@ test('rail width is the --rail-width token', async () => {
   expect(w.token).toBe(48)
 })
 
-test('header: back / forward / reload, Space name, +, profile avatar', async () => {
+test('top bar: sidebar toggle after the lights; site info, extensions, Quick Search, Search on the right; no back / forward / reload', async () => {
+  const h = await chrome<Record<string, unknown>>(`(() => {
+    const q = (s) => document.querySelector(s)
+    const left = (s) => q(s).getBoundingClientRect().left
+    const head = q('[data-testid="tab-header"]')
+    return {
+      back: !!head.querySelector('[aria-label="Back"], [aria-label="Forward"], [aria-label="Reload"], [aria-label="Stop"]'),
+      toggle: left('[data-testid="sidebar-toggle"]'), quick: left('[data-testid="top-quick"]'), search: left('[data-testid="top-search"]'),
+      quickTip: q('[data-testid="top-quick"]').title,
+    }
+  })()`)
+  expect(h.back).toBe(false)
+  expect(h.toggle as number).toBeLessThan(h.quick as number)
+  expect(h.quick as number).toBeLessThan(h.search as number)
+  expect(String(h.quickTip)).toMatch(/^Quick Search\s+.*K$/)
+})
+
+test('top bar: the sidebar toggle is ⌘S (pinned and auto-hide); Search opens the ⌘T palette', async () => {
+  await chrome(`document.querySelector('[data-testid="sidebar-toggle"]').click()`)
+  await expect.poll(() => ev<string>(`w => w.edgeView('left').mode`)).not.toBe('pinned')
+  await ev(`w => w.run('sidebar.toggle')`) // press = peek, press again = pinned (as in beforeAll)
+  await ev(`w => w.run('sidebar.toggle')`)
+  await expect.poll(() => ev<string>(`w => w.edgeView('left').mode`)).toBe('pinned')
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="top-search"]')`)).toBe(true)
+})
+
+test('Space header: big name with its icon; the gear appears on hover', async () => {
   const name = await ev<string>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).name')
   const h = await chrome<Record<string, unknown>>(`(() => {
     const q = (s) => document.querySelector(s)
-    const head = q('[data-testid="tab-header"]')
+    const n = q('[data-testid="space-name"]')
+    const gear = q('[data-testid="space-gear"]')
+    const head2 = q('.sb-head2')
+    const rest = getComputedStyle(gear).opacity
     return {
-      back: !!head.querySelector('[aria-label="Back"]'), forward: !!head.querySelector('[aria-label="Forward"]'),
-      reload: !!head.querySelector('[aria-label="Reload"], [aria-label="Stop"]'),
-      name: q('[data-testid="space-name"]').textContent, plus: !!q('[data-testid="header-plus"]'),
-      avatar: q('[data-testid="profile-avatar"]')?.getAttribute('title'),
-      backTop: q('[aria-label="Back"]').getBoundingClientRect().top,
-      lefts: ['[data-testid="space-name"]', '[data-testid="header-plus"]', '[data-testid="profile-avatar"]'].map((s) => head.querySelector(s).getBoundingClientRect().left),
-      nameTop: q('[data-testid="space-name"]').getBoundingClientRect().top,
+      name: n.querySelector('.sb-name-text').textContent, icon: !!n.querySelector('.sb-head-glyph'), size: parseFloat(getComputedStyle(n).fontSize),
+      body: parseFloat(getComputedStyle(document.body).fontSize), gearAtRest: rest,
+      gearRight: gear.getBoundingClientRect().right >= head2.getBoundingClientRect().right - 24,
+      nameLeft: n.getBoundingClientRect().left, gearLeft: gear.getBoundingClientRect().left,
     }
   })()`)
-  expect(h).toMatchObject({ back: true, forward: true, reload: true, plus: true, name })
-  expect(String(h.avatar)).toMatch(/^Profile: /)
-  const lefts = h.lefts as number[]
-  expect([...lefts].sort((a, b) => a - b)).toEqual(lefts) // reading order: name, +, avatar
-  expect(h.backTop as number).toBeLessThan(h.nameTop as number) // nav row above the name row
+  expect(h).toMatchObject({ name, icon: true, gearAtRest: '0', gearRight: true })
+  expect(h.size as number).toBeGreaterThan(h.body as number)
+  expect(h.nameLeft as number).toBeLessThan(h.gearLeft as number)
 })
 
 test('header "+" menu offers New Tab and New Folder', async () => {
@@ -144,13 +170,29 @@ test('header "+" menu offers New Tab and New Folder', async () => {
   await expect.poll(() => chrome<number>(`document.querySelectorAll('.sb-menu').length`)).toBe(0)
 })
 
-test('Pinned section: locked tabs show a lock icon', async () => {
+test('one list: a locked row shows a lock at its right edge and can have subpages (with a grip); no pinned grid', async () => {
   const id = await mkTab('Locked one')
   await invoke('tab:lock', { tabId: id })
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="pinned-section"] [data-testid="lock-icon"]').length`)).toBe(1)
-  expect(await chrome<string>(`document.querySelector('[data-testid="pinned-section"] .sb-section-head').textContent`)).toBe('Pinned')
+  const kid = await mkTab('Locked kid', `, parentId: ${JSON.stringify(id)}`)
+  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-dnd-row="${id}"] [data-testid="lock-icon"]').length`)).toBe(1)
+  expect(await chrome<number>(`document.querySelectorAll('[data-testid="pinned-section"], .sb-tile, .sb-pinned').length`)).toBe(0)
+  const r = await chrome<{ lockedFirst: boolean; kidParent: string; grip: boolean; lockRight: boolean; label: string }>(`(() => {
+    const rows = [...document.querySelectorAll('[data-testid="tab-row"]')]
+    const row = document.querySelector('[data-dnd-row="${id}"]'), kid = document.querySelector('[data-dnd-row="${kid}"]')
+    const lock = row.querySelector('[data-testid="lock-icon"]').getBoundingClientRect()
+    return {
+      lockedFirst: rows[0] === row && rows[1] === kid, kidParent: kid.dataset.parentId, grip: !!kid.querySelector('[data-testid="subpage-grip"]'),
+      lockRight: lock.right > row.getBoundingClientRect().right - 16, label: document.querySelector('[data-testid="tabs-section"]').textContent,
+    }
+  })()`)
+  expect(r).toMatchObject({ lockedFirst: true, kidParent: id, grip: true, lockRight: true })
+  expect(r.label).toContain('Tabs')
+  // Unlocking keeps the subpage under its parent.
   await invoke('tab:unlock', { tabId: id })
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="pinned-section"]').length`)).toBe(0)
+  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-dnd-row="${id}"] [data-testid="lock-icon"]').length`)).toBe(0)
+  expect(await ev<string | null>(`w => w.snapshot().tabs.find((t) => t.id === ${JSON.stringify(kid)}).parentId`)).toBe(id)
+  await invoke('tab:close', { tabId: kid })
+  await invoke('tab:close', { tabId: id })
 })
 
 test('Tabs section: a subpage nests under its parent; rows have ⋮, lock and Done actions', async () => {
@@ -232,8 +274,16 @@ test('rail context menu offers Edit and Delete; Edit opens the Space editor', as
   await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
 })
 
-test('clicking the Space name edits the Space; sidebar:intent opens the editors', async () => {
+test('clicking the Space name renames it inline; the gear opens the Space settings; sidebar:intent opens the editors', async () => {
+  const s0 = (await normal())[0]!
   await chrome(`document.querySelector('[data-testid="space-name"]').click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('input[aria-label="Space name"]')`)).toBe(true)
+  await chrome(`document.querySelector('input[aria-label="Space name"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await expect.poll(() => chrome<boolean>(`!document.querySelector('input[aria-label="Space name"]')`)).toBe(true)
+  await chrome(`document.querySelector('[data-testid="space-gear"]').click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Settings for ${s0.name}"]')`)).toBe(true)
+  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+  await ev(`w => w.send(w.chrome, 'sidebar:intent', { kind: 'editSpace' })`)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Edit Space"]')`)).toBe(true)
   await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
   await ev(`w => w.send(w.chrome, 'sidebar:intent', { kind: 'newSpace' })`)
@@ -245,16 +295,96 @@ test('clicking the Space name edits the Space; sidebar:intent opens the editors'
   await chrome(`document.querySelector('input[aria-label="Page name"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
 })
 
-test('Space icon style: emoji swaps the circles for emoji and back', async () => {
-  const withIcon = (await normal()).filter((s) => s.icon).length
-  expect(withIcon).toBeGreaterThan(0)
+test('Space editor: the icon picker stores lucide:<name>; Automatic clears it', async () => {
+  const s0 = (await normal())[0]!
+  await chrome(`document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 24, clientY: 120 }))`)
+  await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="icon-picker"]')`)).toBe(true)
+  expect(await chrome<number>(`document.querySelectorAll('[data-testid="icon-picker"] [role="radio"]').length`)).toBeGreaterThanOrEqual(28)
+  await chrome(`document.querySelector('[data-testid="icon-picker"] [data-icon="heart"]').click()`)
+  await chrome(`[...document.querySelectorAll('[role="dialog"][aria-label="Edit Space"] button')].find((b) => b.textContent === 'Save').click()`)
+  await expect.poll(async () => (await normal())[0]!.icon).toBe('lucide:heart')
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
+  await invoke('space:update', { spaceId: s0.id, icon: null })
+  await expect.poll(async () => (await normal())[0]!.icon).toBeUndefined()
+  // Without an icon the Space still shows a default glyph.
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
+})
+
+const gearOpen = async (name: string) => {
+  await chrome(`document.querySelector('[data-testid="space-gear"]').click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Settings for ${name}"]')`)).toBe(true)
+}
+const sw = (label: string) => `document.querySelector('[role="dialog"] button[role="switch"][aria-label="${label}"]')`
+
+test('Space settings: Separate profile creates a profile named after the Space; off returns to Personal', async () => {
+  await invoke('space:create', { name: 'Labwork', color: '#8a9a7b' })
+  await expect.poll(() => ev<string>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).name')).toBe('Labwork')
+  await gearOpen('Labwork')
+  expect(await chrome<string>(`${sw('Separate profile')}.getAttribute('aria-checked')`)).toBe('false')
+  await chrome(`${sw('Separate profile')}.click()`)
+  await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).profileId')).not.toBe('personal')
+  const prof = await ev<{ name: string }[]>('w => w.snapshot().profiles')
+  expect(prof.map((p) => p.name)).toContain('Labwork')
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="profile-note"]')`)).toBe(true)
+  expect(await chrome<string>(`document.querySelector('[data-testid="profile-note"]').textContent`)).toMatch(/Logins differ per profile/)
+  await chrome(`${sw('Separate profile')}.click()`)
+  await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).profileId')).toBe('personal')
+  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+})
+
+test('Space settings: Incognito warns first, then moves the Space to an in-memory session; off returns it to its profile; Reset restores defaults', async () => {
+  await gearOpen('Labwork')
+  const profileBefore = await ev<string>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).partition')
+  await chrome(`${sw('Incognito')}.click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="incognito-confirm"]')`)).toBe(true)
+  expect(await chrome<string>(`document.querySelector('[data-testid="incognito-confirm"]').textContent`)).toMatch(/reload.*not kept/)
+  expect(await ev<boolean | undefined>('w => !!w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).private')).toBe(false) // nothing yet
+  await chrome(`[...document.querySelectorAll('[data-testid="incognito-confirm"] button')].find((b) => b.textContent === 'Turn on Incognito').click()`)
+  await expect.poll(() => ev<boolean | undefined>('w => !!w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).private')).toBe(true)
+  const priv = await ev<{ partition: string }>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId)')
+  expect(priv.partition.startsWith('persist:')).toBe(false)
+  await expect.poll(() => chrome<string | null>(`${sw('Incognito')}?.getAttribute('aria-checked') ?? null`)).toBe('true')
+  await chrome(`${sw('Incognito')}.click()`)
+  await expect.poll(() => ev<boolean | undefined>('w => !!w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).private')).toBe(false)
+  expect(await ev<string>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).partition')).toBe(profileBefore)
+  // Reset (with confirm): Personal, Incognito off, nothing pinned.
+  await chrome(`${sw('Separate profile')}.click()`)
+  await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).profileId')).not.toBe('personal')
+  await chrome(`document.querySelector('[data-testid="space-reset"]').click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="reset-confirm"]')`)).toBe(true)
+  expect(await ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).profileId')).not.toBe('personal') // not yet
+  await chrome(`[...document.querySelectorAll('[data-testid="reset-confirm"] button')].find((b) => b.textContent === 'Reset').click()`)
+  await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).profileId')).toBe('personal')
+  expect(await chrome<string>(`document.querySelector('[role="dialog"]').textContent`)).toContain('You have no extensions installed')
+  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+  const labwork = (await normal()).find((s) => s.name === 'Labwork')!
+  await invoke('space:delete', { spaceId: labwork.id })
+  await invoke('space:activate', { spaceId: (await normal())[0]!.id })
+})
+
+test('footer: Archive, Downloads, Help (opens Settings → Shortcuts) and Settings', async () => {
+  const ids = await chrome<string[]>(`[...document.querySelectorAll('[data-testid="sidebar-footer"] button')].map((b) => b.dataset.testid)`)
+  expect(ids).toEqual(['footer-archive', 'footer-downloads', 'footer-help', 'footer-settings'])
+  await chrome(`document.querySelector('[data-testid="footer-help"]').click()`)
+  await expect.poll(() => ev<string>('w => w.activeTab().url')).toContain('lumen://settings#shortcuts')
+  await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)
+})
+
+test('Space icon style: icon (default) · circle · emoji', async () => {
+  const all = await normal()
+  const withEmoji = all.filter((s) => s.icon && !s.icon.startsWith('lucide:')).length
+  expect(withEmoji).toBeGreaterThan(0)
   const count = (sel: string) => chrome<number>(`document.querySelectorAll('[data-testid="rail-space"] ${sel}').length`)
-  expect(await count('.sb-rail-emoji')).toBe(0)
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'emoji' } } })
-  await expect.poll(() => count('.sb-rail-emoji')).toBe(withIcon)
-  expect(await count('.sb-rail-dot')).toBe((await normal()).length - withIcon) // Spaces without an emoji keep their circle
+  expect(await count('.sb-rail-dot')).toBe(0)
+  expect(await count('.sb-glyph, .sb-glyph-emoji')).toBe(all.length)
   await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'circle' } } })
-  await expect.poll(() => count('.sb-rail-emoji')).toBe(0)
+  await expect.poll(() => count('.sb-rail-dot')).toBe(all.length)
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'emoji' } } })
+  await expect.poll(() => count('.sb-glyph-emoji')).toBe(withEmoji)
+  expect(await count('.sb-rail-dot')).toBe(all.filter((s) => !s.icon).length) // no icon at all: the colour dot
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
+  await expect.poll(() => count('.sb-rail-dot')).toBe(0)
 })
 
 test('titleDisplay "favicon-only" hides tab titles', async () => {
@@ -266,10 +396,10 @@ test('titleDisplay "favicon-only" hides tab titles', async () => {
   await expect.poll(async () => (await rows()).length).toBeGreaterThan(0)
 })
 
-test('showSpaceNames off leaves a colour dot in the header instead of the name', async () => {
+test('showSpaceNames off leaves only the icon in the header instead of the name', async () => {
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: false } } })
   await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-name-text').length`)).toBe(0)
-  expect(await chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-name-dot').length`)).toBe(1)
+  expect(await chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-head-glyph').length`)).toBe(1)
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: true } } })
   await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-name-text').length`)).toBe(1)
 })
@@ -320,7 +450,7 @@ test('deleting a Space shows an Undo toast that restores it', async () => {
   expect((await normal()).some((x) => x.id === s.id)).toBe(true)
 })
 
-test('Quick Search rail button toggles the temporary Space', async () => {
-  await chrome(`document.querySelector('[data-testid="rail-quick"]').click()`)
+test('Quick Search top-bar button toggles the temporary Space', async () => {
+  await chrome(`document.querySelector('[data-testid="top-quick"]').click()`)
   await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).kind')).toBe('quick')
 })

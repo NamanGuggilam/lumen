@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 17
+export const SETTINGS_VERSION = 18
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -65,8 +65,8 @@ export const SettingsSchema = z.object({
       collapsed: z.boolean().default(false),
       titleDisplay: z.enum(['full', 'truncate', 'favicon-only']).default('truncate'),
       showSpaceNames: z.boolean().default(true),
-      /** Space rail: filled colour circles (default) or the Space's emoji. */
-      spaceIconStyle: z.enum(['circle', 'emoji']).default('circle'),
+      /** Space rail: a Lucide glyph per Space (default), a filled colour circle, or the Space's emoji. */
+      spaceIconStyle: z.enum(['icon', 'circle', 'emoji']).default('icon'),
       /** Auto-hide mode: keep the narrow Space rail on screen while the tab column is hidden. */
       keepRailVisible: z.boolean().default(false),
       /** ⌘-click a link opens it as a subpage nested under its tab (one level, collapsible). */
@@ -293,6 +293,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const shortcuts = { ...((s.shortcuts as Record<string, unknown>) ?? {}) }
     if (shortcuts['tab.snooze'] === 'Alt+CmdOrCtrl+H') shortcuts['tab.snooze'] = 'Alt+Shift+CmdOrCtrl+H'
     return { ...s, shortcuts, version: 17 }
+  },
+  // v17 → v18: the Space rail shows Lucide glyphs by default (spaceIconStyle 'icon'); the old default 'circle' moves to it.
+  17: (s) => {
+    const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
+    if (sidebar.spaceIconStyle === 'circle') sidebar.spaceIconStyle = 'icon'
+    return { ...s, sidebar, version: 18 }
   },
 }
 

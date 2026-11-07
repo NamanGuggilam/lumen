@@ -58,6 +58,11 @@ export function useSidebarActions(): SidebarActions {
       createProfile: (name) => api.invoke('profiles:create', { name }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),
       openInbox: () => api.invoke('inbox:open'),
+      setSpacePrivate: (spaceId, on) => api.invoke('space:setPrivate', { spaceId, private: on }),
+      pinExtensionToSpace: (id, spaceId, pinned) => api.invoke('extensions:pinToSpace', { id, spaceId, pinned }),
+      toggleSidebar: () => api.invoke('command:run', { id: 'sidebar.toggle' }),
+      openPalette: () => api.invoke('command:run', { id: 'tab.new' }),
+      openSettingsSection: (section) => api.invoke('settings:openSection', { section }),
       // Phase 4 snooze (channels exist; main handlers are wired by the integrator).
       snoozeTab: (tabId, until) => api.invoke('tab:snooze', { tabId, until }),
       unsnoozeTab: (tabId) => api.invoke('tab:unsnooze', { tabId }),

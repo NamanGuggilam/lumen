@@ -25,7 +25,8 @@ export interface DragState {
   faviconUrl?: string
 }
 
-export type EditorMode = { kind: 'edit'; id: string } | { kind: 'create' }
+/** The Space dialogs: create, edit (name · colour · icon · profile), or the settings popover opened by the gear. */
+export type EditorMode = { kind: 'edit'; id: string } | { kind: 'create' } | { kind: 'settings'; id: string }
 /** Inline rename in progress. */
 export type Editing = { kind: 'tab' | 'folder'; id: string } | null
 
@@ -40,7 +41,7 @@ export interface SidebarCtxValue {
   /** Which tab/folder name is being edited inline. */
   editing: Editing
   setEditing: (e: Editing) => void
-  /** Open the new-Space dialog or the Space editor. */
+  /** Open the new-Space dialog, the Space editor or the Space settings popover. */
   openSpaceEditor: (mode: EditorMode) => void
   /** Create a folder in the active Space (optionally around tabs) and start renaming it. */
   newFolder: (tabIds?: string[]) => void

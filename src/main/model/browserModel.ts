@@ -6,8 +6,8 @@
  *   - locked grid   (tab.pinned)                         -> per Space
  *   - top level     (!pinned && parentId === null)       -> per Space (loose tabs and parents)
  *   - subpages      (parentId === parent.id)             -> per parent
- * Subpages: max depth 2 (a child's parent has no parent), locked tabs are never parents or
- * children. Folders (Sigma-style sidebar) hold loose top-level tabs; a folder is a top-level item
+ * Subpages: max depth 2 (a child's parent has no parent). A locked tab may be a parent (its subpages
+ * stay unlocked and keep their parent when it locks/unlocks); a locked tab is never itself a subpage. Folders (Sigma-style sidebar) hold loose top-level tabs; a folder is a top-level item
  * itself, so a Space's top level is a mixed sequence of loose tabs and folders sharing one dense
  * `order`, and the tabs of a folder (`tab.folderId`) have their own dense order:
  *   - folder        (!pinned && !parentId && folderId === f.id)
@@ -208,7 +208,7 @@ export class BrowserModel {
       if (t.collapsed && !opts.includeCollapsed) return
       for (const c of this.tabItems({ kind: 'children', parentId: t.id })) out.push(c.id)
     }
-    for (const t of this.tabItems({ kind: 'pinned', spaceId })) out.push(t.id)
+    for (const t of this.tabItems({ kind: 'pinned', spaceId })) withKids(t)
     for (const item of this.topSequence(spaceId)) {
       if (!isFolder(item)) withKids(item)
       else if (!item.collapsed || opts.includeCollapsed) for (const t of this.tabItems({ kind: 'folder', folderId: item.id })) withKids(t)
@@ -436,6 +436,37 @@ export class BrowserModel {
     s.profileId = profileId
     s.partition = partition
     this.markS(s)
+    this.emit()
+    return true
+  }
+
+  /**
+   * Incognito switch for an existing normal Space. On: the Space moves to an in-memory partition (its tabs
+   * reload there; no history; nothing of it is written to disk, so it is gone after quit) and every one of its
+   * rows is marked changed so the persistence scrub deletes what was already stored. The profile partition is
+   * never touched or erased. Off: back onto its profile (kept in memory while private, else Personal), and the
+   * Space with its tabs and folders is written again. Returns true if it changed.
+   */
+  setSpacePrivate(id: ID, on: boolean): boolean {
+    const s = this.needSpace(id)
+    if (isBuiltIn(s)) throw new ModelError('invalid_argument', 'This Space cannot be made private')
+    if (!!s.private === on) return false
+    if (on) {
+      s.private = true
+      s.partition = `space-private-${id}`
+    } else {
+      delete s.private
+      const prof = this.deps.profiles
+      const profileId = s.profileId && prof?.partitionOf(s.profileId) ? s.profileId : prof?.defaultId
+      const partition = profileId ? prof?.partitionOf(profileId) : undefined
+      if (profileId && partition) {
+        s.profileId = profileId
+        s.partition = partition
+      } else s.partition = `persist:space-${id}`
+    }
+    this.markS(s)
+    for (const t of this._tabs.values()) if (t.spaceId === id) this.markT(t)
+    for (const f of this._folders.values()) if (f.spaceId === id) this.markF(f)
     this.emit()
     return true
   }
@@ -751,7 +782,7 @@ export class BrowserModel {
     if (!spaceId) return null
     const sameSpace = spaceId === t.spaceId
     const parent = t.parentId ? this._tabs.get(t.parentId) : undefined
-    const parentOk = sameSpace && !t.pinned && !!parent && !parent.pinned && !parent.parentId && parent.spaceId === spaceId
+    const parentOk = sameSpace && !t.pinned && !!parent && !parent.parentId && parent.spaceId === spaceId
     const folder = t.folderId ? this._folders.get(t.folderId) : undefined
     const folderOk = sameSpace && !t.pinned && !parentOk && !!folder && folder.spaceId === spaceId
     const tab: Tab = { ...t, spaceId, folderId: folderOk ? t.folderId : null, parentId: parentOk ? t.parentId : null }
@@ -850,8 +881,9 @@ export class BrowserModel {
       if (n) this._activeTabBySpace[oldSpaceId] = n
       else delete this._activeTabBySpace[oldSpaceId]
     }
-    // A parent that locks or leaves the Space hands its children to the top level in its place.
-    const staysTopLevelHere = !pinned && !parentId && sameSpace
+    // A parent that leaves the Space hands its children to the top level in its place; locking or
+    // unlocking it in place keeps them (a locked row may have subpages).
+    const staysTopLevelHere = !parentId && sameSpace
     if (!staysTopLevelHere && this.hasChildren(tab.id)) this.promoteChildren(tab)
 
     tab.spaceId = targetSpaceId
@@ -1128,7 +1160,7 @@ export class BrowserModel {
     if (a.faviconUrl !== undefined) tab.faviconUrl = a.faviconUrl
     // Back under the old parent (as its last child) when it still exists here, unlocked and top-level.
     const parent = a.parentId ? this._tabs.get(a.parentId) : undefined
-    if (parent && parent.spaceId === spaceId && !parent.pinned && !parent.parentId && parent.snoozedUntil === undefined) {
+    if (parent && parent.spaceId === spaceId && !parent.parentId && parent.snoozedUntil === undefined) {
       tab.parentId = parent.id
       this.placeTab(tab, { kind: 'children', parentId: parent.id }, Number.MAX_SAFE_INTEGER)
       this.emit()
@@ -1191,9 +1223,8 @@ export class BrowserModel {
     return n
   }
 
-  /** A parent must be unlocked and top-level (depth <= 2). */
+  /** A parent must be top-level (depth <= 2); locked parents are fine. */
   private assertCanParent(p: Tab) {
-    if (p.pinned) throw new ModelError('invalid_argument', 'Locked tabs cannot have subpages')
     if (p.parentId) throw new ModelError('invalid_argument', 'Subpages cannot have subpages')
   }
 

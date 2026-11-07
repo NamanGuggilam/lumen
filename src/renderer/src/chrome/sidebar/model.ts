@@ -28,8 +28,10 @@ export interface FolderNode {
 export type TopItem = { kind: 'tab'; node: TreeNode } | { kind: 'folder'; node: FolderNode }
 
 export interface SpaceView {
-  /** The Locked grid. */
+  /** The locked tabs, in order. */
   locked: TabView[]
+  /** The locked tabs with their (unlocked) subpages: the first rows of the list. */
+  lockedNodes: TreeNode[]
   /** Top-level unlocked tabs that are not in a folder, with their subpages. */
   tree: TreeNode[]
   /** The Tabs section in order: loose tabs and folders merged by `order` (a folder wins a tie). */
@@ -37,8 +39,9 @@ export interface SpaceView {
 }
 
 /**
- * Locked grid + Tabs section for one Space. A tab only counts as a subpage when its parent is a top-level,
- * unlocked tab of the same Space; anything else (stale parentId, depth > 2) is shown at the top level.
+ * The one list for a Space: locked rows first (each may have subpages), then the Tabs section. A tab only counts
+ * as a subpage when its parent is a top-level tab (locked or not) of the same Space; anything else (stale
+ * parentId, depth > 2) is shown at the top level.
  * A tab whose folder is missing (or that is locked) is shown as a loose tab.
  */
 export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, spaceId: string): SpaceView {
@@ -48,7 +51,7 @@ export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, sp
   const folderIds = new Set(folders.map((f) => f.id))
   const locked = byOrder(tabs.filter((t) => t.pinned))
   const loose = tabs.filter((t) => !t.pinned)
-  const tops = new Set(loose.filter((t) => !t.parentId).map((t) => t.id))
+  const tops = new Set([...locked.map((t) => t.id), ...loose.filter((t) => !t.parentId).map((t) => t.id)])
   const isChild = (t: TabView) => !!t.parentId && tops.has(t.parentId)
   const node = (tab: TabView): TreeNode => ({
     tab,
@@ -56,6 +59,7 @@ export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, sp
   })
   const topTabs = loose.filter((t) => !isChild(t))
   const inFolder = (t: TabView) => !!t.folderId && folderIds.has(t.folderId)
+  const lockedNodes = locked.map(node)
   const tree = byOrder(topTabs.filter((t) => !inFolder(t))).map(node)
   const folderNodes: FolderNode[] = folders.map((folder) => {
     const nodes = byOrder(topTabs.filter((t) => t.folderId === folder.id)).map(node)
@@ -67,7 +71,7 @@ export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, sp
   ]
     .sort((a, b) => a.order - b.order)
     .map(({ order: _o, ...item }) => item as TopItem)
-  return { locked, tree, items }
+  return { locked, lockedNodes, tree, items }
 }
 
 /** Title the user sees: custom title, else the page title. */
@@ -91,6 +95,7 @@ export function canIndent(view: SpaceView, tabId: string): boolean {
 }
 
 export const isSubpage = (view: SpaceView, tabId: string): boolean =>
+  view.lockedNodes.some((n) => n.children.some((c) => c.id === tabId)) ||
   view.items.some((it) => (it.kind === 'tab' ? [it.node] : it.node.nodes).some((n) => n.children.some((c) => c.id === tabId)))
 
 /** The folder holding a tab, if any. */

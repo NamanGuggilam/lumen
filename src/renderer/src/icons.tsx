@@ -42,6 +42,13 @@ import {
   Volume2,
   VolumeX,
   X,
+  PanelLeft,
+  GripVertical,
+  CircleHelp,
+  RotateCcw,
+  Zap,
+  Layers,
+  Keyboard,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -92,3 +99,10 @@ export const IconOpenFile = make(ExternalLink)
 export const IconBlocks = make(Blocks)
 export const IconPin = make(Pin)
 export const IconMore = make(EllipsisVertical)
+export const IconPanelLeft = make(PanelLeft)
+export const IconGrip = make(GripVertical)
+export const IconHelp = make(CircleHelp)
+export const IconReset = make(RotateCcw)
+export const IconQuick = make(Zap)
+export const IconLayers = make(Layers)
+export const IconKeyboard = make(Keyboard)

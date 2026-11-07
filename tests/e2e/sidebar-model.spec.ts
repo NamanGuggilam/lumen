@@ -199,6 +199,17 @@ test('⌘-click opens a subpage under its tab (setting on), a plain background t
   const plain = (await snap()).tabs.find((t: any) => !before.has(t.id))
   expect(plain.parentId).toBeNull()
   await ipc('settings:set', { patch: { sidebar: { subpagesOnCmdClick: true } } })
+
+  // A locked opener takes ⌘-clicked links as subpages too (the subpage stays unlocked; locking keeps children).
+  await ipc('tab:lock', { tabId: opener })
+  await cmdClick()
+  await expect.poll(async () => (await snap()).tabs.some((t: any) => t.parentId === opener), { timeout: 10_000 }).toBe(true)
+  const lockedSub = (await snap()).tabs.find((t: any) => t.parentId === opener)
+  expect(lockedSub.pinned).toBe(false)
+  expect((await snap()).tabs.find((t: any) => t.id === opener).pinned).toBe(true)
+  await ipc('tab:unlock', { tabId: opener })
+  expect((await snap()).tabs.find((t: any) => t.id === lockedSub.id).parentId).toBe(opener) // unlocking keeps it too
+  await ipc('tab:close', { tabId: lockedSub.id })
 })
 
 test('Space delete is soft: Undo restores tabs and order, dismissing purges, ⌘Z only from Lumen UI', async () => {

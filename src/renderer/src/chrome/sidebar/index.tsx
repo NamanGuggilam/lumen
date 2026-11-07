@@ -4,8 +4,7 @@ import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
 import { SidebarCtx, type Editing, type EditorMode, type MenuItem, type SidebarCtxValue } from './context'
 import { useTabDrag } from './drag'
-import { BottomStrip } from './BottomStrip'
-import { LockedGrid } from './LockedGrid'
+import { SidebarFooter } from './BottomStrip'
 import { ContextMenu } from './menu'
 import { SnoozePicker } from './SnoozePicker'
 import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
@@ -13,6 +12,7 @@ import { Favicon, ResizeHandle } from './parts'
 import { TabHeader } from './TabHeader'
 import { SpaceRail } from './SpaceRail'
 import { SpaceEditor } from './SpaceEditor'
+import { SpaceSettings } from './SpaceSettings'
 import { PageTree } from './PageTree'
 import { createSwipeDetector } from './swipe'
 import './sidebar.css'
@@ -159,10 +159,10 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
             onDoubleClick={(e) => {
               // Double-click on empty sidebar space opens a new tab.
               const t = e.target as HTMLElement
-              if (!t.closest('[data-dnd-row],[data-dnd-tile],button,input,.sb-menu,.sb-pop')) void actions.newTab()
+              if (!t.closest('[data-dnd-row],button,input,.sb-menu,.sb-pop')) void actions.newTab()
             }}
             onContextMenu={(e) => {
-              if ((e.target as HTMLElement).closest('[data-dnd-row],[data-dnd-tile]')) return
+              if ((e.target as HTMLElement).closest('[data-dnd-row]')) return
               const editable = space.kind !== 'inbox' && space.kind !== 'quick'
               openMenu(e, [
                 { label: 'New Tab', onSelect: () => actions.newTab() },
@@ -172,12 +172,10 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
             }}
           >
             <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
-              <LockedGrid tabs={view.locked} />
-              {(view.locked.length > 0 || drag) && <div className="sb-divider" />}
               <PageTree view={view} />
             </div>
           </div>
-          <BottomStrip />
+          <SidebarFooter />
           <ResizeHandle />
         </div>
         )}
@@ -187,7 +185,12 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
             <span className="sb-title">{drag.label}</span>
           </div>
         )}
-        {editor && (
+        {editor?.kind === 'settings' && (
+          <div className="sb-dialog-wrap">
+            <SpaceSettings key={editor.id} spaceId={editor.id} onClose={() => setEditor(null)} />
+          </div>
+        )}
+        {editor && editor.kind !== 'settings' && (
           <div className="sb-dialog-wrap">
             <SpaceEditor
               key={editor.kind === 'edit' ? editor.id : 'create'}

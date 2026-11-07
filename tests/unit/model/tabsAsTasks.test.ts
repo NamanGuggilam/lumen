@@ -23,7 +23,7 @@ describe('pinning, locking and moving', () => {
     expect(model.getTab(b.id)!.pinnedUrl).toBeUndefined()
     assertDense(model)
   })
-  it('locking a child clears its parent; locking a parent promotes its children in its place', () => {
+  it('locking a child clears its parent; locking a parent keeps its children', () => {
     const { model } = makeModel({ settings: bottom })
     const s = model.activeSpaceId!
     const [a, b, c, d, e] = mk(model, ['a', 'b', 'c', 'd', 'e'])
@@ -34,19 +34,28 @@ describe('pinning, locking and moving', () => {
     expect(model.getTab(c.id)).toMatchObject({ pinned: true, parentId: null })
     expect(model.childrenOf(b.id)).toEqual([d.id])
     model.lockTab(b.id)
-    expect(model.getTab(d.id)!.parentId).toBeNull()
-    expect(model.visualOrder(s)).toEqual([c.id, b.id, a.id, d.id, e.id])
+    expect(model.getTab(d.id)).toMatchObject({ parentId: b.id, pinned: false })
+    expect(model.visualOrder(s)).toEqual([c.id, b.id, d.id, a.id, e.id])
+    model.unlockTab(b.id)
+    expect(model.childrenOf(b.id)).toEqual([d.id])
     assertDense(model)
   })
-  it('locked tabs cannot be parents or children', () => {
+  it('locked tabs can be parents (subpages stay unlocked) but never subpages', () => {
     const { model } = makeModel({ settings: bottom })
     const a = model.createTab({ url: 'https://a' })
     const b = model.createTab({ url: 'https://b' })
     model.lockTab(a.id)
     expect(() => model.indent(a.id)).toThrowError(expect.objectContaining({ code: 'locked' }))
-    expect(() => model.moveTab(b.id, { parentId: a.id, index: 0 })).toThrow(ModelError)
+    model.moveTab(b.id, { parentId: a.id, index: 0 })
+    expect(model.getTab(b.id)).toMatchObject({ parentId: a.id, pinned: false })
+    const c = model.createTab({ url: 'https://c', parentId: a.id })
+    expect(model.childrenOf(a.id)).toEqual([c.id, b.id])
     expect(() => model.moveTab(a.id, { parentId: b.id, index: 0 })).toThrow(ModelError)
-    expect(() => model.moveTab(b.id, { pinned: true, parentId: a.id, index: 0 })).toThrow(ModelError)
+    expect(() => model.moveTab(c.id, { pinned: true, parentId: a.id, index: 0 })).toThrow(ModelError)
+    // Leaving the Space hands the subpages to the top level of the old Space.
+    model.moveToSpace(a.id, model.spaces[1]!.id)
+    expect(model.getTab(b.id)!.parentId).toBeNull()
+    assertDense(model)
   })
   it('pinned tab keeps pinnedUrl when moved within the grid', () => {
     const { model } = makeModel()
@@ -195,9 +204,11 @@ describe('subpages', () => {
     model.indent(c.id)
     // c and b under a; a has children so it can't be indented, and a is first anyway
     expect(() => model.indent(a.id)).toThrow(ModelError)
-    model.lockTab(a.id) // children promoted
-    expect(model.getTab(b.id)!.parentId).toBeNull()
+    model.lockTab(a.id) // children stay under the locked parent
+    expect(model.getTab(b.id)!.parentId).toBe(a.id)
+    model.outdent(b.id)
     expect(() => model.indent(b.id)).toThrow(ModelError) // first in the top level (locked a is in the grid)
+    model.outdent(c.id)
     model.indent(c.id)
     expect(model.getTab(c.id)!.parentId).toBe(b.id)
     expect(() => model.indent(b.id)).toThrow(ModelError) // b has a child now

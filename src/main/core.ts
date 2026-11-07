@@ -272,6 +272,22 @@ export class AppCore {
     return { tabIds: r.tabIds }
   }
 
+  /**
+   * Incognito for an existing Space (Space settings). Turning it on moves the Space to an in-memory session and
+   * stops persisting it; turning it off returns it to its profile and persists it again. The profile's own
+   * partition is never touched; only the in-memory one is dropped when private ends.
+   */
+  setSpacePrivate(id: ID, on: boolean): void {
+    const space = this.model.getSpace(id)
+    const oldPartition = space?.partition
+    if (!this.model.setSpacePrivate(id, on)) return
+    if (!on) {
+      this.privateArchive.dropSpace(id)
+      if (oldPartition) for (const l of this.privateRemovedListeners) l(oldPartition)
+    }
+    this.flush()
+  }
+
   /** Undo a Space delete while its toast is showing. Throws ModelError('space_not_found') once purged. */
   restoreSpace(id: ID): void {
     const entry = this.spaceTrash.take(id)

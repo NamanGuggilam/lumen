@@ -21,7 +21,7 @@ const id = z.string().min(1).max(64)
 const tabRef = z.object({ tabId: id.optional() }).optional()
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 const name = z.string().trim().min(1).max(80)
-const icon = z.string().max(16)
+const icon = z.string().max(40)
 
 /** Payload validators, one per channel. Main never trusts renderer input. */
 const rect = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().min(0), height: z.number().finite().min(0) })
@@ -104,6 +104,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'profiles:update': z.object({ id, name: z.string().trim().min(1).max(40).optional(), color: hex.optional() }),
   'profiles:delete': z.object({ id, eraseData: z.boolean().optional() }),
   'space:setProfile': z.object({ spaceId: id, profileId: id }),
+  'space:setPrivate': z.object({ spaceId: id, private: z.boolean() }),
   'theme:export': z.object({ name: z.string().max(60) }),
   'theme:import': z.object({ json: z.string().max(200_000) }),
   'theme:reset': z.undefined(),
@@ -292,6 +293,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'space:setProfile': ({ core }, p) => {
     core.model.setSpaceProfile(p.spaceId, p.profileId)
   },
+  'space:setPrivate': ({ core }, p) => core.setSpacePrivate(p.spaceId, p.private),
   'theme:export': ({ core }, p) => core.exportTheme(p.name),
   'theme:import': ({ core }, p) => core.importTheme(p.json),
   'theme:reset': ({ core }) => core.resetTheme(),

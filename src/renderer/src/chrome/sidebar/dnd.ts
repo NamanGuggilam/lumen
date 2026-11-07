@@ -33,29 +33,10 @@ export type DropTarget =
     }
   | { zone: 'space'; spaceId: ID }
 
-export interface TileGeom {
-  id: ID
-  index: number
-  rect: Rect
-}
-
-/** Drop position inside the Locked grid. Tiles are in visual (row-major) order. */
-export function lockedDropTarget(p: Point, tiles: TileGeom[]): DropTarget {
-  if (tiles.length === 0) return { zone: 'locked', index: 0, anchorId: null, edge: 'end' }
-  const dy = (t: TileGeom) => (p.y < t.rect.top ? t.rect.top - p.y : p.y > t.rect.bottom ? p.y - t.rect.bottom : 0)
-  const min = Math.min(...tiles.map(dy))
-  const row = tiles.filter((t) => Math.abs(dy(t) - min) < 0.5)
-  for (const t of row) {
-    if (p.x < (t.rect.left + t.rect.right) / 2) return { zone: 'locked', index: t.index, anchorId: t.id, edge: 'before' }
-  }
-  const last = row[row.length - 1]!
-  return last.index === tiles.length - 1
-    ? { zone: 'locked', index: tiles.length, anchorId: null, edge: 'end' }
-    : { zone: 'locked', index: last.index + 1, anchorId: last.id, edge: 'after' }
-}
-
 export interface TreeRowGeom {
   id: ID
+  /** The row is a locked tab or a subpage of one (the first rows of the list). */
+  locked?: boolean
   rect: Rect
   /** 'folder' rows are folder headers; default 'tab'. */
   kind?: 'tab' | 'folder'
@@ -85,7 +66,11 @@ export interface DragInfo {
   hasChildren: boolean
   /** Dragging a folder: it only reorders among the top-level items. */
   isFolder?: boolean
+  /** The dragged tab is locked (it can't become a subpage of a locked row). */
+  locked?: boolean
 }
+
+const lockedAt = (index: number, anchorId: ID | null, edge: 'before' | 'after'): DropTarget => ({ zone: 'locked', index, anchorId, edge })
 
 const top = (index: number, anchorId: ID | null, edge: 'before' | 'after'): DropTarget => ({ zone: 'tree', parentId: null, folderId: null, index, anchorId, edge })
 
@@ -93,7 +78,7 @@ const top = (index: number, anchorId: ID | null, edge: 'before' | 'after'): Drop
 function folderDropTarget(p: Point, rows: TreeRowGeom[], topCount: number): DropTarget {
   const end: DropTarget = { zone: 'tree', parentId: null, folderId: null, index: topCount, anchorId: null, edge: 'end' }
   const blocks = new Map<ID, { index: number; top: number; bottom: number }>()
-  for (const r of rows) {
+  for (const r of rows.filter((x) => !x.locked)) {
     const id = r.topId ?? r.id
     const b = blocks.get(id)
     if (!b) blocks.set(id, { index: r.topIndex ?? r.index, top: r.rect.top, bottom: r.rect.bottom })
@@ -150,6 +135,22 @@ export function treeDropTarget(p: Point, rows: TreeRowGeom[], topCount: number, 
     return top(row.index + 1, row.id, 'after')
   }
 
+  if (row.locked && row.parentId === null) {
+    // A locked row: top / bottom edge = lock before / after it, middle = nest as its subpage.
+    const nestable = !drag.hasChildren && !drag.locked && row.id !== drag.id
+    if (nestable && rel >= 1 / 3 && rel <= 2 / 3) {
+      return { zone: 'tree', parentId: row.id, folderId: null, index: row.childCount, anchorId: row.id, edge: 'into' }
+    }
+    const after = nestable ? rel > 2 / 3 : rel > 0.5
+    if (!after) return lockedAt(row.index, row.id, 'before')
+    if (row.hasChildren && !row.collapsed) {
+      return nestable
+        ? { zone: 'tree', parentId: row.id, folderId: null, index: 0, anchorId: row.id, edge: 'after' }
+        : lockedAt(row.index + 1, row.lastChildId ?? row.id, 'after')
+    }
+    return lockedAt(row.index + 1, row.id, 'after')
+  }
+
   const folderId = row.folderId ?? null
   const where = (index: number, anchorId: ID | null, edge: 'before' | 'after'): DropTarget => ({ zone: 'tree', parentId: null, folderId, index, anchorId, edge })
 
@@ -170,6 +171,7 @@ export function treeDropTarget(p: Point, rows: TreeRowGeom[], topCount: number, 
   }
 
   // Subpage row.
+  if (row.locked && (drag.hasChildren || drag.locked)) return lockedAt((row.parentIndex ?? 0) + 1, row.lastChildId ?? row.id, 'after')
   if (drag.hasChildren) {
     return where((row.parentIndex ?? 0) + 1, row.lastChildId ?? row.id, 'after')
   }
@@ -204,7 +206,6 @@ export function resolveMove(tabs: MoveTab[], dragId: ID, target: DropTarget, ctx
   if (!tab) return null
   const hasChildren = tabs.some((t) => t.parentId === dragId)
   if (target.zone === 'space' && target.spaceId === tab.spaceId) return null
-  if (target.zone === 'locked' && hasChildren) return null
   if (target.zone === 'tree' && target.parentId !== null && (hasChildren || target.parentId === dragId)) return null
 
   const dest = {

@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Space } from '../../../../shared/model'
-import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
-import { IconInbox, IconPlus, IconSearch, IconSettings } from '../../icons'
-import { formatAcceleratorText } from '../../settings/shortcuts'
+import { parseSpaceIcon } from '../../../../shared/spaceIcons'
+import { IconInbox, IconPlus } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { DRAG_THRESHOLD } from './dnd'
-import { inboxSpace, moveId, normalSpaces, quickSpace } from './model'
+import { inboxSpace, moveId, normalSpaces } from './model'
+import { SpaceGlyph } from './spaceIcons'
 
-/** One Space in the rail: a filled colour circle (or the emoji in 'emoji' style). Presentational. */
-export function RailCircle({
+export type RailStyle = 'icon' | 'circle' | 'emoji'
+
+/**
+ * One Space in the rail. 'icon' (default): its Lucide glyph, the active one on a rounded square tinted with the
+ * Space colour. 'circle': a filled colour dot. 'emoji': its emoji (a glyph when it has none). Presentational.
+ */
+export function RailSpace({
   space,
   active,
   style,
@@ -17,11 +22,14 @@ export function RailCircle({
 }: {
   space: Pick<Space, 'id' | 'name' | 'color' | 'icon' | 'private'>
   active?: boolean
-  style: 'circle' | 'emoji'
+  style: RailStyle
   className?: string
 } & Omit<HTMLAttributes<HTMLButtonElement>, 'style'>) {
-  const emoji = style === 'emoji' && !!space.icon
   const label = space.private ? space.name + ' (private)' : space.name
+  const parsed = parseSpaceIcon(space.icon)
+  let face: ReactNode
+  if (style === 'circle' || (style === 'emoji' && !parsed)) face = <span className="sb-rail-dot" />
+  else face = <SpaceGlyph space={space} />
   return (
     <button
       role="tab"
@@ -30,11 +38,12 @@ export function RailCircle({
       data-tip={label}
       data-space-id={space.id}
       data-testid="rail-space"
+      data-style={style}
       className={'sb-rail-btn' + (active ? ' active' : '') + (className ? ' ' + className : '')}
       style={{ '--dot': space.color } as CSSProperties}
       {...rest}
     >
-      {emoji ? <span className="sb-rail-emoji">{space.icon}</span> : <span className="sb-rail-dot" />}
+      {face}
     </button>
   )
 }
@@ -58,14 +67,13 @@ export function RailIconButton({
   )
 }
 
-/** Far-left column: Space circles, "+", then Quick Search, Inbox and Settings pinned at the bottom. */
+/** Far-left column: the Spaces (glyph icons), "+" right below them, then the Inbox. */
 export function SpaceRail() {
   const { snapshot, actions, drag, openMenu, openSpaceEditor } = useSidebar()
-  const { spaces, activeSpaceId, settings, platform } = snapshot
-  const style = settings.sidebar.spaceIconStyle ?? 'circle'
+  const { spaces, activeSpaceId, settings } = snapshot
+  const style = settings.sidebar.spaceIconStyle ?? 'icon'
   const list = normalSpaces(spaces)
   const inbox = inboxSpace(spaces)
-  const quick = quickSpace(spaces)
   const inboxCount = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id && t.snoozedUntil === undefined).length : 0
   const overDrop = drag?.target?.zone === 'space' ? drag.target.spaceId : null
 
@@ -137,15 +145,12 @@ export function SpaceRail() {
     { label: 'Delete Space', danger: true, disabled: list.length <= 1, onSelect: () => actions.deleteSpace(s.id) },
   ]
 
-  const quickHint = formatAcceleratorText(settings.shortcuts?.['space.quickSearch'] ?? DEFAULT_SHORTCUTS['space.quickSearch'], platform)
-  const settingsHint = formatAcceleratorText(settings.shortcuts?.['settings.open'] ?? DEFAULT_SHORTCUTS['settings.open'], platform)
-
   return (
     <nav className="sb-rail" aria-label="Spaces" data-testid="space-rail">
       <div className="sb-rail-top" />
       <div className="sb-rail-stack no-drag" role="tablist" aria-orientation="vertical" ref={stackRef}>
         {list.map((s, i) => (
-          <RailCircle
+          <RailSpace
             key={s.id}
             space={s}
             style={style}
@@ -165,16 +170,6 @@ export function SpaceRail() {
         <button className="sb-rail-btn sb-rail-add" aria-label="New Space" data-tip="New Space" data-testid="rail-add" onClick={() => openSpaceEditor({ kind: 'create' })}>
           <IconPlus />
         </button>
-      </div>
-      <div className="sb-rail-fill" />
-      <div className="sb-rail-bottom no-drag">
-        <RailIconButton
-          icon={<IconSearch />}
-          tip={`Quick Search  ${quickHint}`}
-          active={!!quick && activeSpaceId === quick.id}
-          data-testid="rail-quick"
-          onClick={() => actions.toggleQuickSearch()}
-        />
         {inbox && (
           <RailIconButton
             icon={<IconInbox />}
@@ -187,7 +182,6 @@ export function SpaceRail() {
             onClick={() => actions.openInbox()}
           />
         )}
-        <RailIconButton icon={<IconSettings />} tip={`Settings  ${settingsHint}`} data-testid="rail-settings" onClick={() => actions.openSettings()} />
       </div>
     </nav>
   )

@@ -40,6 +40,7 @@
   /* window glass: warm ivory over OS vibrancy */
   --glass-alpha: 0.94;
   --space-tint-alpha: 0.035;
+  --space-tint-strength: 22%; /* active Space row / rail square: the Space colour at this strength */
   color-scheme: light;
 }
 
@@ -72,6 +73,7 @@
 
   --glass-alpha: 0.88;
   --space-tint-alpha: 0.05;
+  --space-tint-strength: 30%;
   color-scheme: dark;
 }
 
@@ -101,6 +103,7 @@
     --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 16px 40px rgb(0 0 0 / 0.45);
     --glass-alpha: 0.88;
     --space-tint-alpha: 0.05;
+    --space-tint-strength: 30%;
     color-scheme: dark;
   }
 }
@@ -134,7 +137,9 @@
   --sidebar-pad: var(--space-3);
   --sidebar-top: 52px;
   --rail-dot: 22px; /* filled Space circle */
-  --rail-btn: 32px; /* hit area of a rail button */
+  --rail-btn: 36px; /* hit area of a rail button (the active Space's rounded square) */
+  --rail-glyph: 20px; /* Space glyph in the rail */
+  --head-glyph: 22px; /* Space glyph beside the big Space name */
   --row-height: 32px;
   --tile-size: 44px;
   --icon: 16px;
@@ -148,6 +153,7 @@
   --font-size-sm: 12px;
   --font-size-xs: 11px;
   --font-size-lg: 15px;
+  --font-size-head: 20px; /* the Space name in the tab column header */
   --font-size-greeting: 34px;
   --weight-regular: 400;
   --weight-medium: 500;

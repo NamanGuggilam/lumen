@@ -142,6 +142,8 @@ export interface InvokeMap {
   'profiles:delete': [{ id: ID; eraseData?: boolean }, void]
   /** Point a Space at a profile; its tabs reload in the new session. */
   'space:setProfile': [{ spaceId: ID; profileId: ID }, void]
+  /** Incognito switch for an existing Space (in-memory session, nothing saved; off returns it to its profile). Tabs reload. */
+  'space:setPrivate': [{ spaceId: ID; private: boolean }, void]
   // ── Themes (Phase 5) ──
   /** The current visual settings as a theme JSON file. */
   'theme:export': [{ name: string }, string]
@@ -361,6 +363,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'profiles:update',
   'profiles:delete',
   'space:setProfile',
+  'space:setPrivate',
   'tab:unsnooze',
   'snoozed:list',
   'peek:open',

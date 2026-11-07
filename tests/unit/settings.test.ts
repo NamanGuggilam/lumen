@@ -83,3 +83,15 @@ describe('v15 → v16', () => {
     expect(s.privacy.doNotTrack).toBe(true)
   })
 })
+
+describe('v17 -> v18', () => {
+  it("moves the old default Space icon style 'circle' to 'icon' and keeps 'emoji'", () => {
+    expect(loadSettings({ version: 17, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('icon')
+    expect(loadSettings({ version: 17, sidebar: { spaceIconStyle: 'emoji' } }).sidebar.spaceIconStyle).toBe('emoji')
+    expect(loadSettings({ version: 17 }).sidebar.spaceIconStyle).toBe('icon')
+    expect(DEFAULT_SETTINGS.sidebar.spaceIconStyle).toBe('icon')
+  })
+  it("a v18 'circle' choice is kept", () => {
+    expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('circle')
+  })
+})

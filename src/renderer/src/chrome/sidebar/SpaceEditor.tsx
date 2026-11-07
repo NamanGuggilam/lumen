@@ -1,13 +1,13 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { SPACE_PALETTE, type Space } from '../../../../shared/model'
+import { SPACE_ICON_NAMES, lucideIconValue, parseSpaceIcon } from '../../../../shared/spaceIcons'
 import { IconBack, IconForward } from '../../icons'
+import { Glyph } from './spaceIcons'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { PERSONAL_PROFILE_ID } from '../../../../shared/profiles'
 import { NEW_PROFILE, ProfilePicker, ProfileSwitchConfirm } from './ProfilePicker'
 import { isHexColor, moveId, normalSpaces } from './model'
-
-const EMOJI_CHOICES = ['⚛️', '🧩', '🎓', '🏠', '💼', '🎮', '📚', '🧪']
 
 export const PRIVATE_COPY = 'Private — nothing saved after you quit'
 
@@ -106,18 +106,31 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
           className="sb-input sb-emoji-input"
           aria-label="Emoji"
           placeholder="🙂"
-          value={icon}
+          value={parseSpaceIcon(icon)?.kind === 'emoji' ? icon : ''}
           onChange={(e) => setIcon([...e.target.value].slice(-2).join('').slice(-4))}
         />
       </div>
-      <div className="sb-emoji-row">
-        {EMOJI_CHOICES.map((em) => (
-          <button key={em} className="icon-btn" aria-label={'Use ' + em} onClick={() => setIcon(em)}>
-            {em}
+      <div className="sb-icon-grid" role="radiogroup" aria-label="Icon" data-testid="icon-picker">
+        {SPACE_ICON_NAMES.map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={icon === lucideIconValue(n)}
+            aria-label={n.replace(/-/g, ' ')}
+            title={n.replace(/-/g, ' ')}
+            className="sb-icon-opt"
+            data-icon={n}
+            onClick={() => setIcon(lucideIconValue(n))}
+          >
+            <Glyph name={n} />
           </button>
         ))}
+      </div>
+      <div className="sb-pop-row">
+        <span className="sb-profile-note">{icon ? 'Icon chosen' : 'Icon follows the name'}</span>
+        <span className="sb-spacer" />
         <button className="sb-link" onClick={() => setIcon('')}>
-          None
+          Automatic
         </button>
       </div>
       {!space && <PrivateToggle checked={isPrivate} onChange={setPrivate} />}

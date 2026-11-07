@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
-import { IconChevron, IconDone, IconFolder, IconLock, IconMore, IconPlus, IconSplit, IconVolume, IconVolumeOff } from '../../icons'
+import { IconChevron, IconDone, IconFolderPlus, IconGrip, IconLayers, IconLock, IconMore, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
-import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
+import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
 import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
 import { Favicon, RenameInput, moveToFolderItem, moveToSpaceItem, snoozeItem } from './parts'
 
@@ -20,9 +20,11 @@ interface RowProps {
   childCount?: number
   lastChildId?: string | null
   collapsed?: boolean
+  /** In the locked block at the top of the list: a locked row or a subpage of one. */
+  lockedBlock?: boolean
 }
 
-function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, childCount = 0, lastChildId = null, collapsed = false }: RowProps) {
+function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, childCount = 0, lastChildId = null, collapsed = false, lockedBlock = false }: RowProps) {
   const { snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker, editing, setEditing, newFolder } = useSidebar()
   const rowRef = useRef<HTMLDivElement>(null)
   const [doing, setDoing] = useState(false)
@@ -30,9 +32,11 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
   useHold('rename', renaming)
   const active = tab.id === snapshot.activeTabId
   const display = snapshot.settings.sidebar.titleDisplay
-  const target = drag?.target?.zone === 'tree' ? drag.target : null
+  const target = drag?.target && (drag.target.zone === 'tree' || drag.target.zone === 'locked') ? drag.target : null
   const edge = target?.anchorId === tab.id ? target.edge : null
   const label = displayTitle(tab)
+  const locked = tab.pinned
+  const away = isAwayFromHome(tab)
   const inSplit = !!snapshot.split?.tabIds.includes(tab.id)
   const isParent = !parent && childCount > 0
   const folders = snapshot.folders.filter((f) => f.spaceId === tab.spaceId)
@@ -61,7 +65,23 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     }
   }, [doing, actions, tab.id])
 
-  const menu = (at: { x: number; y: number }): MenuItem[] => [
+  const splitItems: MenuItem[] = inSplit
+    ? [
+        { label: 'Swap sides', onSelect: () => actions.swapSplit() },
+        { label: 'Close split view', onSelect: () => actions.closeSplit() },
+      ]
+    : [{ label: 'Open in split view', onSelect: () => actions.openInSplit(tab.id) }]
+  const lockedMenu = (): MenuItem[] => [
+    { label: 'Unlock', onSelect: () => actions.unlockTab(tab.id) },
+    { label: 'Rename', onSelect: startRename },
+    ...(tab.customTitle ? [{ label: 'Reset to site title', onSelect: () => actions.renameTab(tab.id, null) }] : []),
+    { label: 'Duplicate', onSelect: () => actions.duplicateTab(tab.id) },
+    { label: 'Back to locked URL', disabled: !away, onSelect: () => actions.returnHome(tab.id) },
+    moveToSpaceItem(snapshot, tab, actions),
+    ...splitItems,
+    { label: tab.muted ? 'Unmute' : 'Mute', disabled: !tab.audible && !tab.muted, onSelect: () => actions.toggleMute(tab.id) },
+  ]
+  const looseMenu = (at: { x: number; y: number }): MenuItem[] => [
     { label: 'Lock', onSelect: () => actions.lockTab(tab.id) },
     { label: 'Rename', onSelect: startRename },
     ...(tab.customTitle ? [{ label: 'Reset to site title', onSelect: () => actions.renameTab(tab.id, null) }] : []),
@@ -73,15 +93,11 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     moveToSpaceItem(snapshot, tab, actions),
     snoozeItem(tab, actions, openSnoozePicker, at),
     { label: tab.muted ? 'Unmute' : 'Mute', disabled: !tab.audible && !tab.muted, onSelect: () => actions.toggleMute(tab.id) },
-    ...(inSplit
-      ? [
-          { label: 'Swap sides', onSelect: () => actions.swapSplit() },
-          { label: 'Close split view', onSelect: () => actions.closeSplit() },
-        ]
-      : [{ label: 'Open in split view', onSelect: () => actions.openInSplit(tab.id) }]),
+    ...splitItems,
     { label: 'Done', onSelect: () => setDoing(true) },
     { label: 'Close without archiving', danger: true, onSelect: () => actions.closeTab(tab.id) },
   ]
+  const menu = (at: { x: number; y: number }): MenuItem[] => (locked ? lockedMenu() : looseMenu(at))
 
   return (
     <div
@@ -94,6 +110,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       data-dnd-row={tab.id}
       data-kind="tab"
       data-testid="tab-row"
+      data-locked={lockedBlock}
       data-folder-id={folderId ?? ''}
       data-top-id={topId}
       data-top-index={topIndex}
@@ -109,6 +126,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         'title-' + display,
         active && 'active',
         parent && 'indent',
+        locked && 'locked',
         folderId && 'in-folder',
         !tab.live && 'asleep',
         drag?.tabId === tab.id && 'dragging',
@@ -138,7 +156,11 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       }}
       onContextMenu={(e) => openMenu(e, menu({ x: e.clientX, y: e.clientY }))}
     >
-      {active && <span className="sb-marker" aria-hidden />}
+      {parent && (
+        <span className="sb-grip" aria-hidden data-testid="subpage-grip">
+          <IconGrip />
+        </span>
+      )}
       {isParent && (
         <button
           className={'sb-chevron' + (collapsed ? '' : ' open')}
@@ -158,6 +180,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       ) : (
         display !== 'favicon-only' && <span className="sb-title">{label}</span>
       )}
+      {away && <span className="sb-away-dot" aria-label="Away from locked URL" />}
       {isParent && collapsed && display !== 'favicon-only' && <span className="sb-count">{childCount}</span>}
       {inSplit && (
         <span className="sb-split" title="In split view" aria-label="In split view">
@@ -189,32 +212,73 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         >
           <IconMore />
         </button>
-        <button
-          className="sb-act sb-act-hover"
-          data-act="lock"
-          tabIndex={-1}
-          title="Lock"
-          aria-label="Lock"
-          onClick={(e) => {
-            e.stopPropagation()
-            void actions.lockTab(tab.id)
-          }}
-        >
-          <IconLock />
-        </button>
-        <button
-          className="sb-act sb-act-hover"
-          data-act="done"
-          tabIndex={-1}
-          title="Done: move to Archive"
-          aria-label="Done"
-          onClick={(e) => {
-            e.stopPropagation()
-            setDoing(true)
-          }}
-        >
-          <IconDone />
-        </button>
+        {locked ? (
+          <>
+            {away && (
+              <button
+                className="sb-act sb-act-hover"
+                data-act="home"
+                tabIndex={-1}
+                title="Back to locked URL"
+                aria-label="Back to locked URL"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void actions.returnHome(tab.id)
+                }}
+              >
+                <IconReturn />
+              </button>
+            )}
+            <button
+              className="sb-act sb-act-lock"
+              data-act="unlock"
+              data-testid="lock-icon"
+              tabIndex={-1}
+              title="Locked. Click to unlock"
+              aria-label="Unlock"
+              onClick={(e) => {
+                e.stopPropagation()
+                void actions.unlockTab(tab.id)
+              }}
+            >
+              <span className="sb-lock-shut">
+                <IconLock />
+              </span>
+              <span className="sb-lock-open">
+                <IconUnlock />
+              </span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="sb-act sb-act-hover"
+              data-act="lock"
+              tabIndex={-1}
+              title="Lock"
+              aria-label="Lock"
+              onClick={(e) => {
+                e.stopPropagation()
+                void actions.lockTab(tab.id)
+              }}
+            >
+              <IconLock />
+            </button>
+            <button
+              className="sb-act sb-act-hover"
+              data-act="done"
+              tabIndex={-1}
+              title="Done: move to Archive"
+              aria-label="Done"
+              onClick={(e) => {
+                e.stopPropagation()
+                setDoing(true)
+              }}
+            >
+              <IconDone />
+            </button>
+          </>
+        )}
       </span>
       {active && (
         <span
@@ -299,9 +363,6 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
       >
         <IconChevron />
       </button>
-      <span className="sb-favicon">
-        <IconFolder />
-      </span>
       {renaming ? (
         <RenameInput initial={folder.name} label="Folder name" onCommit={commit} onCancel={() => setEditing(null)} />
       ) : (
@@ -318,25 +379,29 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
   )
 }
 
-function Group({ node, view, index, folder, topId, topIndex }: { node: TreeNode; view: SpaceView; index: number; folder?: Folder; topId: string; topIndex: number }) {
+function Group({ node, view, index, folder, topId, topIndex, lockedBlock = false }: { node: TreeNode; view: SpaceView; index: number; folder?: Folder; topId: string; topIndex: number; lockedBlock?: boolean }) {
   const { tab, children } = node
   const collapsed = !!tab.collapsed && children.length > 0
   const lastChildId = children[children.length - 1]?.id ?? null
   return (
     <div role="group">
-      <TabRow tab={tab} view={view} index={index} folderId={folder?.id ?? null} topId={topId} topIndex={topIndex} childCount={children.length} lastChildId={lastChildId} collapsed={collapsed} />
+      <TabRow tab={tab} view={view} index={index} folderId={folder?.id ?? null} topId={topId} topIndex={topIndex} childCount={children.length} lastChildId={lastChildId} collapsed={collapsed} lockedBlock={lockedBlock} />
       {!collapsed &&
         children.map((c, j) => (
-          <TabRow key={c.id} tab={c} view={view} index={j} folderId={folder?.id ?? null} parent={{ id: tab.id, index }} topId={topId} topIndex={topIndex} lastChildId={lastChildId} />
+          <TabRow key={c.id} tab={c} view={view} index={j} folderId={folder?.id ?? null} parent={{ id: tab.id, index }} topId={topId} topIndex={topIndex} lastChildId={lastChildId} lockedBlock={lockedBlock} />
         ))}
     </div>
   )
 }
 
-/** The Tabs section: folders and loose tabs (with subpages), then "+ New Tab". */
+/**
+ * The one list: a small "Tabs" label in the Space colour, locked rows first (lock at the right edge, optional
+ * subpages), then folders and loose tabs merged by order, then a muted "+ New Tab".
+ */
 export function PageTree({ view }: { view: SpaceView }) {
-  const { actions, drag } = useSidebar()
+  const { actions, drag, openMenu, newFolder } = useSidebar()
   const end = drag?.target?.zone === 'tree' && drag.target.edge === 'end'
+  const lockDrop = drag?.target?.zone === 'locked' && drag.target.edge === 'end'
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     // Arrow keys only move focus between rows (no action).
@@ -353,10 +418,37 @@ export function PageTree({ view }: { view: SpaceView }) {
 
   return (
     <div className="sb-scroll no-drag" data-dnd-list data-top-count={view.items.length} onKeyDown={onKeyDown}>
-      <div className="sb-section-head caps" data-testid="tabs-section">
-        Tabs
+      <div className="sb-section-head" data-testid="tabs-section">
+        <span className="sb-section-icon">
+          <IconLayers />
+        </span>
+        <span className="sb-section-name">Tabs</span>
+        <button
+          className="sb-act sb-section-add"
+          title="New tab or folder"
+          aria-label="New"
+          aria-haspopup="menu"
+          data-testid="header-plus"
+          onClick={(e) =>
+            openMenu(e, [
+              { label: 'New Tab', onSelect: () => actions.newTab() },
+              { label: 'New Folder', onSelect: () => newFolder() },
+            ])
+          }
+        >
+          <IconFolderPlus />
+        </button>
       </div>
       <div role="tree" aria-orientation="vertical" aria-label="Tabs">
+        {drag && !drag.isFolder && view.lockedNodes.length === 0 && (
+          <div className={'sb-lock-drop' + (lockDrop ? ' over' : '')} data-dnd-lock-empty>
+            <IconLock />
+            Drop here to lock
+          </div>
+        )}
+        {view.lockedNodes.map((n, i) => (
+          <Group key={n.tab.id} node={n} view={view} index={i} topId={n.tab.id} topIndex={i} lockedBlock />
+        ))}
         {view.items.map((it, i) =>
           it.kind === 'tab' ? (
             <Group key={it.node.tab.id} node={it.node} view={view} index={i} topId={it.node.tab.id} topIndex={i} />

@@ -134,7 +134,7 @@ describe('restore under the old parent', () => {
     assertDense(model)
   })
 
-  it('falls back to the top of the list when the parent is gone, locked, nested or in another Space', () => {
+  it('falls back to the top of the list when the parent is gone, nested or in another Space', () => {
     const { model, sid, a, b } = setup()
     const k = model.createTab({ url: 'https://k.com', parentId: a.id, activate: false })
     const [rec] = archiveTabs(model, [k.id], 'manual')
@@ -142,10 +142,9 @@ describe('restore under the old parent', () => {
     model.closeTab(a.id)
     expect(model.restoreArchived({ ...rec! }).parentId).toBeNull()
     model.removeTabs([k.id])
-    // parent locked
+    // a locked parent takes its subpage back
     model.lockTab(b.id)
-    expect(model.restoreArchived({ ...rec!, parentId: b.id }).parentId).toBeNull()
-    expect(model.visualOrder(sid).filter((i) => !model.getTab(i)!.pinned)[0]).toBe(k.id)
+    expect(model.restoreArchived({ ...rec!, parentId: b.id }).parentId).toBe(b.id)
     model.removeTabs([k.id])
     // parent in another Space
     const other = model.createSpace({ name: 'Other', color: '#112233' })

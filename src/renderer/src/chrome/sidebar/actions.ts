@@ -28,7 +28,7 @@ export interface MoveTabTarget {
 }
 
 export type SpacePatch = Partial<Pick<Space, 'name' | 'color' | 'private'>> & {
-  /** Emoji. Empty string clears the icon. */
+  /** `lucide:<name>` or an emoji. Empty string clears the icon. */
   icon?: string
 }
 
@@ -101,6 +101,16 @@ export interface SidebarActions {
   reorderSpaces(ids: ID[]): Maybe<void>
   /** Switch to the Inbox Space. */
   openInbox(): Maybe<void>
+  /** Incognito switch for an existing Space: in-memory session, nothing saved; off returns it to its profile. Tabs reload. */
+  setSpacePrivate(id: ID, on: boolean): Maybe<void>
+  /** Pin / unpin an extension in a Space's header (the profile's limit applies); resolves to main's verdict. */
+  pinExtensionToSpace(extensionId: string, spaceId: ID, pinned: boolean): Maybe<void>
+  /** Top bar: the same as ⌘S (docked / auto-hide). */
+  toggleSidebar(): Maybe<void>
+  /** Top bar: the ⌘T palette (search and new tab). */
+  openPalette(): Maybe<void>
+  /** Footer: open Settings at a category (e.g. 'shortcuts'). */
+  openSettingsSection(section: string): Maybe<void>
 
   /** Recent archived tabs (newest first), optionally filtered by title/url. */
   listArchive(query?: string): Promise<ArchivedTab[]>

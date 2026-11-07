@@ -200,8 +200,8 @@ export class BrowserWindowController {
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
         // ⌘-click (Chromium: background-tab) nests the link under its tab as a subpage, one level deep.
-        // Locked tabs can't have subpages, so they keep the plain behaviour.
-        if (disposition === 'background-tab' && core.settings.sidebar.subpagesOnCmdClick && opener && !opener.pinned && opener.snoozedUntil === undefined) {
+        // Locked tabs can have subpages too (they stay unlocked).
+        if (disposition === 'background-tab' && core.settings.sidebar.subpagesOnCmdClick && opener && opener.snoozedUntil === undefined) {
           core.model.createTab({ url, parentId: opener.parentId ?? opener.id, activate: false })
           return
         }

@@ -7,7 +7,6 @@ import {
   EDGE_SCROLL_STEP,
   EDGE_SCROLL_ZONE,
   inRect,
-  lockedDropTarget,
   treeDropTarget,
   resolveMove,
   resolveFolderMove,
@@ -15,7 +14,6 @@ import {
   type TreeRowGeom,
   type Point,
   type Rect,
-  type TileGeom,
 } from './dnd'
 import { buildSpaceView, tabLabel } from './model'
 
@@ -25,24 +23,19 @@ const toRect = (el: Element): Rect => {
 }
 
 /** Read geometry from data-dnd-* attributes and run the pure drop math. */
-function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean; isFolder?: boolean }): DropTarget | null {
+function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean; isFolder?: boolean; locked?: boolean }): DropTarget | null {
   for (const el of root.querySelectorAll<HTMLElement>('[data-dnd-space]')) {
     if (inRect(p, toRect(el))) return { zone: 'space', spaceId: el.dataset.dndSpace! }
   }
-  const grid = root.querySelector<HTMLElement>('[data-dnd-grid]')
-  if (grid && inRect(p, toRect(grid))) {
-    const tiles: TileGeom[] = [...grid.querySelectorAll<HTMLElement>('[data-dnd-tile]')].map((el, i) => ({
-      id: el.dataset.dndTile!,
-      index: i,
-      rect: toRect(el),
-    }))
-    return lockedDropTarget(p, tiles)
-  }
+  // Nothing locked yet: a drop zone appears so a tab can be dragged there to lock it.
+  const empty = root.querySelector<HTMLElement>('[data-dnd-lock-empty]')
+  if (empty && inRect(p, toRect(empty))) return { zone: 'locked', index: 0, anchorId: null, edge: 'end' }
   const list = root.querySelector<HTMLElement>('[data-dnd-list]')
   if (list && inRect(p, toRect(list))) {
     const rows: TreeRowGeom[] = [...list.querySelectorAll<HTMLElement>('[data-dnd-row]')].map((el) => ({
       id: el.dataset.dndRow!,
       rect: toRect(el),
+      locked: el.dataset.locked === 'true',
       kind: el.dataset.kind === 'folder' ? 'folder' : 'tab',
       folderId: el.dataset.folderId || null,
       topId: el.dataset.topId || undefined,
@@ -74,7 +67,7 @@ export function useTabDrag(
   useEffect(() => () => cleanup.current?.(), [])
 
   const start = useCallback(
-    (e: React.PointerEvent, item: { id: string; label: string; faviconUrl?: string; isFolder: boolean; hasChildren: boolean }) => {
+    (e: React.PointerEvent, item: { id: string; label: string; faviconUrl?: string; isFolder: boolean; hasChildren: boolean; locked?: boolean }) => {
       const tab = { id: item.id }
       const isFolder = item.isFolder
       if (e.button !== 0 || !e.isPrimary) return
@@ -104,13 +97,13 @@ export function useTabDrag(
           overPage = false
           latest.current.actions.dragOverPage(null)
         }
-        const t = out ? null : hitTest(root, p, { id: tab.id, hasChildren, isFolder })
+        const t = out ? null : hitTest(root, p, { id: tab.id, hasChildren, isFolder, locked: item.locked })
         if (JSON.stringify(t) !== JSON.stringify(target)) {
           target = t
           setState((s) => (s ? { ...s, target: t } : s))
         }
         const list = root.querySelector<HTMLElement>('[data-dnd-list]')
-        if (list && t?.zone === 'tree') {
+        if (list && (t?.zone === 'tree' || t?.zone === 'locked')) {
           const r = list.getBoundingClientRect()
           const dir = p.y < r.top + EDGE_SCROLL_ZONE ? -1 : p.y > r.bottom - EDGE_SCROLL_ZONE ? 1 : 0
           if (dir) {
@@ -193,6 +186,7 @@ export function useTabDrag(
         faviconUrl: tab.faviconUrl,
         isFolder: false,
         hasChildren: latest.current.snapshot.tabs.some((t) => t.parentId === tab.id),
+        locked: tab.pinned,
       }),
     [start],
   )

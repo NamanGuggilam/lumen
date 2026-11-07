@@ -3,11 +3,12 @@ import { DEFAULT_SETTINGS } from '../../../../shared/settings'
 
 const NOW = 1_760_000_000_000
 
+const MOCK_ICONS = ['lucide:flask-conical', 'lucide:code', 'lucide:graduation-cap']
 const spaces: Space[] = SEED_SPACES.map((s, i) => ({
   id: `space-${i + 1}`,
   name: s.name,
   color: s.color,
-  icon: s.icon,
+  icon: MOCK_ICONS[i] ?? s.icon,
   order: i,
   createdAt: NOW,
   partition: `persist:space-${i + 1}`,
@@ -61,10 +62,13 @@ const tabs: TabView[] = [
   tab('space-1', 'arXiv', 'https://arxiv.org/', { order: 0, pinned: true, pinnedUrl: 'https://arxiv.org/' }),
   tab('space-1', 'Desmos', 'https://www.desmos.com/calculator', { order: 1, pinned: true, pinnedUrl: 'https://www.desmos.com/calculator' }),
   tab('space-1', 'Kerr–Newman ISCO · GitHub', 'https://github.com/NamanGuggilam/kn-isco/issues/4', {
+    id: 'tab-kn',
     order: 2,
     pinned: true,
     pinnedUrl: 'https://github.com/NamanGuggilam/kn-isco',
   }),
+  tab('space-1', 'kn-isco: pull requests', 'https://github.com/NamanGuggilam/kn-isco/pulls', { order: 0, parentId: 'tab-kn' }),
+  tab('space-1', 'kn-isco: issue #4', 'https://github.com/NamanGuggilam/kn-isco/issues/4', { order: 1, parentId: 'tab-kn' }),
   tab('space-1', 'Overleaf', 'https://www.overleaf.com/project', { order: 3, pinned: true, pinnedUrl: 'https://www.overleaf.com/project', muted: true }),
   tab('space-1', 'Papers reading list', 'https://arxiv.org/list/gr-qc/new', { id: 'tab-papers', order: 0, customTitle: 'Papers' }),
   tab('space-1', 'Catastrophe theory: swallowtail', 'https://en.wikipedia.org/wiki/Swallowtail_catastrophe', { order: 0, parentId: 'tab-papers' }),

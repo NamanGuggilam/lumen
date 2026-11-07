@@ -43,14 +43,13 @@ export function assertDense(model: BrowserModel) {
     }
     if (t.pinned !== (t.pinnedUrl !== undefined)) errs.push(`tab ${t.id} pinnedUrl mismatch`)
     if (t.pinned && t.parentId) errs.push(`locked tab ${t.id} has a parent`)
-    if (t.pinned && parents.has(t.id)) errs.push(`locked tab ${t.id} has children`)
     if (t.parentId) {
       const p = model.getTab(t.parentId)
       if (!p) errs.push(`tab ${t.id} orphaned (parent ${t.parentId} missing)`)
       else {
         if (p.parentId) errs.push(`depth > 2 at ${t.id}`)
         if (p.spaceId !== t.spaceId) errs.push(`tab ${t.id} parent in other Space`)
-        if (p.pinned) errs.push(`tab ${t.id} under locked parent`)
+        if (t.pinned) errs.push(`tab ${t.id} is locked and a subpage`)
       }
     }
   }
