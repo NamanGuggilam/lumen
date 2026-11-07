@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 9
+export const SETTINGS_VERSION = 10
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -77,8 +77,8 @@ export const SettingsSchema = z.object({
       closeMs: z.number().min(60).max(600).default(150),
       /** Width of the invisible trigger strip at each window edge. */
       hotZonePx: z.number().min(1).max(24).default(6),
-      /** Thin glass sliver at a hidden edge so you know something's there. */
-      showHints: z.boolean().default(true),
+      /** Faint brightening of the gutter glass at a hidden edge (never a shape). Off by default. */
+      showHints: z.boolean().default(false),
     })
     .prefault({}),
   rightPanel: z
@@ -238,6 +238,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   7: (s) => ({ ...s, version: 8 }),
   // v8 → v9 (Phase 6): adds `network` (offline auto-retry; defaults fill it in).
   8: (s) => ({ ...s, version: 9 }),
+  // v9 → v10: edge hints are off by default now (the old pill read as a bar inside the gutter).
+  // The old default (true) becomes false; nobody had a reason to opt in to the old look.
+  9: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.showHints === true) edges.showHints = false
+    return { ...s, edges, version: 10 }
+  },
 }
 
 /**

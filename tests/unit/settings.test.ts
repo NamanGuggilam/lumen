@@ -44,9 +44,19 @@ describe('settings schema', () => {
 describe('v8 → v9', () => {
   it('adds network defaults and keeps existing values', () => {
     const s = loadSettings({ version: 8, appearance: { radius: 6 }, privacy: { doNotTrack: true } })
-    expect(s.version).toBe(9)
+    expect(s.version).toBe(SETTINGS_VERSION)
     expect(s.appearance.radius).toBe(6)
     expect(s.privacy.doNotTrack).toBe(true)
     expect(s.network).toEqual({ autoRetryOffline: true, offlinePollSeconds: 3 })
+  })
+})
+
+describe('v9 → v10', () => {
+  it('turns the old default-on edge hint off and keeps everything else', () => {
+    const s = loadSettings({ version: 9, edges: { showHints: true, revealDelayMs: 0 } })
+    expect(s.version).toBe(10)
+    expect(s.edges.showHints).toBe(false)
+    expect(s.edges.revealDelayMs).toBe(0)
+    expect(DEFAULT_SETTINGS.edges.showHints).toBe(false)
   })
 })

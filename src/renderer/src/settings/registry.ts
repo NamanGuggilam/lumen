@@ -205,7 +205,7 @@ slider('edges.flickPxPerMs', 'sidebars', { label: 'Flick sensitivity', descripti
 slider('edges.openMs', 'sidebars', { label: 'Open animation', description: 'How long a sidebar or the right panel takes to slide in.', keywords: ['speed', 'animation', 'duration', 'motion'] }, { step: 10, format: ms })
 slider('edges.closeMs', 'sidebars', { label: 'Close animation', description: 'How long a sidebar or the right panel takes to slide away.', keywords: ['speed', 'animation', 'duration', 'motion'] }, { step: 10, format: ms })
 slider('edges.hotZonePx', 'sidebars', { label: 'Edge hot zone', description: 'Width of the invisible strip at each window edge.', keywords: ['trigger', 'edge', 'sensitivity'] }, { step: 1, format: px })
-toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Show a thin sliver where a hidden sidebar lives.', keywords: ['sliver', 'indicator'] })
+toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Slightly brighten the window edge where a hidden sidebar lives.', keywords: ['sliver', 'indicator', 'glow'] })
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 segmented('tabs.closeBehavior', 'tabs', { label: 'Closing a tab', description: 'Done moves it to the Archive so you can restore it; Close discards it.', keywords: ['done', 'close', 'archive', 'cmd w'] }, { done: 'Done', close: 'Close' })

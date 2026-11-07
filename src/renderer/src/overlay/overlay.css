@@ -97,26 +97,31 @@
     var(--shadow-float);
   opacity: 0;
   transform: translateX(calc(-100% * var(--slide)));
+  /* Hidden = gone: after the exit slide/fade, visibility flips so nothing can paint in the gutter. */
+  visibility: hidden;
   transition:
     transform var(--dur-close) var(--ease-close),
-    opacity var(--dur-close) var(--ease-close);
+    opacity var(--dur-close) var(--ease-close),
+    visibility 0s linear var(--dur-close);
 }
 .sidebar-float.from-right {
   transform: translateX(calc(100% * var(--slide)));
 }
-/* Closed position must clear the inset too, so it slides fully out past the window edge. */
+/* Closed position clears the inset AND the float shadow's reach, so not even the shadow is left near the edge. */
 .sidebar-float:not(.from-right):not(.is-open) {
-  transform: translateX(calc((-100% - var(--page-inset) * 2) * var(--slide)));
+  transform: translateX(calc((-100% - var(--page-inset) * 2 - var(--space-16)) * var(--slide)));
 }
 .sidebar-float.from-right:not(.is-open) {
-  transform: translateX(calc((100% + var(--page-inset) * 2) * var(--slide)));
+  transform: translateX(calc((100% + var(--page-inset) * 2 + var(--space-16)) * var(--slide)));
 }
 .sidebar-float.is-open {
   opacity: 1;
   transform: none;
+  visibility: visible;
   transition:
     transform var(--dur-open) var(--ease-open),
-    opacity var(--dur-open) var(--ease-open);
+    opacity var(--dur-open) var(--ease-open),
+    visibility 0s;
 }
 .sidebar-float.is-moving {
   will-change: transform, opacity;

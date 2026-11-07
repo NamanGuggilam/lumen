@@ -1,17 +1,14 @@
-/* Hidden-edge hint: a frosted glass sliver in the page-card gutter. Tokens only. */
+/*
+ * Hidden-edge hint (off by default). Not a shape: no border, radius, shadow, blur or inset.
+ * It is the gutter's own glass, brightened very slightly along its full length, so the frame
+ * still reads as one uniform border. Tokens only.
+ */
 .edge-hint {
   position: absolute;
-  top: var(--sidebar-top);
-  bottom: var(--sidebar-top);
-  width: calc(var(--page-inset) / 2);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(to bottom, transparent, var(--space-tint) 50%, transparent), rgb(var(--bg-rgb) / 0.6);
-  background-blend-mode: soft-light, normal;
-  -webkit-backdrop-filter: blur(var(--blur));
-  backdrop-filter: blur(var(--blur));
-  box-shadow:
-    0 0 0 0.5px var(--hairline-strong),
-    0 0 var(--space-3) var(--accent-soft);
+  top: 0;
+  bottom: 0;
+  width: var(--page-inset);
+  background: color-mix(in srgb, var(--surface) 22%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur) var(--ease);
@@ -20,8 +17,8 @@
   opacity: 1;
 }
 .edge-hint[data-side='left'] {
-  left: calc(var(--page-inset) / 4);
+  left: 0;
 }
 .edge-hint[data-side='right'] {
-  right: calc(var(--page-inset) / 4);
+  right: 0;
 }

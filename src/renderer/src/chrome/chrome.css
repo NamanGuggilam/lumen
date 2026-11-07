@@ -47,24 +47,28 @@
   z-index: 2;
   display: flex;
   opacity: 0;
+  visibility: hidden; /* after the exit transition: never paints in the gutter */
   transition:
     transform var(--dur-close) var(--ease-close),
-    opacity var(--dur-close) var(--ease-close);
+    opacity var(--dur-close) var(--ease-close),
+    visibility 0s linear var(--dur-close);
 }
 .dock-left {
   left: 0;
-  transform: translateX(calc(-100% * var(--slide)));
+  transform: translateX(calc((-100% - var(--space-16)) * var(--slide)));
 }
 .dock-right {
   right: 0;
-  transform: translateX(calc(100% * var(--slide)));
+  transform: translateX(calc((100% + var(--space-16)) * var(--slide)));
 }
 .dock.is-open {
   opacity: 1;
   transform: none;
+  visibility: visible;
   transition:
     transform var(--dur-open) var(--ease-open),
-    opacity var(--dur-open) var(--ease-open);
+    opacity var(--dur-open) var(--ease-open),
+    visibility 0s;
 }
 .dock.is-moving {
   will-change: transform, opacity;
