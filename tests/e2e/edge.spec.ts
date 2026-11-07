@@ -21,7 +21,7 @@ test.beforeAll(async () => {
     for (const w of BaseWindow.getAllWindows()) w.setBounds({ ...w.getBounds(), x: c.x + 40, y: Math.max(0, c.y - 200) })
   })
   await app.evaluate(({ app }) => app.focus({ steal: true }))
-  await ev('w => { w.win.focus(); w.testCursor = undefined }')
+  await ev('w => { w.win.focus(); w.testCursor = undefined; w.testFocused = true }')
 })
 test.afterAll(async () => {
   await app?.close()
@@ -39,15 +39,27 @@ const pageMove = (x: number) =>
   ev(`w => { const b = w.activeLive().view.getBounds(); w.activeLive().wc.sendInputEvent({ type: 'mouseMove', x: ${x} - b.x, y: ${y} - b.y }) }`)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-test('one pointer event at the left edge reveals the floating sidebar after the 40ms reveal delay', async () => {
+test('resting at the left edge (no approach) reveals the floating sidebar after the resting delay', async () => {
   await pageMove(600)
-  await sleep(100)
+  await sleep(100) // velocity window expires: the next event is a rest, not an approach
   await chromeMove(1)
   await sleep(10)
-  expect(await ev<boolean>('w => w.edges.view(w.tabsSide).visible')).toBe(false) // still dwelling
-  await expect.poll(() => ev<string | null>('w => w.overlayHost.kind'), { timeout: 400, intervals: [10] }).toBe('sidebar')
+  expect(await ev<boolean>('w => w.edges.view(w.tabsSide).visible')).toBe(false) // still resting
+  await expect.poll(() => ev<string | null>('w => w.overlayHost.kind'), { timeout: 600, intervals: [10] }).toBe('sidebar')
   // The card is already mounted: open is a class flip, not a mount.
   await expect.poll(() => ev<boolean>('w => w.overlay.webContents.executeJavaScript("document.querySelector(\\".sidebar-float\\").classList.contains(\\"is-open\\")")')).toBe(true)
+})
+
+test('moving toward the edge into the gutter reveals at once (0 ms), anywhere in the gutter', async () => {
+  await ev(`w => w.overlay.webContents.sendInputEvent({ type: 'mouseLeave', x: 400, y: ${y} })`)
+  await pageMove(600)
+  await expect.poll(() => ev<boolean>('w => w.overlay.getVisible() && w.overlayHost.kind === "sidebar"'), { timeout: 1500 }).toBe(false)
+  await sleep(100)
+  await pageMove(60)
+  await sleep(16)
+  const gutter = await ev<number>('w => w.contentRect.x')
+  await chromeMove(gutter - 1) // innermost pixel of the gutter, slow approach (~3 px/ms)
+  expect(await ev<boolean>('w => w.edges.view(w.tabsSide).visible')).toBe(true)
 })
 
 test('leaving hides it after the 150ms hide delay', async () => {
@@ -86,10 +98,10 @@ test('near the edge the overlay is primed off-screen: visible, but covering none
   await expect.poll(() => ev<boolean>('w => w.overlay.getVisible()')).toBe(false)
 })
 
-test('right edge: the panel slides in from a single event after the reveal delay', async () => {
+test('right edge: the panel slides in from a single resting event after the resting delay', async () => {
   const W = await ev<number>('w => w.win.getContentBounds().width')
   await pageMove(600)
   await sleep(100)
   await chromeMove(W - 1)
-  await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 400, intervals: [10] }).toBe(true)
+  await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 600, intervals: [10] }).toBe(true)
 })

@@ -99,6 +99,8 @@
   transform: translateX(calc(-100% * var(--slide)));
   /* Hidden = gone: after the exit slide/fade, visibility flips so nothing can paint in the gutter. */
   visibility: hidden;
+  /* Always its own compositor layer: a reveal never waits on layer creation or raster. */
+  will-change: transform, opacity;
   transition:
     transform var(--dur-close) var(--ease-close),
     opacity var(--dur-close) var(--ease-close),

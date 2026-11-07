@@ -8,14 +8,18 @@ export const EDGE_WIDTH_LIMITS: Record<EdgeSide, { min: number; max: number }> =
 }
 
 export interface EdgeTiming {
+  /** Resting in the hot zone (or after sliding along the edge): wait this long before revealing. */
   revealDelayMs: number
   hideDelayMs: number
   hotZonePx: number
-  /** Approach speed toward the edge (px/ms) that reveals with no delay. */
+  /** Speed toward the edge (px/ms) that counts as "moving toward it": reveal with no delay. */
   flickPxPerMs: number
 }
 
-export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 40, hideDelayMs: 150, hotZonePx: 6, flickPxPerMs: 1.5 }
+export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 100, hideDelayMs: 150, hotZonePx: 6, flickPxPerMs: 0.05 }
+
+/** Below this speed along the edge (px/ms) the pointer is not "sliding" along it. */
+export const SLIDE_MIN_PX_PER_MS = 0.05
 
 /**
  * Within this distance of a hidden edge the window "primes" that side: the overlay / panel views are
@@ -62,6 +66,8 @@ export class EdgeMachine {
   private holds = 0
   /** Cursor speed toward THIS edge (px/ms) from the latest pointer events; 0 when unknown. */
   private approach = 0
+  /** Cursor speed along THIS edge (px/ms, absolute); 0 when unknown or stale. */
+  private along = 0
 
   constructor(
     readonly side: EdgeSide,
@@ -85,8 +91,9 @@ export class EdgeMachine {
   setHoldCount(n: number): void {
     this.holds = Math.max(0, n)
   }
-  setApproachSpeed(pxPerMs: number): void {
+  setApproachSpeed(pxPerMs: number, alongPxPerMs = 0): void {
     this.approach = Number.isFinite(pxPerMs) ? pxPerMs : 0
+    this.along = Number.isFinite(alongPxPerMs) ? Math.abs(alongPxPerMs) : 0
   }
   /** End a keyboard peek (a click elsewhere dismisses it); it then hides like a hover reveal. */
   endPeek(): void {
@@ -234,9 +241,13 @@ export class EdgeMachine {
       const hot = this.focused && this.inColumn(this.cursor, t.hotZonePx)
       if (!hot) this.dwellSince = null
       else {
-        this.dwellSince ??= now
-        const flick = this.approach >= t.flickPxPerMs
-        if (flick || now - this.dwellSince >= t.revealDelayMs) {
+        // Toward the edge: reveal now (0 ms). Sliding along the edge (scrolling, reaching for the Dock):
+        // ignored, the dwell restarts. Resting in the zone: reveal after revealDelayMs.
+        const sliding = this.along >= SLIDE_MIN_PX_PER_MS && this.along > 2 * Math.max(0, this.approach)
+        const toward = !sliding && this.approach >= t.flickPxPerMs
+        if (sliding) this.dwellSince = now
+        else this.dwellSince ??= now
+        if (toward || (!sliding && now - this.dwellSince >= t.revealDelayMs)) {
           this.revealed = true
           this.dwellSince = null
         }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 13
+export const SETTINGS_VERSION = 14
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -70,13 +70,14 @@ export const SettingsSchema = z.object({
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
   edges: z
     .object({
-      revealDelayMs: z.number().min(0).max(1000).default(40),
+      /** Moving toward the edge reveals at once; this is the wait when resting there (or after sliding along it). */
+      revealDelayMs: z.number().min(0).max(1000).default(100),
       hideDelayMs: z.number().min(0).max(3000).default(150),
       /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
-      flickPxPerMs: z.number().min(0.3).max(10).default(1.5),
+      flickPxPerMs: z.number().min(0.01).max(10).default(0.05),
       /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
-      openMs: z.number().min(60).max(600).default(180),
-      closeMs: z.number().min(60).max(600).default(150),
+      openMs: z.number().min(60).max(600).default(140),
+      closeMs: z.number().min(60).max(600).default(120),
       /** Width of the invisible trigger strip at each window edge. */
       hotZonePx: z.number().min(1).max(24).default(6),
       /** Faint brightening of the gutter glass at a hidden edge (never a shape). Off by default. */
@@ -268,6 +269,17 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const advanced = { ...((s.advanced as Record<string, unknown>) ?? {}) }
     if (advanced.googleSignInMode === 'chrome') advanced.googleSignInMode = 'firefox'
     return { ...s, advanced, version: 13 }
+  },
+  // v13 → v14: faster sidebars. Moving toward an edge reveals instantly (any real approach speed counts);
+  // the reveal delay now only applies when resting at the edge. Old defaults move to the new ones;
+  // values you chose yourself are kept.
+  13: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.revealDelayMs === 40) edges.revealDelayMs = 100
+    if (edges.flickPxPerMs === 1.5) edges.flickPxPerMs = 0.05
+    if (edges.openMs === 180) edges.openMs = 140
+    if (edges.closeMs === 150) edges.closeMs = 120
+    return { ...s, edges, version: 14 }
   },
 }
 

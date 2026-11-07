@@ -123,6 +123,8 @@ export class BrowserWindowController {
   private readonly inputWired = new WeakSet<Electron.WebContents>()
   /** LUMEN_TEST only: overrides the OS cursor for the edge controller (undefined = real cursor). */
   testCursor: { x: number; y: number } | null | undefined = undefined
+  /** Test seam (LUMEN_TEST only): treat the window as focused for edge reveal (macOS won't make a test window key while the user works elsewhere). */
+  testFocused: boolean | undefined = undefined
 
   readonly metrics = { lastOpenToPaintMs: -1, lastSnapshotMs: -1 }
   private pendingOpen: { seq: number; t0: number } | null = null
@@ -380,9 +382,14 @@ export class BrowserWindowController {
           const b = this.win.getContentBounds()
           return { width: b.width, height: b.height }
         },
-        windowFocused: () => !this.win.isDestroyed() && this.win.isFocused(),
+        windowFocused: () => !this.win.isDestroyed() && (this.testFocused ?? this.win.isFocused()),
       },
-      timing: () => core.settings.edges,
+      // The trigger zone covers the whole gutter (window edge → page card), never less than hotZonePx.
+      timing: () => {
+        const e = core.settings.edges
+        const inset = core.settings.appearance.pageInset
+        return { ...e, hotZonePx: Math.max(e.hotZonePx, inset + (inset > 0 ? 1 : 0)) }
+      },
       initial: {
         [this.tabsSide]: session.edges?.[this.tabsSide] ?? { mode: core.settings.sidebar.mode, width: session.sidebar.width },
         [this.panelSide]: session.edges?.[this.panelSide] ?? { mode: core.settings.rightPanel.mode, width: core.settings.rightPanel.width },
@@ -503,6 +510,7 @@ export class BrowserWindowController {
         this.overlayPrimed = true
         this.overlay.setBounds(this.primedOverlayRect())
         this.overlay.setVisible(true)
+        void this.primeSnapshot()
       } else if (!on && this.overlayPrimed) {
         this.overlayPrimed = false
         if (this.overlayHost.kind === null) {
@@ -529,8 +537,18 @@ export class BrowserWindowController {
       this.closeOverlay({ animate: !(tabs.visible && !tabs.floating) })
     }
     this.layout()
-    this.broadcastState()
+    // A floating reveal/hide changes nothing the renderers lay out: tell them after the slide, so no
+    // snapshot (and no React render) lands while it animates. Docking still updates at once.
+    const floatOnly = (tabs.floating || k === 'sidebar') && !this.docked(this.tabsSide)
+    if (this.edgeBroadcastTimer) clearTimeout(this.edgeBroadcastTimer)
+    this.edgeBroadcastTimer = null
+    if (!floatOnly) return this.broadcastState()
+    this.edgeBroadcastTimer = setTimeout(() => {
+      this.edgeBroadcastTimer = null
+      if (!this.win.isDestroyed()) this.broadcastState()
+    }, Math.max(openMs(this.core.settings), closeMs(this.core.settings)) + 40)
   }
+  private edgeBroadcastTimer: NodeJS.Timeout | null = null
 
   /** Run a model op that may legitimately refuse (e.g. indent with nothing above); never crash IPC. */
   tryModel(fn: () => unknown): void {
@@ -1292,6 +1310,12 @@ export class BrowserWindowController {
     this.layout()
     const url = mode === 'navigate' ? (this.activeTab()?.url ?? '') : ''
     this.send(this.overlay, 'overlay:show', { kind, seq, mode, url, contentRect, style })
+    // The floating sidebar's backdrop was captured while the edge was primed (primeSnapshot): nothing is
+    // captured, encoded or sent during its slide. A keyboard reveal without a fresh one refreshes it after the slide.
+    if (kind === 'sidebar') {
+      if (style === 'glass' && performance.now() - this.primeSnapshotAt > 2000) setTimeout(() => this.primeSnapshot(), openMs(this.core.settings) + 40)
+      return
+    }
     if (style === 'glass' && kind !== 'peek' && kind !== 'extensions' && kind !== 'extensionPopup' && kind !== 'extensionPermission' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
@@ -1359,6 +1383,26 @@ export class BrowserWindowController {
     if (this.pendingOpen?.seq !== seq) return
     this.metrics.lastOpenToPaintMs = performance.now() - this.pendingOpen.t0
     this.pendingOpen = null
+  }
+
+  private primeSnapshotAt = -Infinity
+  /** Capture the page region behind the floating sidebar ahead of a reveal (seq 0 = primed backdrop). */
+  private async primeSnapshot(): Promise<void> {
+    const live = this.activeLive()
+    if (!live || showsCard(live.runtime) || this.core.settings.appearance.glass.overlayStyle !== 'glass') return
+    const f = this.floatingSidebarRect()
+    const cr = this.contentRect
+    const capture = { x: Math.max(0, f.x - cr.x), y: 0, width: f.width, height: f.height }
+    try {
+      const img = await live.wc.capturePage(capture)
+      if (img.isEmpty()) return
+      const { width } = img.getSize()
+      const small = img.resize({ width: Math.max(16, Math.round(width * this.core.settings.appearance.glass.snapshotScale)), quality: 'good' })
+      this.primeSnapshotAt = performance.now()
+      this.send(this.overlay, 'overlay:snapshot', { seq: 0, dataUrl: `data:image/jpeg;base64,${small.toJPEG(72).toString('base64')}`, rect: { x: 0, y: 0, width: f.width, height: f.height } })
+    } catch {
+      // mid-navigation: keep the previous backdrop
+    }
   }
 
   private async sendSnapshot(live: LiveTab, seq: number, rect: Rect, capture?: Rect): Promise<void> {

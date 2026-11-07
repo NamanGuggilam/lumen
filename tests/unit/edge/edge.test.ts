@@ -313,11 +313,11 @@ describe('event-driven pointer', () => {
     return { st, c, advance }
   }
 
-  it('a pointer event at the edge reveals after the 40ms reveal delay (exact timer, no poll in the path)', () => {
+  it('a pointer resting at the edge reveals after the 100ms resting delay (exact timer, no poll in the path)', () => {
     const { c, advance } = evSetup()
     c.pointer(L_EDGE)
     expect(c.view('left').visible).toBe(false)
-    advance(39)
+    advance(99)
     expect(c.view('left').visible).toBe(false)
     advance(1)
     expect(c.view('left')).toMatchObject({ visible: true, floating: true })
@@ -333,20 +333,40 @@ describe('event-driven pointer', () => {
     expect(c.view('left').visible).toBe(true)
   })
 
-  it('a slow drift to the edge still waits for the reveal delay', () => {
+  it('even a slow move toward the edge reveals at once (0 ms)', () => {
     const { c, advance } = evSetup()
     c.pointer({ x: 12, y: 300 })
     advance(20)
-    c.pointer({ x: 2, y: 300 }) // 0.5 px/ms
+    c.pointer({ x: 2, y: 300 }) // 0.5 px/ms toward the edge
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('sliding along the edge is ignored; resting there afterwards reveals after the delay', () => {
+    const { c, advance } = evSetup()
+    c.pointer({ x: 2, y: 100 })
+    for (let y = 108; y <= 300; y += 8) {
+      advance(8)
+      c.pointer({ x: 2, y }) // 1 px/ms along the edge, no approach
+      expect(c.view('left').visible).toBe(false)
+    }
+    advance(99)
     expect(c.view('left').visible).toBe(false)
-    advance(40)
+    advance(1)
+    expect(c.view('left').visible).toBe(true)
+  })
+
+  it('a diagonal move that is mostly toward the edge still reveals at once', () => {
+    const { c, advance } = evSetup()
+    c.pointer({ x: 60, y: 300 })
+    advance(10)
+    c.pointer({ x: 4, y: 320 }) // 5.6 px/ms toward, 2 px/ms along
     expect(c.view('left').visible).toBe(true)
   })
 
   it('leaving starts the 150ms hide on the event, not on a poll', () => {
     const { c, advance } = evSetup()
     c.pointer(L_EDGE)
-    advance(40)
+    advance(100)
     c.pointer(MID)
     advance(149)
     expect(c.view('left').visible).toBe(true)
@@ -365,7 +385,7 @@ describe('event-driven pointer', () => {
   it('when events go quiet, the fallback poll reads the real cursor (e.g. it left the window)', () => {
     const { st, c, advance } = evSetup()
     c.pointer(L_EDGE)
-    advance(40)
+    advance(100)
     expect(c.view('left').visible).toBe(true)
     st.cursor = null // OS says: outside the window; no more events arrive
     advance(300 + 100 + 150 + 100)

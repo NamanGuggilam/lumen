@@ -12,8 +12,8 @@ export interface EdgeEnv {
 export interface EdgeControllerOptions {
   env: EdgeEnv
   initial?: Partial<Record<EdgeSide, Partial<EdgeSideState>>>
-  /** Read on every tick, so settings changes apply live. */
-  timing?: () => EdgeTiming
+  /** Read on every tick, so settings changes apply live. Per side (the hot zone covers that side's gutter). */
+  timing?: (side: EdgeSide) => EdgeTiming
   /**
    * Fallback poll interval (ms). Pointer events (`pointer()`) are the trigger; the poll only reads
    * `env.cursor()` when no event arrived for `staleAfterMs` (cursor left the window, app switch).
@@ -45,7 +45,7 @@ export class EdgeController {
   /** Latest pointer from events (window content coords; null = left the window) and when it came. */
   private eventCursor: Point | null = null
   private lastEventAt = -Infinity
-  private samples: { t: number; x: number }[] = []
+  private samples: { t: number; x: number; y: number }[] = []
 
   constructor(opts: EdgeControllerOptions) {
     this.env = opts.env
@@ -56,7 +56,7 @@ export class EdgeController {
       new EdgeMachine(
         side,
         { mode: opts.initial?.[side]?.mode ?? 'auto', width: opts.initial?.[side]?.width ?? (side === 'left' ? 248 : 360) },
-        timing,
+        () => timing(side),
       )
     this.machines = { left: mk('left'), right: mk('right') }
     for (const s of SIDES) this.last[s] = JSON.stringify(this.machines[s].view())
@@ -100,20 +100,23 @@ export class EdgeController {
     // (page → chrome gutter at the edge) must not reset a flick in progress.
     const sample = p ?? opts.leaving
     if (sample) {
-      this.samples.push({ t: now, x: sample.x })
+      this.samples.push({ t: now, x: sample.x, y: sample.y })
       while (this.samples.length > 1 && now - this.samples[0]!.t > VELOCITY_WINDOW_MS) this.samples.shift()
     } else this.samples = []
     const first = this.samples[0]
     const dt = first && p ? now - first.t : 0
     const vx = dt >= MIN_VELOCITY_DT_MS ? (p!.x - first!.x) / dt : 0
-    this.machines.left.setApproachSpeed(-vx)
-    this.machines.right.setApproachSpeed(vx)
+    const vy = dt >= MIN_VELOCITY_DT_MS ? (p!.y - first!.y) / dt : 0
+    this.machines.left.setApproachSpeed(-vx, vy)
+    this.machines.right.setApproachSpeed(vx, vy)
     this.tick()
   }
 
   /** Advance both machines with the current cursor. Public so tests/integrator can force a step. */
   tick(): void {
     const now = this.env.now()
+    // No pointer event for a velocity window: the cursor is resting (a timer tick), not moving.
+    if (now - this.lastEventAt > VELOCITY_WINDOW_MS) for (const s of SIDES) this.machines[s].setApproachSpeed(0, 0)
     this.syncEnv()
     for (const s of SIDES) {
       const m = this.machines[s]

@@ -24,6 +24,8 @@ export function Overlay() {
   useTheme()
   const [open, setOpen] = useState<OverlayShowPayload | null>(null)
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null)
+  /** Glass backdrop for the floating sidebar, captured while the edge was primed (seq 0), never mid-reveal. */
+  const [primeSnap, setPrimeSnap] = useState<OverlaySnapshot | null>(null)
   const [prompt, setPrompt] = useState<PermissionPromptPayload | null>(null)
   const [extPrompt, setExtPrompt] = useState<ExtensionPermissionPrompt | null>(null)
   const [frame, setFrame] = useState<Rect | null>(null)
@@ -35,9 +37,13 @@ export function Overlay() {
         setFrame(null)
         setOpen(p)
         // Two frames: the first commits React's DOM, the second runs after it has painted.
-        requestAnimationFrame(() => requestAnimationFrame(() => api.invoke('overlay:painted', { seq: p.seq })))
+        // The floating sidebar reports only after its slide (no IPC while it animates).
+        const delay = p.kind === 'sidebar' ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--user-dur-open')) || 0 : 0
+        const report = () => requestAnimationFrame(() => requestAnimationFrame(() => api.invoke('overlay:painted', { seq: p.seq })))
+        if (delay) setTimeout(report, delay + 20)
+        else report()
       }),
-      api.on('overlay:snapshot', (s) => setSnap(s)),
+      api.on('overlay:snapshot', (s) => (s.seq === 0 ? setPrimeSnap(s) : setSnap(s))),
       api.on('permission:prompt', (p) => setPrompt(p)),
       api.on('extensions:permissionPrompt', (p) => setExtPrompt(p)),
       api.on('extensions:popupFrame', (r) => setFrame(r)),
@@ -53,9 +59,7 @@ export function Overlay() {
   const sidebarOpen = open?.kind === 'sidebar' ? open : null
   const warm = (
     <SlidingPanel open={sidebarOpen}>
-      {sidebarOpen?.style === 'glass' && snap?.seq === sidebarOpen.seq && (
-        <img className="snapshot strong" src={snap.dataUrl} alt="" draggable={false} />
-      )}
+      {sidebarOpen?.style === 'glass' && primeSnap && <img className="snapshot strong" src={primeSnap.dataUrl} alt="" draggable={false} />}
       <div className={`sidebar-float-glass ${sidebarOpen?.style === 'glass' ? '' : 'solid'}`} />
       <FloatingSidebar />
     </SlidingPanel>
