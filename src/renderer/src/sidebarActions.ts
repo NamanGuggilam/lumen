@@ -65,6 +65,7 @@ export function useSidebarActions(): SidebarActions {
       listArchive: (query) => api.invoke('archive:list', { query }),
       restoreArchived: (ids) => api.invoke('archive:restore', { ids }),
       dismissToast: (id) => api.invoke('toast:dismiss', { id }),
+      importGoogleForTab: (tabId, browser, toastId) => api.invoke('googleImport:forTab', { tabId, browser, toastId }).then(() => {}),
       back: () => api.invoke('tab:back', {}),
       forward: () => api.invoke('tab:forward', {}),
       reload: () => api.invoke('tab:reload', {}),

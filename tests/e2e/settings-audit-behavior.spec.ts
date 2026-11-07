@@ -679,45 +679,6 @@ test('network.autoRetryOffline / offlinePollSeconds control the quiet reconnect'
   await loadWeb(`${A()}/online`)
 })
 
-// ── Google sign-in compatibility ────────────────────────────────────────────
-
-const GOOGLE = 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmail.google.com%2F'
-async function takeover(): Promise<{ took: boolean; opened: string[] }> {
-  return ev(`(w) => {
-    const s = w.signIn()
-    const orig = s.open
-    const opened = []
-    s.open = (_id, url) => opened.push(url)
-    const took = w.maybeCleanSignIn(${JSON.stringify(webId)}, ${JSON.stringify(GOOGLE)})
-    s.open = orig
-    return { took, opened }
-  }`)
-}
-async function signInUA(): Promise<string> {
-  return ev<string>(`(w) => {
-    const s = w.signIn()
-    s.open(${JSON.stringify(webId)}, '${A()}/login?continue=x')
-    const ua = s.webContents().session.getUserAgent()
-    s.close()
-    return ua
-  }`)
-}
-test('advanced.googleSignInCompat / googleSignInMode control the takeover and its identity', async () => {
-  test.setTimeout(90_000)
-  await ensureWebTab()
-  expect(await takeover()).toEqual({ took: true, opened: [GOOGLE] })
-  expect(await signInUA()).toContain('Firefox') // default mode
-  await setSelect('advanced.googleSignInMode', 'chrome')
-  expect(await get('advanced.googleSignInMode')).toBe('chrome')
-  const ua = await signInUA()
-  expect(ua).toContain('Chrome/')
-  expect(ua).not.toContain('Firefox')
-  await setToggle('advanced.googleSignInCompat', false)
-  expect(await takeover()).toEqual({ took: false, opened: [] })
-  await setToggle('advanced.googleSignInCompat', true)
-  expect(await takeover()).toEqual({ took: true, opened: [GOOGLE] })
-})
-
 // ── restore on launch (set last: it changes the next launch) ────────────────
 
 let markerOpen = ''
@@ -759,7 +720,6 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
     'privacy.adblock': true, 'privacy.adblockExceptions': ['127.0.0.1'], 'privacy.doNotTrack': true,
     'downloads.directory': dlDir, 'downloads.askWhereToSave': false,
     'network.autoRetryOffline': false, 'network.offlinePollSeconds': 1,
-    'advanced.googleSignInCompat': true, 'advanced.googleSignInMode': 'chrome',
   }
   for (const [k, v] of Object.entries(expected)) expect(await get(k), k).toEqual(v)
 
@@ -812,11 +772,6 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
   await goOffline('/retry3')
   await sleep(3000)
   expect(await loadErrorKind()).toBe('offline')
-  // google sign-in
-  expect(await takeover()).toEqual({ took: true, opened: [GOOGLE] })
-  const ua = await signInUA()
-  expect(ua).toContain('Chrome/')
-  expect(ua).not.toContain('Firefox')
 
   // leave restoreOnLaunch on again with a marker, for the last relaunch
   await setToggle('tabs.restoreOnLaunch', true)

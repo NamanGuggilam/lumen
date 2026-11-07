@@ -2,7 +2,7 @@
  * Real Google Chrome client hints (pure, unit-tested). One source of truth for BOTH the
  * Sec-CH-UA* request headers and the JS-side navigator.userAgentData, so they cannot disagree.
  */
-import type { Brand, UaDataPayload } from '../../shared/googleIdentity'
+import type { Brand, UaDataPayload } from '../../shared/uaData'
 
 export interface ChromeHintsInput {
   /** process.versions.chrome, e.g. "156.0.8078.75" */

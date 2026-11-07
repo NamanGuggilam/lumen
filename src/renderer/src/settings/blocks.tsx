@@ -13,6 +13,8 @@ import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { parseTheme } from '../../../shared/theme'
 import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
 import { PERSONAL_PROFILE_ID, PROFILE_COLORS, type Profile } from '../../../shared/profiles'
+import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from '../../../shared/googleImport'
+import { GoogleImportRow } from './GoogleImportRow'
 
 const api = () => window.browserAPI
 
@@ -141,10 +143,12 @@ export interface ProfilesViewProps {
   onCreate(name: string, color: string): void
   onUpdate(id: string, patch: { name?: string; color?: string }): void
   onDelete(id: string, eraseData: boolean): void
+  /** Import Google sign-in from Vivaldi / Chrome (omit to hide the row). */
+  googleImport?: { sources: GoogleImportSource[]; onImport(profileId: string, browser: GoogleImportBrowser, sourceProfile: string): Promise<GoogleImportResult>; initial?: GoogleImportResult }
 }
 
 /** Presentational list of profiles (Settings > Spaces and the gallery). */
-export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete }: ProfilesViewProps) {
+export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete, googleImport }: ProfilesViewProps) {
   const [name, setName] = useState('')
   const [colorOpen, setColorOpen] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -173,6 +177,7 @@ export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete }:
                 <IconTrash />
               </button>
             </div>
+            {googleImport && <GoogleImportRow profileName={p.name} sources={googleImport.sources} initialResult={googleImport.initial} onImport={(b, sp) => googleImport.onImport(p.id, b, sp)} />}
             {colorOpen === p.id && <ColorSwatches value={p.color} colors={[...PROFILE_COLORS]} label={`Colour of ${p.name}`} onChange={(c) => onUpdate(p.id, { color: c })} />}
             {deleting === p.id && (
               <div className="st-confirm" role="group" aria-label={`Delete ${p.name}`}>
@@ -203,6 +208,10 @@ export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete }:
 }
 
 export function ProfilesBlock({ profiles, spaces }: { profiles: Profile[]; spaces: Space[] }) {
+  const [sources, setSources] = useState<GoogleImportSource[]>([])
+  useEffect(() => {
+    void api().invoke('googleImport:sources').then(setSources).catch(() => {})
+  }, [])
   return (
     <ProfilesView
       profiles={profiles}
@@ -210,6 +219,7 @@ export function ProfilesBlock({ profiles, spaces }: { profiles: Profile[]; space
       onCreate={(name, color) => void api().invoke('profiles:create', { name, color })}
       onUpdate={(id, patch) => void api().invoke('profiles:update', { id, ...patch })}
       onDelete={(id, eraseData) => void api().invoke('profiles:delete', { id, eraseData })}
+      googleImport={{ sources, onImport: (lumenProfileId, browser, sourceProfile) => api().invoke('googleImport:run', { browser, sourceProfile, lumenProfileId }) }}
     />
   )
 }

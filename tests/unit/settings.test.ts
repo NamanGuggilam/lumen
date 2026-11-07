@@ -74,3 +74,12 @@ describe('v10 → v11', () => {
     expect(loadSettings({ version: 11, panels: { musicServices: ['spotify', 'spotify', 'soundcloud'] } }).panels.musicServices).toEqual(['spotify', 'soundcloud'])
   })
 })
+
+describe('v15 → v16', () => {
+  it('drops the removed Google sign-in compatibility settings', () => {
+    const s = loadSettings({ version: 15, advanced: { googleSignInCompat: true, googleSignInMode: 'firefox' }, privacy: { doNotTrack: true } })
+    expect(s.version).toBe(SETTINGS_VERSION)
+    expect((s as Record<string, unknown>).advanced).toBeUndefined()
+    expect(s.privacy.doNotTrack).toBe(true)
+  })
+})

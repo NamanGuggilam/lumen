@@ -3,6 +3,7 @@ import { SPACE_PALETTE } from '../../../../shared/model'
 import { AppIconPicker, ColorSwatches, FolderRow, Keys, ListEditor, MultiToggle, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
 import { ShortcutRecorder } from '../../settings/controls'
 import { ProfilesView } from '../../settings/blocks'
+import type { GoogleImportSource } from '../../../../shared/googleImport'
 import type { Profile } from '../../../../shared/profiles'
 import type { Space } from '../../../../shared/model'
 import { ThemePreview } from '../../settings/ThemePreview'
@@ -32,11 +33,27 @@ const DEMO_SPACES: Space[] = [
   { id: 'b', name: 'Classes', color: '#2f9e6f', order: 1, createdAt: 0, partition: 'persist:s', profileId: 'school' },
 ]
 
+const DEMO_GOOGLE_SOURCES: GoogleImportSource[] = [
+  { id: 'vivaldi', name: 'Vivaldi', profiles: [{ id: 'Default', name: 'Default', email: 'naman@example.com' }, { id: 'Profile 1', name: 'School' }] },
+  { id: 'chrome', name: 'Chrome', profiles: [{ id: 'Default', name: 'Person 1' }] },
+]
+
 /** Gallery: Settings > Profiles block. */
 export function ProfilesDemo() {
   return (
     <div className="st-card">
-      <ProfilesView profiles={DEMO_PROFILES} spaces={DEMO_SPACES} onCreate={() => {}} onUpdate={() => {}} onDelete={() => {}} />
+      <ProfilesView
+        profiles={DEMO_PROFILES}
+        spaces={DEMO_SPACES}
+        onCreate={() => {}}
+        onUpdate={() => {}}
+        onDelete={() => {}}
+        googleImport={{
+          sources: DEMO_GOOGLE_SOURCES,
+          onImport: () => new Promise(() => {}),
+          initial: { ok: true, imported: 14, email: 'naman@example.com' },
+        }}
+      />
     </div>
   )
 }

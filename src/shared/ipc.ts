@@ -6,6 +6,7 @@ import type { ExtensionInfo, ExtensionPermissionPrompt, ExtensionsUpdate, Instal
 import type { Profile } from './profiles'
 import type { PermissionDecision, PermissionPromptPayload, PromptKind, SitePermission } from './permissions'
 import type { BrowserId, ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
+import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from './googleImport'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -221,6 +222,11 @@ export interface InvokeMap {
   'onboarding:setDefaultBrowser': [void, DefaultBrowserResult]
   /** Marks onboardingDone and closes the welcome tab. */
   'onboarding:finish': [void, void]
+  // ── Import Google sign-in from Vivaldi / Chrome (per Lumen profile) ──
+  'googleImport:sources': [void, GoogleImportSource[]]
+  'googleImport:run': [{ browser: GoogleImportBrowser; sourceProfile: string; lumenProfileId: ID }, GoogleImportResult]
+  /** The block-page card's Import button: into the tab's Space's profile, then load the tab's destination. */
+  'googleImport:forTab': [{ tabId: ID; browser: GoogleImportBrowser; toastId?: string }, GoogleImportResult]
 }
 
 /** Main → renderer push channels. */
@@ -376,6 +382,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'onboarding:import',
   'onboarding:setDefaultBrowser',
   'onboarding:finish',
+  'googleImport:sources',
+  'googleImport:run',
+  'googleImport:forTab',
 ]
 
 export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame']

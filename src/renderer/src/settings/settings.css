@@ -458,3 +458,12 @@
   gap: var(--space-1);
   margin-top: var(--space-2);
 }
+
+.st-google-import {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.st-google-import .st-note {
+  justify-content: flex-start;
+  text-align: left;
+}

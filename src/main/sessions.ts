@@ -2,7 +2,7 @@ import { desktopCapturer, session, webContents, type Session } from 'electron'
 import { AUTO_ALLOW, originOf } from '../shared/permissions'
 import { systemAcceptLanguages } from './compat/languages'
 import type { PermissionManager } from './privacy/permissionManager'
-import { configureSessionUserAgent, installRequestHeaders, type UaPolicy } from './compat/googleSignIn'
+import { configureSessionUserAgent, installRequestHeaders, type UaPolicy } from './compat/requestHeaders'
 
 /** Every configured session (they live for the app's lifetime). */
 const configured = new Set<Session>()

@@ -1,5 +1,12 @@
 # Changelog
 
+## Google sign-in: import from Vivaldi / Chrome (2026-11-07)
+
+- **Removed** the identity-faking code that did not help: Firefox mode, the injected Google identity script (`lumen:identity`), the Google sign-in header rewrite and the clean sign-in takeover. Settings v16 drops `advanced.googleSignInCompat` / `googleSignInMode`.
+- **Kept** one consistent Chrome identity: CDP `Emulation.setUserAgentOverride`, client hints / Accept-CH header pass, DNT/GPC.
+- **New: Settings -> Profiles -> Import Google sign-in.** Reads Google cookies (google.com, youtube.com only) from a Vivaldi or Chrome profile (macOS Keychain prompt) into a Lumen profile. Tabs that land on Google's "not secure" page get a card offering the import and then continue to the original destination.
+
+
 ## Web-platform gaps: languages (2026-11-07)
 
 - `navigator.languages` and `Accept-Language` now follow the macOS preferred languages (read at launch) in every tab, panel, Peek and private Space, plus Lumen's own UI sessions. Chrome-style q-values come from Chromium via the CDP `acceptLanguage` override and the session accept-languages; `src/shared/acceptLanguage.ts` mirrors the format for tests.

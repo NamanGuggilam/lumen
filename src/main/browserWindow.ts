@@ -23,9 +23,9 @@ import { createElectronPanelFactories } from './panels/electronViews'
 import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { WindowPermissions } from './privacy/windowPermissions'
-import { getSession, getUaPolicy } from './sessions'
-import { CleanSignIn } from './signin/cleanSignIn'
-import { firefoxUserAgent, reduceChromeUA } from './compat/userAgent'
+import { getSession } from './sessions'
+import { isGoogleBlockedUrl } from '../shared/googleImport'
+import { offerGoogleImport } from './importers/googleImportService'
 import type { ShortcutDispatcher } from './shortcuts'
 import { DOWNLOADS_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
@@ -191,6 +191,7 @@ export class BrowserWindowController {
         core.model.updateTabMeta(id, patch)
       },
       onVisit: (id, url) => {
+        if (isGoogleBlockedUrl(url)) offerGoogleImport(core, id)
         const typed = this.typedNav.delete(id)
         if (core.isPrivateTab(id)) return // private Spaces never write history
         core.recordVisit(url, core.model.getTab(id)?.title ?? '', typed)
@@ -215,7 +216,6 @@ export class BrowserWindowController {
       },
       attachInput: (wc) => this.wireInput(wc),
       network: () => core.settings.network,
-      onGoogleSignIn: (id, url) => this.maybeCleanSignIn(id, url),
       onPeekIntent: (openerId, intent) => {
         const opener = core.model.getTab(openerId)
         if (!opener || !core.model.getSpace(opener.spaceId)) return false
@@ -1088,53 +1088,6 @@ export class BrowserWindowController {
     return a.pageInset > 0 ? Math.max(0, a.radius - 1) : 0
   }
 
-  // ── clean Google sign-in (a bare session over the page card; see src/main/signin/cleanSignIn.ts) ──
-  private cleanSignIn: CleanSignIn | null = null
-  private signIn(): CleanSignIn {
-    if (!this.cleanSignIn) {
-      this.cleanSignIn = new CleanSignIn({
-        parent: this.win.contentView,
-        preloadPath: join(__dirname, '../preload/media.js'),
-        insertIndex: () => {
-          const kids = this.win.contentView.children
-          const i = kids.indexOf(this.overlay)
-          return i >= 0 ? i : kids.length
-        },
-        rect: () => this.contentRect,
-        radius: () => this.pageRadius,
-        identity: () => this.core.settings.advanced.googleSignInMode,
-        userAgent: (identity) => {
-          const ua = getUaPolicy()
-          return identity === 'firefox' ? firefoxUserAgent(process.platform) : reduceChromeUA(ua?.chromeUA ?? '')
-        },
-        targetSession: (tabId) => this.views.get(tabId)?.wc.session ?? null,
-        onDone: (tabId, url) => {
-          this.core.model.updateTabMeta(tabId, { url })
-          this.views.get(tabId)?.navigate(url)
-        },
-        onOpenTab: (url) => {
-          this.core.model.createTab({ url })
-        },
-        log: (m) => console.log(m),
-      })
-    }
-    return this.cleanSignIn
-  }
-
-  /** The clean sign-in view's webContents id (it may ask for the Firefox identity shape over lumen:identity). */
-  isSignInView(wcId: number): boolean {
-    return this.cleanSignIn?.webContents()?.id === wcId
-  }
-
-  /** Take over a navigation to Google sign-in (compatibility on). Returns true if it did. */
-  maybeCleanSignIn(tabId: ID, url: string): boolean {
-    if (!this.core.settings.advanced.googleSignInCompat) return false
-    const s = this.signIn()
-    if (!s.isEntry(url)) return false
-    s.open(tabId, url)
-    return true
-  }
-
   layout(): void {
     const { width, height } = this.win.getContentBounds()
     const full = { x: 0, y: 0, width, height }
@@ -1154,11 +1107,6 @@ export class BrowserWindowController {
     }
     this.lastDock = dock
     this.views.show(this.paneLayout(), this.pageRadius, anim)
-    if (this.cleanSignIn?.activeTabId) {
-      this.cleanSignIn.setVisible(this.cleanSignIn.activeTabId === this.core.model.activeTabId)
-      this.cleanSignIn.raise()
-      this.cleanSignIn.layout()
-    }
     this.layoutPanel(anim)
     if (this.peekAttached) {
       this.win.contentView.addChildView(this.peekAttached) // always above the overlay's scrim and bar
@@ -1653,8 +1601,6 @@ export class BrowserWindowController {
     if (isInternalUrl(input.trim())) return this.openInternal(internalPageUrl(input))
     const r = resolveInput(input, searchTemplate(this.core.settings))
     const model = this.core.model
-    // Typing a Google sign-in address goes straight to the clean sign-in (never loaded in the tab).
-    if (!opts.newTab && model.activeTabId && this.maybeCleanSignIn(opts.tabId ?? model.activeTabId, r.url)) return
     if (opts.newTab || !model.activeTabId) {
       const tab = model.createTab({ url: r.url })
       this.typedNav.add(tab.id)

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { chromeHints, chromeHintHeaders } from '../../src/main/compat/clientHints'
 import { AcceptChStore, isPotentiallyTrustworthy, parseAcceptCH, withChromeHints } from '../../src/main/compat/hintsPolicy'
 import { cdpUserAgentMetadata } from '../../src/main/compat/uaOverride'
-import { resolveIdentity } from '../../src/main/compat/identity'
 
 const hints = chromeHints({ chromeVersion: '156.0.8078.75', platform: 'darwin', arch: 'arm64', platformVersion: '27.0.1' })
 const all = chromeHintHeaders(hints)
@@ -90,16 +89,5 @@ describe('cdpUserAgentMetadata', () => {
     expect(m.brands).toEqual(hints.brands)
     expect(m.fullVersionList).toEqual(hints.fullVersionList)
     expect(m).toMatchObject({ platform: 'macOS', platformVersion: '27.0.1', architecture: 'arm', bitness: '64', mobile: false, model: '', wow64: false, fullVersion: '156.0.8078.75' })
-  })
-})
-
-describe('resolveIdentity with the native Chrome identity', () => {
-  const base = { frameUrl: 'https://accounts.google.com/signin', compat: true, chromeUA: 'Mozilla/5.0 Chrome/156.0.0.0 Safari/537.36', hints, platform: 'darwin' }
-  it('injects nothing in Chrome mode (native NavigatorUAData is already right)', () => {
-    expect(resolveIdentity({ ...base, mode: 'chrome', nativeChrome: true })).toBeNull()
-    expect(resolveIdentity({ ...base, mode: 'chrome', nativeChrome: false })?.mode).toBe('chrome')
-  })
-  it('still injects Firefox mode', () => {
-    expect(resolveIdentity({ ...base, mode: 'firefox', nativeChrome: true })?.mode).toBe('firefox')
   })
 })
