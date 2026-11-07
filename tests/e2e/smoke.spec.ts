@@ -19,6 +19,13 @@ test.beforeAll(async () => {
     },
   })
   await expect.poll(() => tabTitle(), { timeout: 20_000 }).toBe('Fixture')
+  // Pin the edge controller's cursor mid-window: the owner's real mouse near the window edge would
+  // otherwise prime (show off-screen) the overlay and make "overlay hidden" assertions flaky.
+  await app.evaluate(() => {
+    const w = (globalThis as any).__lumen.focused()
+    const b = w.win.getContentBounds()
+    w.testCursor = { x: Math.round(b.width / 2), y: Math.round(b.height / 2) }
+  })
   await app.evaluate(({ app }) => app.focus({ steal: true }))
   await app.evaluate(() => (globalThis as any).__lumen.focused().win.focus())
 })
