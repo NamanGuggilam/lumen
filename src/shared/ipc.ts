@@ -1,6 +1,7 @@
 import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
+import type { ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -60,7 +61,7 @@ export interface InvokeMap {
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
   'tab:mute': [{ tabId: ID; muted: boolean }, void]
-  'space:create': [{ name: string; color: string; icon?: string; private?: boolean }, void]
+  'space:create': [{ name: string; color: string; icon?: string; private?: boolean; activate?: boolean }, void]
   'space:update': [{ spaceId: ID; name?: string; color?: string; icon?: string | null }, void]
   'space:delete': [{ spaceId: ID }, void]
   'space:activate': [{ spaceId: ID }, void]
@@ -128,6 +129,13 @@ export interface InvokeMap {
   'command:run': [{ id: CommandId }, void]
   'clipboard:writeText': [{ text: string }, void]
   'window:control': [{ action: 'minimize' | 'maximize' | 'close' }, void]
+  // ── First-run onboarding + Chrome import (Phase 6) ──
+  'onboarding:info': [void, OnboardingInfo]
+  'onboarding:importChrome': [{ profileId: string; bookmarks: boolean; history: boolean }, ChromeImportResult]
+  /** Packaged builds only; reports what the OS actually did. */
+  'onboarding:setDefaultBrowser': [void, DefaultBrowserResult]
+  /** Marks onboardingDone and closes the welcome tab. */
+  'onboarding:finish': [void, void]
 }
 
 /** Main → renderer push channels. */
@@ -223,6 +231,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'command:run',
   'clipboard:writeText',
   'window:control',
+  'onboarding:info',
+  'onboarding:importChrome',
+  'onboarding:setDefaultBrowser',
+  'onboarding:finish',
 ]
 
 export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index']

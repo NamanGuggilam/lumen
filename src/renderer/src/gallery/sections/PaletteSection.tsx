@@ -64,6 +64,15 @@ const typed: PaletteResults = {
       ],
     },
     {
+      section: 'bookmarks',
+      items: [
+        item('b1', 'bookmarks', 'Kerr metric (Wikipedia)', {
+          subtitle: 'Bookmarks bar / Physics · en.wikipedia.org/wiki/Kerr_metric',
+          titleMatches: [[0, 4]],
+        }),
+      ],
+    },
+    {
       section: 'history',
       items: [
         item('h1', 'history', 'Roy Kerr and the rotating black hole', { subtitle: 'quantamagazine.org/kerr', faviconUrl: fav(40), titleMatches: [[4, 8]] }),

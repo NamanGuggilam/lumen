@@ -1,6 +1,6 @@
 import BetterSqlite3, { type Database } from 'better-sqlite3'
 import { runMigrations } from './migrations'
-import { ArchivedRepo, FoldersRepo, HistoryRepo, KvRepo, SpacesRepo, TabsRepo } from './repos'
+import { ArchivedRepo, BookmarksRepo, FoldersRepo, HistoryRepo, KvRepo, SpacesRepo, TabsRepo } from './repos'
 
 export interface Db {
   raw: Database
@@ -9,6 +9,7 @@ export interface Db {
   tabs: TabsRepo
   archived: ArchivedRepo
   history: HistoryRepo
+  bookmarks: BookmarksRepo
   kv: KvRepo
   close(): void
 }
@@ -34,6 +35,7 @@ export function openDatabase(path: string | ':memory:'): Db {
     tabs: new TabsRepo(raw, spaces, folders),
     archived: new ArchivedRepo(raw),
     history: new HistoryRepo(raw),
+    bookmarks: new BookmarksRepo(raw),
     kv: new KvRepo(raw),
     close: () => raw.close(),
   }

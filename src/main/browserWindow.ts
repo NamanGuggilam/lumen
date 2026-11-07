@@ -1241,14 +1241,14 @@ export class BrowserWindowController {
   /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
   openSettings(): void {
     const m = this.core.model
-    const existing = m.tabs.find((t) => isInternalUrl(t.url))
+    const existing = m.tabs.find((t) => t.url === SETTINGS_URL)
     if (existing) return m.activateTab(existing.id)
     m.createTab({ url: SETTINGS_URL })
   }
 
   navigate(input: string, opts: { newTab?: boolean; tabId?: ID } = {}): void {
     // lumen:// pages only ever open in their own privileged view, never inside a web tab.
-    if (isInternalUrl(input.trim())) return this.openSettings()
+    if (isInternalUrl(input.trim())) return this.openSettings() // lumen://welcome is opened by main only
     const r = resolveInput(input, searchTemplate(this.core.settings))
     const model = this.core.model
     if (opts.newTab || !model.activeTabId) {

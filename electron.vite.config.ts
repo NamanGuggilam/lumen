@@ -25,6 +25,7 @@ export default defineConfig({
           gallery: resolve(__dirname, 'src/renderer/gallery.html'),
           panel: resolve(__dirname, 'src/renderer/panel.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
+          onboarding: resolve(__dirname, 'src/renderer/onboarding.html'),
         },
       },
     },

@@ -10,7 +10,7 @@ export function isInternalUrl(url: string): boolean {
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 function loadInternalPage(wc: Electron.WebContents, url: string): void {
   const page = url.replace(/^lumen:\/\//i, '').split(/[/?#]/)[0] || 'settings'
-  const name = page === 'settings' ? 'settings' : 'settings' // only Settings exists today
+  const name = page === 'welcome' ? 'onboarding' : 'settings'
   if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html`).catch(() => {})
   else void wc.loadFile(join(__dirname, `../renderer/${name}.html`)).catch(() => {})
 }

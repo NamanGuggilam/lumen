@@ -421,6 +421,109 @@ export class HistoryRepo {
   clear(): void {
     this.q.get('DELETE FROM history').run()
   }
+
+  /**
+   * Bulk import (Chrome). Idempotent: an existing URL keeps the larger counts and the later visit
+   * instead of doubling them. Visits are stored only for rows that are new. Returns rows touched.
+   */
+  importMany(
+    rows: { url: string; title: string; visitCount: number; typedCount: number; lastVisitAt: number; visits: { at: number; typed: boolean }[] }[],
+    now: number,
+  ): number {
+    return this.db.transaction(() => {
+      let n = 0
+      const find = this.q.get('SELECT id FROM history WHERE url = ?')
+      const upsert = this.q.get(
+        `INSERT INTO history (url, title, visit_count, typed_count, last_visit_at, frecency)
+        VALUES (@url, @title, @visits, @typed, @last, @frecency)
+        ON CONFLICT(url) DO UPDATE SET
+          title = CASE WHEN history.title = '' THEN excluded.title ELSE history.title END,
+          visit_count = MAX(history.visit_count, excluded.visit_count),
+          typed_count = MAX(history.typed_count, excluded.typed_count),
+          last_visit_at = MAX(history.last_visit_at, excluded.last_visit_at),
+          frecency = MAX(history.frecency, excluded.frecency)`,
+      )
+      const addVisit = this.q.get('INSERT INTO visits (history_id, visited_at, typed) VALUES (?, ?, ?)')
+      for (const r of rows) {
+        const existed = find.get(r.url) !== undefined
+        const frecency = frecencyScore(r.visits, now, r.visitCount)
+        upsert.run({ url: r.url, title: r.title, visits: r.visitCount, typed: r.typedCount, last: r.lastVisitAt, frecency })
+        if (!existed) {
+          const id = (find.get(r.url) as { id: number }).id
+          for (const v of r.visits) addVisit.run(id, v.at, num(v.typed))
+        }
+        n++
+      }
+      return n
+    })()
+  }
+}
+
+// ---------- Bookmarks ----------
+
+export interface BookmarkRow {
+  id: string
+  parentId: string | null
+  kind: 'url' | 'folder'
+  title: string
+  url: string | null
+  order: number
+  addedAt: number
+  source: string
+}
+
+interface BookmarkDbRow {
+  id: string
+  parent_id: string | null
+  kind: 'url' | 'folder'
+  title: string
+  url: string | null
+  sort_order: number
+  added_at: number
+  source: string
+}
+
+export class BookmarksRepo {
+  private q: Stmts
+  constructor(private db: Database) {
+    this.q = new Stmts(db)
+  }
+
+  all(): BookmarkRow[] {
+    return (this.q.get('SELECT * FROM bookmarks ORDER BY parent_id, sort_order, added_at').all() as BookmarkDbRow[]).map((r) => ({
+      id: r.id,
+      parentId: r.parent_id,
+      kind: r.kind,
+      title: r.title,
+      url: r.url,
+      order: r.sort_order,
+      addedAt: r.added_at,
+      source: r.source,
+    }))
+  }
+
+  count(): { bookmarks: number; folders: number } {
+    const rows = this.q.get('SELECT kind, COUNT(*) AS n FROM bookmarks GROUP BY kind').all() as { kind: string; n: number }[]
+    const get = (k: string) => rows.find((r) => r.kind === k)?.n ?? 0
+    return { bookmarks: get('url'), folders: get('folder') }
+  }
+
+  /** Insert or refresh rows by id (re-importing the same Chrome profile does not duplicate). */
+  upsertMany(rows: BookmarkRow[]): void {
+    const stmt = this.q.get(
+      `INSERT INTO bookmarks (id, parent_id, kind, title, url, sort_order, added_at, source)
+      VALUES (@id, @parentId, @kind, @title, @url, @order, @addedAt, @source)
+      ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, kind=excluded.kind, title=excluded.title,
+        url=excluded.url, sort_order=excluded.sort_order, added_at=excluded.added_at, source=excluded.source`,
+    )
+    this.db.transaction(() => {
+      for (const r of rows) stmt.run(r)
+    })()
+  }
+
+  clear(): void {
+    this.q.get('DELETE FROM bookmarks').run()
+  }
 }
 
 // ---------- KV ----------

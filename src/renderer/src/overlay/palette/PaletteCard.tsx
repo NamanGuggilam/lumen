@@ -10,7 +10,7 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Rect } from '../../../../shared/ipc'
 import type { PaletteItem, PaletteResults, PaletteSection } from '../../../../shared/palette'
-import { IconArchive, IconCommand, IconEnter, IconGlobe, IconHistory, IconSearch, IconUndo } from '../../icons'
+import { IconArchive, IconBookmark, IconCommand, IconEnter, IconGlobe, IconHistory, IconSearch, IconUndo } from '../../icons'
 import { flattenResults, highlightSegments, initNav, navReduce, reconcileNav, shortcutKeys, type NavRow, type RowGroup } from './nav'
 import './palette.css'
 
@@ -34,6 +34,7 @@ export interface PaletteCardProps {
 
 const SECTION_LABEL: Record<PaletteSection, string> = {
   tabs: 'Tabs',
+  bookmarks: 'Bookmarks',
   history: 'History',
   archived: 'Archived',
   actions: 'Actions',
@@ -264,6 +265,8 @@ function FallbackIcon({ row }: { row: NavRow }) {
   const a = row.item.action.kind
   if (row.group === 'top') return a === 'go' ? <IconGlobe /> : <IconSearch />
   switch (row.group) {
+    case 'bookmarks':
+      return <IconBookmark />
     case 'history':
       return <IconHistory />
     case 'archived':
