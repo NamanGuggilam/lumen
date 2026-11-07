@@ -8,7 +8,8 @@ import { PaletteHost } from './PaletteHost'
 import { PermissionPrompt } from './PermissionPrompt'
 import type { PermissionPromptPayload } from '../../../shared/permissions'
 import { ToastCard } from '../chrome/sidebar/Toasts'
-import { IconCheck, IconCopy } from '../icons'
+import { IconCheck, IconCopy, IconShield } from '../icons'
+import { SiteInfoPopover } from './SiteInfo'
 import { useSidebarActions } from '../sidebarActions'
 import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
@@ -82,6 +83,7 @@ function OverlayBody({ open, snap, prompt }: { open: OverlayShowPayload; snap: O
         <div className="scrim" onMouseDown={close} />
       </div>
       {open.kind === 'url' && <UrlBar key={open.seq} payload={open} glass={glass} onClose={close} />}
+      {open.kind === 'siteinfo' && <SiteInfoStandalone payload={open} onClose={close} />}
       {open.kind === 'palette' && <PaletteHost key={open.seq} payload={open} glass={glass} onClose={close} />}
     </div>
   )
@@ -97,6 +99,7 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
     }
   })
   const [copied, setCopied] = useState(false)
+  const [siteInfo, setSiteInfo] = useState(false)
   const r = payload.contentRect
 
   useEffect(() => {
@@ -121,6 +124,25 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
         onClose()
       }}
     >
+      {payload.mode === 'navigate' && (
+        <div className="urlbar-shield-wrap">
+          <button
+            type="button"
+            className="icon-btn"
+            title="Site info"
+            aria-label="Site info"
+            aria-expanded={siteInfo}
+            onClick={() => setSiteInfo((o) => !o)}
+          >
+            <IconShield />
+          </button>
+          {siteInfo && (
+            <div className="siteinfo-pop">
+              <SiteInfoPopover onClose={() => setSiteInfo(false)} />
+            </div>
+          )}
+        </div>
+      )}
       <input
         ref={input}
         className="urlbar-input"
@@ -143,6 +165,18 @@ function UrlBar({ payload, glass, onClose }: { payload: OverlayShowPayload; glas
         </button>
       )}
     </form>
+  )
+}
+
+/** Site info opened from the sidebar button: the same popover, anchored to the page area on the sidebar's side. */
+function SiteInfoStandalone({ payload, onClose }: { payload: OverlayShowPayload; onClose: () => void }) {
+  const side = useUi((s) => s.state?.settings.sidebar.side ?? 'left')
+  const r = payload.contentRect
+  const pos = side === 'left' ? { left: r.x, top: r.y } : { right: window.innerWidth - (r.x + r.width), top: r.y }
+  return (
+    <div className="siteinfo-standalone" style={pos} onMouseDown={(e) => e.stopPropagation()}>
+      <SiteInfoPopover onClose={onClose} />
+    </div>
   )
 }
 

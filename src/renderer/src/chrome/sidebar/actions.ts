@@ -87,6 +87,8 @@ export interface SidebarActions {
   forward(): Maybe<void>
   reload(): Maybe<void>
   stop(): Maybe<void>
+  /** Site-info popover (blocked count, per-site ad blocking) for the active tab. */
+  openSiteInfo(): Maybe<void>
 
   setSidebarWidth(width: number): Maybe<void>
   windowControl(action: WindowAction): Maybe<void>

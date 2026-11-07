@@ -8,6 +8,7 @@ import { getUaPolicy } from './sessions'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
 import { chromeInfo, runChromeImport } from './importers'
 import { WELCOME_URL } from '../shared/onboarding'
+import { buildSiteInfo, withBlocking } from './privacy/siteInfo'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import type { BrowserWindowController } from './browserWindow'
 import type { AppCore } from './core'
@@ -86,6 +87,10 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'panels:rename': z.object({ id, title: z.string().trim().min(1).max(100) }),
   'panels:remove': z.object({ id }),
   'panels:reorder': z.object({ ids: z.array(id).max(100) }),
+  'siteinfo:get': z.object({ tabId: id.optional() }),
+  'siteinfo:setBlocking': z.object({ tabId: id.optional(), block: z.boolean() }),
+  'siteinfo:open': z.undefined(),
+  'settings:openSection': z.object({ section: z.enum(['general', 'appearance', 'sidebars', 'tabs', 'spaces', 'rightPanel', 'shortcuts', 'privacy', 'advanced']) }),
   'adblock:status': z.undefined(),
   'permissions:list': z.undefined(),
   'permissions:set': z.object({ origin: z.string().max(2048), permission: z.enum(PROMPT_KINDS), decision: z.enum(['allow', 'deny']) }),
@@ -179,7 +184,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     core.model.updateSpace(spaceId, { ...rest, ...(icon !== undefined ? { icon: icon || null } : {}) })
   },
   'space:delete': ({ core }, p) => {
-    core.model.deleteSpace(p.spaceId)
+    core.deleteSpace(p.spaceId)
   },
   'space:activate': ({ core }, p) => core.model.activateSpace(p.spaceId),
   'space:reorder': ({ core }, p) => core.model.reorderSpaces(p.spaceIds),
@@ -225,6 +230,18 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'panels:rename': ({ w }, p) => w.panels.rename(p.id, p.title),
   'panels:remove': ({ w }, p) => w.panels.remove(p.id),
   'panels:reorder': ({ w }, p) => w.panels.reorder(p.ids),
+  'siteinfo:get': (ctx, p) => siteInfo(ctx, p.tabId),
+  'siteinfo:setBlocking': (ctx, p) => {
+    const { w, core } = ctx
+    const tab = core.model.getTab(p.tabId ?? core.model.activeTabId ?? '')
+    const info = siteInfo(ctx, tab?.id)
+    if (!tab || !info.supported) return info
+    core.setSettings({ privacy: { adblockExceptions: withBlocking(core.settings.privacy.adblockExceptions, info.host, p.block) } })
+    w.reload(tab.id) // takes effect on the next load; blocked content only goes away with a fresh page
+    return siteInfo(ctx, tab.id)
+  },
+  'siteinfo:open': ({ w }) => w.openOverlay('siteinfo'),
+  'settings:openSection': ({ w }, p) => w.openSettings(p.section),
   'adblock:status': ({ core }) => privacy?.adblockStatus() ?? { enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 },
   'permissions:list': () => privacy?.listPermissions() ?? [],
   'permissions:set': (_c, p) => privacy?.setPermission(p.origin, p.permission, p.decision),
@@ -304,7 +321,19 @@ function setDefaultBrowser(): import('../shared/onboarding').DefaultBrowserResul
   }
 }
 
+function siteInfo({ w, core }: Ctx, tabId?: string): InvokeMap['siteinfo:get'][1] {
+  const tab = core.model.getTab(tabId ?? core.model.activeTabId ?? '')
+  const wcId = tab ? w.liveOrActive(tab.id)?.wc.id : undefined
+  return buildSiteInfo({
+    url: tab?.url ?? '',
+    blocked: wcId !== undefined ? (privacy?.blockedOnPage(wcId) ?? 0) : 0,
+    adblockEnabled: core.settings.privacy.adblock,
+    exceptions: core.settings.privacy.adblockExceptions,
+  })
+}
+
 export interface PrivacyHandlers {
+  blockedOnPage(webContentsId: number): number
   adblockStatus(): { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }
   clearData(opts: InvokeMap['data:clear'][0]): Promise<void>
   chooseDirectory(w: BrowserWindowController): Promise<string | null>

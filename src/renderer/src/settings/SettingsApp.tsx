@@ -66,14 +66,26 @@ function orderFor(category: CategoryId, entries: Entry[]): Entry[] {
   return [...entries.filter((e) => e.id === lead), ...entries.filter((e) => e.id !== lead)]
 }
 
+function categoryFromHash(): CategoryId {
+  const id = window.location.hash.replace(/^#/, '')
+  return CATEGORIES.find((c) => c.id === id)?.id ?? 'general'
+}
+
 export function SettingsApp() {
   const state = useUi((s) => s.state)
   useTheme()
-  const [category, setCategory] = useState<CategoryId>('general')
+  const [category, setCategory] = useState<CategoryId>(categoryFromHash)
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({})
   const platform = window.browserAPI.platform
+
+  // lumen://settings#privacy: other parts of the app deep-link to a category.
+  useEffect(() => {
+    const onHash = () => setCategory(categoryFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   useEffect(() => {
     document.title = 'Settings'

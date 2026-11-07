@@ -19,6 +19,8 @@ import {
   ExternalLink,
   History,
   Settings,
+  Shield,
+  ShieldOff,
   ChevronDown,
   ChevronUp,
   Search,
@@ -76,6 +78,8 @@ export const IconDown = make(ChevronDown)
 export const IconTrash = make(Trash2)
 export const IconUndo = make(Undo2)
 export const IconSettings = make(Settings)
+export const IconShield = make(Shield)
+export const IconShieldOff = make(ShieldOff)
 export const IconHistory = make(History)
 export const IconBookmark = make(Bookmark)
 export const IconCommand = make(Command)

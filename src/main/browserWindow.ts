@@ -178,9 +178,10 @@ export class BrowserWindowController {
       },
       onVisit: (id, url) => {
         const typed = this.typedNav.delete(id)
+        if (core.isPrivateTab(id)) return // private Spaces never write history
         core.recordVisit(url, core.model.getTab(id)?.title ?? '', typed)
       },
-      onTitle: (_id, url, title) => core.updateHistoryTitle(url, title),
+      onTitle: (id, url, title) => !core.isPrivateTab(id) && core.updateHistoryTitle(url, title),
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
         core.model.createTab({ spaceId: opener?.spaceId, url, activate: disposition !== 'background-tab' })
@@ -1283,13 +1284,25 @@ export class BrowserWindowController {
     this.send(this.overlay, 'palette:index', index)
   }
 
-  /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
-  openSettings(): void {
-    this.openInternal(SETTINGS_URL)
+  /** Open Settings (optionally at a category: "privacy" → lumen://settings#privacy), reusing an open Settings tab. */
+  openSettings(section?: string): void {
+    const m = this.core.model
+    const url = section ? `${SETTINGS_URL}#${section}` : SETTINGS_URL
+    // Exact Settings match (the hash may differ); never another internal page like downloads or welcome.
+    const existing = m.tabs.find((t) => t.url === SETTINGS_URL || t.url.startsWith(`${SETTINGS_URL}#`))
+    if (existing) {
+      if (section) {
+        m.updateTabMeta(existing.id, { url })
+        void this.views.get(existing.id)?.wc.executeJavaScript(`location.hash = ${JSON.stringify(section)}`).catch(() => {})
+      }
+      return m.activateTab(existing.id)
+    }
+    m.createTab({ url })
   }
 
   /** Focus the open lumen:// page tab with this exact URL (any Space), else open it in the current Space. */
   openInternal(url: string): void {
+    if (url === SETTINGS_URL) return this.openSettings() // its tab URL may carry a #section
     const m = this.core.model
     const existing = m.tabs.find((t) => t.url === url)
     if (existing) return m.activateTab(existing.id)

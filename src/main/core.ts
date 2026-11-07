@@ -11,6 +11,7 @@ import {
   buildArchiveToast,
   selectTabsToArchive,
 } from './model'
+import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
 
 const ARCHIVE_CHECK_MS = 5 * 60_000
@@ -43,6 +44,7 @@ export class AppCore {
 
   constructor(private readonly opts: CoreOptions) {
     this.db = openDatabase(join(opts.userDataDir, 'lumen.db'))
+    purgeStoredPrivate(this.db.raw) // private Spaces never survive a restart (and older builds stored them)
     this.settings = this.db.kv.getSettings()
     const now = Date.now()
     this.session = this.db.kv.getWindowSession() ?? {
@@ -153,7 +155,7 @@ export class AppCore {
     })
     if (ids.length === 0) return []
     const archived = archiveTabs(this.model, ids, 'auto')
-    this.db.archived.add(archived)
+    this.storeArchived(archived)
     const toast = buildArchiveToast(archived)
     if (toast) this.pushToast(toast)
     this.flush()
@@ -168,10 +170,46 @@ export class AppCore {
 
   archiveNow(ids: ID[]): void {
     const archived = archiveTabs(this.model, ids, 'manual')
-    this.db.archived.add(archived)
+    this.storeArchived(archived)
     for (const a of archived) this.dismissed.push({ kind: 'done', id: a.id })
     this.dismissed = this.dismissed.slice(-25)
     this.flush()
+  }
+
+  /** Private Spaces keep their Done list in memory only; everything else goes to SQLite. */
+  private readonly privateArchive = new PrivateArchive()
+  private storeArchived(archived: ArchivedTab[]): void {
+    const priv = this.privateSpaceIds()
+    this.privateArchive.add(archived.filter((a) => priv.has(a.spaceId)))
+    this.db.archived.add(archived.filter((a) => !priv.has(a.spaceId)))
+  }
+
+  privateSpaceIds(): Set<ID> {
+    return new Set(this.model.spaces.filter((s) => s.private).map((s) => s.id))
+  }
+
+  isPrivateTab(id: ID): boolean {
+    const t = this.model.getTab(id)
+    return !!t && !!this.model.getSpace(t.spaceId)?.private
+  }
+
+  private privateRemovedListeners = new Set<(partition: string) => void>()
+  /** A private Space was deleted: the caller wipes its in-memory partition. */
+  onPrivateSpaceRemoved(l: (partition: string) => void): void {
+    this.privateRemovedListeners.add(l)
+  }
+
+  /** Delete a Space; a private one also loses its in-memory Done list and its partition's data. */
+  deleteSpace(id: ID): { tabIds: ID[] } {
+    const space = this.model.getSpace(id)
+    const r = this.model.deleteSpace(id)
+    if (space?.private) {
+      this.privateArchive.dropSpace(id)
+      this.dismissed = this.dismissed.filter((d) => !r.tabIds.includes(d.id))
+      for (const l of this.privateRemovedListeners) l(space.partition)
+    }
+    this.flush()
+    return r
   }
 
   /** Discard a tab (not archived). Throws ModelError('locked') for locked tabs. */
@@ -191,7 +229,7 @@ export class AppCore {
   /** Archive search for the sidebar's Archive popover: newest first, filtered by title/URL. */
   listArchive(query?: string): ArchivedTab[] {
     const q = query?.trim().toLowerCase()
-    const rows = this.db.archived.list({ limit: q ? 2000 : 200 })
+    const rows = [...this.privateArchive.list(), ...this.db.archived.list({ limit: q ? 2000 : 200 })].sort((a, b) => b.archivedAt - a.archivedAt)
     return (q ? rows.filter((r) => r.title.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)) : rows).slice(0, 200)
   }
 
@@ -203,12 +241,12 @@ export class AppCore {
 
   restoreArchived(ids: ID[]): void {
     const wanted = new Set(ids)
-    const rows = this.db.archived.list({ limit: 10_000 }).filter((a) => wanted.has(a.id))
+    const rows = [...this.privateArchive.take(ids), ...this.db.archived.list({ limit: 10_000 }).filter((a) => wanted.has(a.id))]
     for (const a of rows) {
       if (!this.model.getSpace(a.spaceId)) continue
       this.model.restoreArchived(a) // a.parentId (if any) puts it back as the last child of its old parent
     }
-    this.db.archived.remove(rows.map((r) => r.id))
+    this.db.archived.remove(rows.map((r) => r.id)) // private rows were never in SQLite; removing is a no-op
     this.toasts = this.toasts.filter((t) => !t.archivedIds.some((id) => wanted.has(id)))
     this.flush()
     this.emit()
@@ -349,13 +387,17 @@ export class AppCore {
 
   flush(): void {
     this.persistQueued = false
-    if (this.model.hasPendingChanges()) this.db.tabs.applyChanges(this.model.drainChanges())
-    this.db.kv.setClosedStack([...this.model.closedStack])
-    this.db.kv.setWindowSession({
-      ...this.session,
-      activeSpaceId: this.model.activeSpaceId,
-      activeTabBySpace: { ...this.model.activeTabBySpace },
-    })
+    const priv = this.privateSpaceIds()
+    if (this.model.hasPendingChanges()) this.db.tabs.applyChanges(scrubChanges(this.model.drainChanges(), priv))
+    this.db.kv.setClosedStack(scrubTabs([...this.model.closedStack], priv))
+    const firstNormal = this.model.spaces.find((s) => !s.private && s.kind !== 'inbox')?.id ?? null
+    this.db.kv.setWindowSession(
+      scrubSession(
+        { ...this.session, activeSpaceId: this.model.activeSpaceId, activeTabBySpace: { ...this.model.activeTabBySpace } },
+        priv,
+        firstNormal,
+      ),
+    )
   }
 
   /** Clean shutdown: the focused tab was looked at until now; record when we closed. */

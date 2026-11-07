@@ -16,7 +16,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -36,6 +36,19 @@ export interface OverlaySnapshot {
   seq: number
   dataUrl: string
   rect: Rect
+}
+
+/** What the site-info popover shows for a tab. `supported` is false for pages without a web host (lumen://, data:, blank). */
+export interface SiteInfo {
+  supported: boolean
+  host: string
+  secure: boolean
+  /** Requests the ad blocker stopped on the current page (resets on each new page). */
+  blocked: number
+  /** The global Settings → Privacy switch. */
+  adblockEnabled: boolean
+  /** True when this site is in the exceptions list (blocking off here). */
+  allowed: boolean
 }
 
 /** Renderer → main request/response channels: [payload, result]. */
@@ -109,6 +122,14 @@ export interface InvokeMap {
   'panels:rename': [{ id: ID; title: string }, void]
   'panels:remove': [{ id: ID }, void]
   'panels:reorder': [{ ids: ID[] }, void]
+  /** Site-info popover data for a tab (default: active). */
+  'siteinfo:get': [{ tabId?: ID }, SiteInfo]
+  /** Turn blocking on/off for the tab's site (edits privacy.adblockExceptions) and reload the tab. */
+  'siteinfo:setBlocking': [{ tabId?: ID; block: boolean }, SiteInfo]
+  /** Open the site-info popover for the active tab in the overlay layer (sidebar button). */
+  'siteinfo:open': [void, void]
+  /** Open Settings on a category (e.g. 'privacy'). */
+  'settings:openSection': [{ section: string }, void]
   'adblock:status': [void, { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }]
   /** Remembered per-site permission decisions (persistent Spaces only). */
   'permissions:list': [void, SitePermission[]]
@@ -241,6 +262,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'panels:rename',
   'panels:remove',
   'panels:reorder',
+  'siteinfo:get',
+  'siteinfo:setBlocking',
+  'siteinfo:open',
+  'settings:openSection',
   'adblock:status',
   'permissions:list',
   'permissions:set',

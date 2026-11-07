@@ -1,0 +1,72 @@
+/* Site-info popover. Tokens only; fades in with the shared motion tokens. */
+.siteinfo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: calc(var(--space-8) * 7);
+  padding: var(--space-4);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  animation: siteinfo-in var(--dur) var(--ease);
+}
+.siteinfo-head,
+.siteinfo-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.siteinfo-host {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.siteinfo-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--text-secondary);
+}
+.siteinfo-line {
+  color: var(--text-secondary);
+}
+.siteinfo-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.siteinfo-note {
+  margin: 0;
+  color: var(--text-tertiary);
+}
+.siteinfo-manage {
+  align-self: flex-start;
+}
+/* Placement: under the URL bar's shield button, or (sidebar button) under the top of the page area. */
+.urlbar-shield-wrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.siteinfo-pop {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 5;
+}
+.siteinfo-standalone {
+  position: absolute;
+  margin: var(--space-3);
+}
+@keyframes siteinfo-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--nudge));
+  }
+}
