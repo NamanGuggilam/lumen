@@ -5,8 +5,11 @@ import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent } from './compat/userAgent'
 import { chromeHints } from './compat/clientHints'
-import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, listPermissions } from './privacy'
-import { getSession, refreshRequestHeaders, setSessionHooks, setUaPolicy } from './sessions'
+import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads } from './privacy'
+import { PermissionStore } from './privacy/permissions'
+import { PermissionManager } from './privacy/permissionManager'
+import { originOf } from '../shared/permissions'
+import { getSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
@@ -125,6 +128,8 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+  const permissionStore = new PermissionStore(core.db.raw)
+  setPermissionManager(new PermissionManager(permissionStore, (wcId) => [...windows].map((w) => w.permissions).find((p) => p.ownsContents(wcId)) ?? null))
 
   // Download list: SQLite for persistent partitions, memory only for private Spaces.
   downloads = new DownloadManager({
@@ -180,7 +185,12 @@ void app.whenReady().then(async () => {
         core.historyChanged()
       }),
     chooseDirectory: (w) => chooseDirectory(w.win as unknown as Electron.BrowserWindow, core.settings.downloads.directory || undefined),
-    listPermissions: () => listPermissions(),
+    listPermissions: () => permissionStore.list(),
+    setPermission: (origin, permission, decision) => {
+      if (originOf(origin) === origin) permissionStore.set(origin, permission, decision)
+    },
+    removePermission: (origin, permission) => permissionStore.remove(origin, permission),
+    clearPermissions: () => permissionStore.clear(),
   }, {
     index: () => palette.get(),
     suggest: (query) => suggestions.suggest(query),

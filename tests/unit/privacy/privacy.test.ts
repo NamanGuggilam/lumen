@@ -8,7 +8,6 @@ import { clearBrowsingData, rangeStart } from '../../../src/main/privacy/clearDa
 import { ContentBlocker, type RequestDetails } from '../../../src/main/privacy/contentBlocker'
 import { sanitizeFilename, splitExtension, uniqueFilename } from '../../../src/main/privacy/downloads'
 import { exceptionFilters, hostMatchesException, normalizeExceptions, normalizeHost } from '../../../src/main/privacy/hosts'
-import { listPermissions } from '../../../src/main/privacy/permissions'
 
 describe('hosts', () => {
   it('normalizes', () => {
@@ -181,8 +180,4 @@ describe('ContentBlocker disk cache', () => {
     expect(c.status().error).toMatch(/Using cached/)
     rmSync(dir, { recursive: true, force: true })
   })
-})
-
-describe('permissions', () => {
-  it('is empty until Phase 6', () => expect(listPermissions()).toEqual([]))
 })

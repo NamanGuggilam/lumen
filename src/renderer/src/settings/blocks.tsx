@@ -10,6 +10,7 @@ import type { SectionId } from './registry'
 import { ThemePreview } from './ThemePreview'
 import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { parseTheme } from '../../../shared/theme'
+import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
 
 const api = () => window.browserAPI
 
@@ -198,20 +199,41 @@ export function AdblockStatus({ settings }: { settings: Settings }) {
 }
 
 export function PermissionsBlock() {
-  const list = useAsync(() => api().invoke('permissions:list'), [])
-  if (list && list.length > 0)
-    return (
-      <div className="st-items">
-        {list.map((p, i) => (
-          <div key={i} className="st-item st-item-main">
-            <span className="st-grow">{p.origin}</span>
-            <span className="st-dim">{p.permission}</span>
-            <span className="st-badge">{p.decision === 'allow' ? 'Allowed' : 'Blocked'}</span>
-          </div>
-        ))}
+  const [rev, setRev] = useState(0)
+  const list = useAsync(() => api().invoke('permissions:list'), [rev])
+  const groups = groupBySite(list ?? [])
+  const refresh = () => setRev((n) => n + 1)
+  if (groups.length === 0)
+    return <p className="st-body">No saved choices. Lumen asks before a site can use your camera, microphone, location, notifications or clipboard, and blocks anything you don't answer.</p>
+  return (
+    <div className="st-items">
+      {groups.map((g) => (
+        <div key={g.origin} className="st-item">
+          <span className="st-item-url">{g.origin}</span>
+          {g.items.map((p) => (
+            <div key={p.permission} className="st-item-main">
+              <span className="st-grow">{KIND_LABEL[p.permission]}</span>
+              <Segmented
+                value={p.decision}
+                options={[
+                  { value: 'allow', label: 'Allow' },
+                  { value: 'deny', label: 'Block' },
+                ]}
+                label={`${KIND_LABEL[p.permission]} for ${g.origin}`}
+                onChange={(v) => void api().invoke('permissions:set', { origin: p.origin, permission: p.permission, decision: v as 'allow' | 'deny' }).then(refresh)}
+              />
+              <button type="button" className="icon-btn" title="Remove" aria-label={`Remove ${KIND_LABEL[p.permission]} for ${g.origin}`} onClick={() => void api().invoke('permissions:remove', { origin: p.origin, permission: p.permission }).then(refresh)}>
+                <IconTrash />
+              </button>
+            </div>
+          ))}
+        </div>
+      ))}
+      <div className="st-actions">
+        <ConfirmButton label="Remove all" prompt="Forget every saved choice?" confirmLabel="Remove all" danger onConfirm={() => void api().invoke('permissions:clear').then(refresh)} />
       </div>
-    )
-  return <p className="st-body">Lumen blocks camera, microphone, location and notification requests for now. Per-site choices arrive with permission prompts.</p>
+    </div>
+  )
 }
 
 type Range = 'hour' | 'day' | 'week' | 'all'

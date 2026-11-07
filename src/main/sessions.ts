@@ -1,4 +1,6 @@
-import { session, type Session } from 'electron'
+import { desktopCapturer, session, webContents, type Session } from 'electron'
+import { AUTO_ALLOW, originOf } from '../shared/permissions'
+import type { PermissionManager } from './privacy/permissionManager'
 import { configureSessionUserAgent, installRequestHeaders, type UaPolicy } from './compat/googleSignIn'
 
 /** Every configured session (they live for the app's lifetime). */
@@ -25,12 +27,11 @@ export function setSessionHooks(fn: (s: Session, partition: string) => void): vo
   sessionHooks = fn
 }
 
-/**
- * Permissions granted without asking (Chrome does the same for these).
- * Everything else is denied until Phase 6 adds styled prompts. Never a silent grant
- * of camera/mic/location/notifications.
- */
-const AUTO_ALLOW = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock'])
+let permissions: PermissionManager | null = null
+/** Set once at startup. Until then (and for anything unprompted) every request is denied. */
+export function setPermissionManager(m: PermissionManager): void {
+  permissions = m
+}
 
 /** Per-Space (or private) session with Lumen's policies applied exactly once. */
 export function getSession(partition: string): Session {
@@ -40,7 +41,37 @@ export function getSession(partition: string): Session {
 
   if (uaPolicy) configureSessionUserAgent(s, uaPolicy)
   sessionHooks?.(s, partition)
-  s.setPermissionRequestHandler((_wc, permission, callback) => callback(AUTO_ALLOW.has(permission)))
-  s.setPermissionCheckHandler((_wc, permission) => AUTO_ALLOW.has(permission))
+  s.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (AUTO_ALLOW.has(permission)) return callback(true)
+    if (!permissions) return callback(false)
+    const d = details as { requestingUrl?: string; mediaTypes?: ('video' | 'audio')[] }
+    permissions.request({ partition, wc, permission, requestingUrl: d.requestingUrl ?? '', mediaTypes: d.mediaTypes }, callback)
+  })
+  s.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+    if (AUTO_ALLOW.has(permission)) return true
+    if (!permissions) return false
+    const origin = originOf(details.embeddingOrigin ?? requestingOrigin)
+    return permissions.check(partition, permission, origin, details.mediaType)
+  })
+  s.setDisplayMediaRequestHandler((request, callback) => {
+    const wc = request.frame ? webContents.fromFrame(request.frame) : undefined
+    if (!permissions || !wc) return callback(null)
+    void permissions.displayMedia(
+      {
+        partition,
+        wc,
+        securityOrigin: request.securityOrigin,
+        sources: async () =>
+          (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 240, height: 150 } })).map((src) => ({
+            id: src.id,
+            name: src.name,
+            kind: src.id.startsWith('screen:') ? ('screen' as const) : ('window' as const),
+            thumbnail: src.thumbnail.toDataURL(),
+            native: src,
+          })),
+      },
+      (src) => callback(src ? { video: src as Electron.DesktopCapturerSource } : null),
+    )
+  })
   return s
 }

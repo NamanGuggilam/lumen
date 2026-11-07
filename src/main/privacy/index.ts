@@ -1,5 +1,5 @@
 export { ContentBlocker, type BlockerStatus, type ContentBlockerOptions } from './contentBlocker'
 export { clearBrowsingData, rangeStart, type ClearOptions, type ClearDeps, type ClearResult, type ClearRange } from './clearData'
 export { configureDownloads, chooseDirectory, uniqueFilename, type DownloadDeps } from './downloads'
-export { listPermissions, type SitePermission } from './permissions'
+export { PermissionStore, type SitePermission } from './permissions'
 export { normalizeHost, normalizeExceptions, hostMatchesException } from './hosts'

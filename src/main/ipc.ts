@@ -5,6 +5,7 @@ import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
 import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
 import { resolveIdentity } from './compat/identity'
 import { getUaPolicy } from './sessions'
+import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import type { BrowserWindowController } from './browserWindow'
 import type { AppCore } from './core'
@@ -85,6 +86,10 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'panels:reorder': z.object({ ids: z.array(id).max(100) }),
   'adblock:status': z.undefined(),
   'permissions:list': z.undefined(),
+  'permissions:set': z.object({ origin: z.string().max(2048), permission: z.enum(PROMPT_KINDS), decision: z.enum(['allow', 'deny']) }),
+  'permissions:remove': z.object({ origin: z.string().max(2048), permission: z.enum(PROMPT_KINDS) }),
+  'permissions:clear': z.undefined(),
+  'permission:respond': z.object({ requestId: z.string().min(1).max(64), decision: z.enum(['allow', 'deny']), remember: z.boolean(), sourceId: z.string().max(256).optional() }),
   'palette:index': z.undefined(),
   'palette:execute': z.object({
     action: z.discriminatedUnion('kind', [
@@ -214,7 +219,11 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'panels:remove': ({ w }, p) => w.panels.remove(p.id),
   'panels:reorder': ({ w }, p) => w.panels.reorder(p.ids),
   'adblock:status': ({ core }) => privacy?.adblockStatus() ?? { enabled: core.settings.privacy.adblock, ready: false, blockedTotal: 0 },
-  'permissions:list': () => privacy?.listPermissions() ?? [], // Phase 6 adds prompts; today every request is denied
+  'permissions:list': () => privacy?.listPermissions() ?? [],
+  'permissions:set': (_c, p) => privacy?.setPermission(p.origin, p.permission, p.decision),
+  'permissions:remove': (_c, p) => privacy?.removePermission(p.origin, p.permission),
+  'permissions:clear': () => privacy?.clearPermissions(),
+  'permission:respond': ({ w }, p) => w.permissions.respond(p.requestId, { decision: p.decision, remember: p.remember, sourceId: p.sourceId }),
   // Phase 3 palette — wired during integration
   'palette:index': () => {
     if (!paletteHandlers) throw new Error('palette not registered')
@@ -260,6 +269,9 @@ export interface PrivacyHandlers {
   clearData(opts: InvokeMap['data:clear'][0]): Promise<void>
   chooseDirectory(w: BrowserWindowController): Promise<string | null>
   listPermissions(): InvokeMap['permissions:list'][1]
+  setPermission(origin: string, permission: PromptKind, decision: PermissionDecision): void
+  removePermission(origin: string, permission: PromptKind): void
+  clearPermissions(): void
 }
 
 let privacy: PrivacyHandlers | null = null

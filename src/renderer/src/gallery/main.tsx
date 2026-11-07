@@ -13,6 +13,7 @@ import { EdgeSection } from './sections/EdgeSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
 import { PeekSection } from './sections/PeekSection'
+import { PermissionSection } from './sections/PermissionSection'
 import { SnoozeSection } from './sections/SnoozeSection'
 import { SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
@@ -158,6 +159,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Downloads">
         <DownloadsSection />
+      </Section>
+
+      <Section title="Permission prompt">
+        <PermissionSection />
       </Section>
 
       <Section title="Snooze">
