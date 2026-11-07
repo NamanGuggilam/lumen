@@ -492,11 +492,6 @@ body.sb-dragging * {
   flex: none;
   justify-self: auto;
 }
-.sb-emoji-input {
-  flex: none;
-  width: var(--space-10);
-  text-align: center;
-}
 .sb-link {
   color: var(--text-secondary);
   padding: var(--space-1) var(--space-2);
@@ -877,16 +872,6 @@ body.sb-dragging * {
 .sb-rail-btn.active .sb-rail-dot {
   opacity: 1;
 }
-.sb-rail-emoji {
-  font-size: var(--font-size-lg);
-  line-height: 1;
-  opacity: 0.8;
-  transition: opacity var(--dur) var(--ease);
-}
-.sb-rail-btn:hover .sb-rail-emoji,
-.sb-rail-btn.active .sb-rail-emoji {
-  opacity: 1;
-}
 .sb-glyph {
   width: var(--rail-glyph);
   height: var(--rail-glyph);
@@ -1024,17 +1009,6 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   width: var(--head-glyph);
   height: var(--head-glyph);
   color: var(--text);
-}
-.sb-glyph-emoji {
-  line-height: 1;
-}
-.sb-head-glyph.sb-glyph-emoji {
-  font-size: var(--head-glyph);
-  width: auto;
-  height: auto;
-}
-.sb-rail-btn .sb-glyph-emoji {
-  font-size: var(--rail-glyph);
 }
 .sb-name-text {
   min-width: 0;
@@ -1410,4 +1384,38 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-top .icon-btn.active {
   background: var(--active-row);
   color: var(--text);
+}
+
+.sb-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sb-icon-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+.sb-icon-search .sb-input {
+  flex: 1;
+  min-width: 0;
+}
+.sb-icon-empty {
+  grid-column: 1 / -1;
+  padding: var(--space-2);
+}
+.sb-link.active {
+  color: var(--text);
+}
+
+/* Colour-circle style (default): the active Space is a round raised button with a subtle ring in its colour. */
+.sb-rail-btn[data-style='circle'] {
+  border-radius: 50%;
+}
+.sb-rail-btn[data-style='circle'].active {
+  background: var(--active-row);
+  box-shadow:
+    0 0 0 1.5px var(--dot, var(--accent)),
+    var(--shadow-row);
 }

@@ -52,27 +52,28 @@ const typeInto = (selector: string, value: string, key?: string) =>
     return 1
   })()`)
 
-test('rail: one glyph per Space, in order; the active one sits on a rounded square tinted with its colour', async () => {
+test('rail: one colour circle per Space, in order; the active one is a raised round button with a ring in its colour', async () => {
   const want = await normal()
-  const got = await chrome<{ id: string; dot: string; style: string; glyph: boolean; active: boolean; selected: string; bg: string; radius: string }[]>(`
+  const got = await chrome<{ id: string; dot: string; style: string; circle: boolean; glyph: boolean; active: boolean; selected: string; bg: string; radius: string; shadow: string }[]>(`
     [...document.querySelectorAll('[data-testid="rail-space"]')].map((b) => ({
       id: b.dataset.spaceId, dot: b.style.getPropertyValue('--dot'), style: b.dataset.style,
-      glyph: !!b.querySelector('.sb-glyph, .sb-glyph-emoji'),
+      circle: !!b.querySelector('.sb-rail-dot'), glyph: !!b.querySelector('.sb-glyph'),
       active: b.classList.contains('active'), selected: b.getAttribute('aria-selected'),
-      bg: getComputedStyle(b).backgroundColor, radius: getComputedStyle(b).borderRadius,
+      bg: getComputedStyle(b).backgroundColor, radius: getComputedStyle(b).borderRadius, shadow: getComputedStyle(b).boxShadow,
     }))`)
   expect(got.map((g) => g.id)).toEqual(want.map((s) => s.id))
   want.forEach((s, i) => {
     expect(got[i]!.dot.trim().toLowerCase()).toBe(s.color.toLowerCase())
-    expect(got[i]!.style).toBe('icon')
-    expect(got[i]!.glyph).toBe(true)
+    expect(got[i]!.style).toBe('circle')
+    expect(got[i]!.circle).toBe(true)
+    expect(got[i]!.glyph).toBe(false)
   })
   const activeId = await ev<string>('w => w.snapshot().activeSpaceId')
   expect(got.filter((g) => g.active).map((g) => g.id)).toEqual([activeId])
   const active = got.find((g) => g.active)!
   expect(active.selected).toBe('true')
-  expect(active.bg).not.toBe('rgba(0, 0, 0, 0)') // the tinted square
-  expect(active.radius).not.toBe('50%')
+  expect(active.bg).not.toBe('rgba(0, 0, 0, 0)') // raised background
+  expect(active.shadow).not.toBe('none') // ring
   expect(got.filter((g) => !g.active).every((g) => g.selected === 'false' && g.bg === 'rgba(0, 0, 0, 0)')).toBe(true)
 })
 
@@ -295,20 +296,32 @@ test('clicking the Space name renames it inline; the gear opens the Space settin
   await chrome(`document.querySelector('input[aria-label="Page name"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
 })
 
-test('Space editor: the icon picker stores lucide:<name>; Automatic clears it', async () => {
+test('Space editor: searchable icon picker stores lucide:<name>; Automatic clears it; no emoji input', async () => {
   const s0 = (await normal())[0]!
   await chrome(`document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 24, clientY: 120 }))`)
   await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].click()`)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="icon-picker"]')`)).toBe(true)
-  expect(await chrome<number>(`document.querySelectorAll('[data-testid="icon-picker"] [role="radio"]').length`)).toBeGreaterThanOrEqual(28)
+  const radios = () => chrome<number>(`document.querySelectorAll('[data-testid="icon-picker"] [role="radio"]').length`)
+  expect(await radios()).toBeGreaterThanOrEqual(80)
+  expect(await chrome<boolean>(`!!document.querySelector('[aria-label="Emoji"]')`)).toBe(false)
+  // Search by keyword filters the grid.
+  await typeInto('[data-testid="icon-picker"] input[aria-label="Search icons"]', 'fitness')
+  await expect.poll(radios).toBeGreaterThan(0)
+  expect(await radios()).toBeLessThan(10)
+  expect(await chrome<boolean>(`!!document.querySelector('[data-testid="icon-picker"] [data-icon="dumbbell"]')`)).toBe(true)
+  await typeInto('[data-testid="icon-picker"] input[aria-label="Search icons"]', 'heart')
   await chrome(`document.querySelector('[data-testid="icon-picker"] [data-icon="heart"]').click()`)
   await chrome(`[...document.querySelectorAll('[role="dialog"][aria-label="Edit Space"] button')].find((b) => b.textContent === 'Save').click()`)
   await expect.poll(async () => (await normal())[0]!.icon).toBe('lucide:heart')
+  // The rail shows circles by default; the glyph appears in the icon style.
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] .sb-rail-dot')`)).toBe(true)
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
   await invoke('space:update', { spaceId: s0.id, icon: null })
   await expect.poll(async () => (await normal())[0]!.icon).toBeUndefined()
-  // Without an icon the Space still shows a default glyph.
+  // Without an icon the Space still shows a default glyph in the icon style.
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'circle' } } })
 })
 
 const gearOpen = async (name: string) => {
@@ -371,20 +384,18 @@ test('footer: Archive, Downloads, Help (opens Settings → Shortcuts) and Settin
   await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)
 })
 
-test('Space icon style: icon (default) · circle · emoji', async () => {
+test('Space icon style: circle (default) · icon; no emoji anywhere', async () => {
   const all = await normal()
-  const withEmoji = all.filter((s) => s.icon && !s.icon.startsWith('lucide:')).length
-  expect(withEmoji).toBeGreaterThan(0)
+  // Stored Space icons are Lucide values or empty; never an emoji.
+  expect(all.every((s) => !s.icon || s.icon.startsWith('lucide:'))).toBe(true)
   const count = (sel: string) => chrome<number>(`document.querySelectorAll('[data-testid="rail-space"] ${sel}').length`)
+  expect(await count('.sb-rail-dot')).toBe(all.length)
+  expect(await count('.sb-glyph')).toBe(0)
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
+  await expect.poll(() => count('.sb-glyph')).toBe(all.length)
   expect(await count('.sb-rail-dot')).toBe(0)
-  expect(await count('.sb-glyph, .sb-glyph-emoji')).toBe(all.length)
   await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'circle' } } })
   await expect.poll(() => count('.sb-rail-dot')).toBe(all.length)
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'emoji' } } })
-  await expect.poll(() => count('.sb-glyph-emoji')).toBe(withEmoji)
-  expect(await count('.sb-rail-dot')).toBe(all.filter((s) => !s.icon).length) // no icon at all: the colour dot
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
-  await expect.poll(() => count('.sb-rail-dot')).toBe(0)
 })
 
 test('titleDisplay "favicon-only" hides tab titles', async () => {

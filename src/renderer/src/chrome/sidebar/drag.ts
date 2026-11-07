@@ -15,6 +15,7 @@ import {
   type Point,
   type Rect,
 } from './dnd'
+import { favoriteSlot } from './favoritesDnd'
 import { buildSpaceView, tabLabel } from './model'
 
 const toRect = (el: Element): Rect => {
@@ -26,6 +27,11 @@ const toRect = (el: Element): Rect => {
 function hitTest(root: HTMLElement, p: Point, drag: { id: string; hasChildren: boolean; isFolder?: boolean; locked?: boolean }): DropTarget | null {
   for (const el of root.querySelectorAll<HTMLElement>('[data-dnd-space]')) {
     if (inRect(p, toRect(el))) return { zone: 'space', spaceId: el.dataset.dndSpace! }
+  }
+  // Favorites grid (tabs only): the drop adds a favorite at the slot under the pointer.
+  if (!drag.isFolder) {
+    const favs = root.querySelector<HTMLElement>('[data-dnd-favs]')
+    if (favs && inRect(p, toRect(favs))) return { zone: 'favorites', index: favoriteSlot(p, [...favs.querySelectorAll<HTMLElement>('[data-dnd-fav]')].map(toRect)) }
   }
   // Nothing locked yet: a drop zone appears so a tab can be dragged there to lock it.
   const empty = root.querySelector<HTMLElement>('[data-dnd-lock-empty]')
@@ -154,6 +160,8 @@ export function useTabDrag(
               const index = resolveFolderMove(topOrder, tab.id, target)
               if (index !== null) void act.moveFolder(tab.id, { index })
             }
+          } else if (target.zone === 'favorites') {
+            void act.addFavorite({ tabId: tab.id, index: target.index })
           } else if (target.zone === 'space') {
             if (snap.tabs.find((t) => t.id === tab.id)?.spaceId !== target.spaceId) void act.moveToSpace(tab.id, target.spaceId)
           } else {

@@ -21,6 +21,7 @@ export function selectTabsToArchive(args: {
     .filter(
       (t) =>
         !t.pinned &&
+        !t.favoriteId && // Favorites never auto-archive (Done only puts them to sleep)
         t.snoozedUntil === undefined && // snoozed tabs are parked, not stale
         !active.has(t.id) &&
         !(archive.exemptAudible && audible.has(t.id)) &&

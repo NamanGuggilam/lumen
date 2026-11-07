@@ -88,6 +88,15 @@ export interface InvokeMap {
   /** Quick Search: enter the temporary Space (or leave it, back to the previous Space). */
   'space:toggleQuick': [void, void]
   'tab:pin': [{ tabId: ID }, void]
+  // Favorites (Arc-style tiles; the list itself is `favorites` in the snapshot).
+  /** Add from an open tab (it becomes the favorite's tab) or a URL. `favoriteId` is null when refused (private Space, non-web page). */
+  'favorites:add': [{ tabId?: ID; url?: string; title?: string; index?: number }, { favoriteId: ID | null }]
+  'favorites:remove': [{ id: ID }, void]
+  'favorites:move': [{ id: ID; index: number }, void]
+  /** Focus the favorite's tab (moved into the current Space), or open its home URL in a new tab. */
+  'favorites:open': [{ id: ID }, void]
+  /** "Back to <domain>": the favorite's tab goes back to its home URL. */
+  'favorites:reset': [{ id: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
   'tab:mute': [{ tabId: ID; muted: boolean }, void]
@@ -280,6 +289,11 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'archive:list',
   'tab:move',
   'tab:pin',
+  'favorites:add',
+  'favorites:remove',
+  'favorites:move',
+  'favorites:open',
+  'favorites:reset',
   'tab:unpin',
   'tab:returnHome',
   'tab:mute',

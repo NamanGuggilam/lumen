@@ -37,6 +37,7 @@ import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
 import { SPACE_RAIL_PX } from '../shared/layout'
+import { favoriteAway, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
 import { buildArchiveToast } from './model'
@@ -694,6 +695,7 @@ export class BrowserWindowController {
       return
     }
     this.closeSplit(tabId)
+    if (tab.favoriteId) return void this.tryModel(() => m.closeTab(tabId)) // a favorite's tab only goes to sleep
     if (how === 'done') this.core.archiveNow([tabId])
     else this.core.closeNow(tabId)
   }
@@ -702,8 +704,8 @@ export class BrowserWindowController {
   snoozeTab(tabId: ID, until: number): void {
     const tab = this.core.model.getTab(tabId)
     if (!tab) return
-    if (tab.pinned) {
-      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: 'Locked', archivedIds: [], tabId })
+    if (tab.pinned || tab.favoriteId) {
+      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: tab.favoriteId ? 'Favorites cannot be snoozed' : 'Locked', archivedIds: [], tabId: tab.pinned ? tabId : undefined })
       return
     }
     this.closeSplit(tabId)
@@ -729,7 +731,7 @@ export class BrowserWindowController {
     if (!tab) return
     const items = m.spaces
       .filter((s) => s.id !== tab.spaceId)
-      .map((s) => ({ label: `${s.icon ? s.icon + '  ' : ''}${s.name}`, click: () => m.moveToSpace(tab.id, s.id) }))
+      .map((s) => ({ label: s.name, click: () => m.moveToSpace(tab.id, s.id) }))
     if (items.length) Menu.buildFromTemplate(items).popup({ window: this.win as unknown as Electron.BrowserWindow })
   }
 
@@ -1289,6 +1291,7 @@ export class BrowserWindowController {
       spaces: [...m.spaces],
       profiles: this.core.profiles.list(),
       folders: [...m.folders],
+      favorites: this.favoriteViews(),
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
@@ -1624,6 +1627,49 @@ export class BrowserWindowController {
     lt?.reload(hard, this.core.model.getTab(lt.id)?.url)
   }
 
+  // ── Favorites ──────────────────────────────────────────────────────────────
+
+  /** Tiles for the active Space's profile (none in private / Quick Search Spaces). */
+  private favoriteViews(): FavoriteView[] {
+    const m = this.core.model
+    const profileId = m.activeSpaceId ? this.core.favoriteProfileOf(m.activeSpaceId) : null
+    if (!profileId) return []
+    return this.core.favorites.list(profileId).map((f) => {
+      const tab = m.favoriteTab(f.id)
+      const rt = tab ? this.runtime.get(tab.id) : undefined
+      return { ...f, tabId: tab?.id ?? null, away: !!tab && favoriteAway(f.url, tab.url), audible: rt?.audible ?? false, loading: rt?.loading ?? false }
+    })
+  }
+
+  /** Add a favorite from a tab or URL; a private Space explains why it can't. */
+  addFavorite(input: { tabId?: ID; url?: string; title?: string; index?: number }): Favorite | null {
+    const fav = this.core.addFavorite(input)
+    if (!fav) {
+      const spaceId = (input.tabId ? this.core.model.getTab(input.tabId)?.spaceId : undefined) ?? this.core.model.activeSpaceId
+      const sp = spaceId ? this.core.model.getSpace(spaceId) : undefined
+      this.core.pushToast({
+        id: 'favorite-refused',
+        kind: 'info',
+        text: sp?.private ? 'Private Spaces have no Favorites' : 'Only web pages can be favorites',
+        archivedIds: [],
+      })
+    }
+    return fav
+  }
+
+  openFavorite(id: string): void {
+    const r = this.core.openFavorite(id)
+    if (r && !r.created) this.closeSplit(r.tabId)
+  }
+
+  /** "Back to <domain>": load the favorite's home URL in its tab. */
+  resetFavorite(id: string): void {
+    const r = this.core.resetFavorite(id)
+    if (!r) return
+    this.core.model.activateTab(r.tabId)
+    this.views.get(r.tabId)?.navigate(r.url)
+  }
+
   returnHome(tabId: ID): void {
     const url = this.core.model.returnHome(tabId)
     this.core.model.activateTab(tabId)
@@ -1653,6 +1699,13 @@ export class BrowserWindowController {
       case 'tab.reopen':
         this.core.reopenLast()
         return
+      case 'tab.favorite': {
+        const t = this.activeTab()
+        if (!t) return
+        if (t.favoriteId) this.core.removeFavorite(t.favoriteId)
+        else this.addFavorite({ tabId: t.id })
+        return
+      }
       case 'tab.lock': {
         const t = this.activeTab()
         if (t) t.pinned ? model.unlockTab(t.id) : model.lockTab(t.id)

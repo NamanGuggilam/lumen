@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Space } from '../../../../shared/model'
-import { parseSpaceIcon } from '../../../../shared/spaceIcons'
 import { IconInbox, IconPlus } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { DRAG_THRESHOLD } from './dnd'
 import { inboxSpace, moveId, normalSpaces } from './model'
 import { SpaceGlyph } from './spaceIcons'
 
-export type RailStyle = 'icon' | 'circle' | 'emoji'
+export type RailStyle = 'circle' | 'icon'
 
 /**
- * One Space in the rail. 'icon' (default): its Lucide glyph, the active one on a rounded square tinted with the
- * Space colour. 'circle': a filled colour dot. 'emoji': its emoji (a glyph when it has none). Presentational.
+ * One Space in the rail. 'circle' (default): a filled dot in the Space colour; the active one sits on a raised, tinted
+ * rounded square. 'icon': the Space's monochrome Lucide glyph (guessed from its name when it has none). Presentational.
  */
 export function RailSpace({
   space,
@@ -26,9 +25,8 @@ export function RailSpace({
   className?: string
 } & Omit<HTMLAttributes<HTMLButtonElement>, 'style'>) {
   const label = space.private ? space.name + ' (private)' : space.name
-  const parsed = parseSpaceIcon(space.icon)
   let face: ReactNode
-  if (style === 'circle' || (style === 'emoji' && !parsed)) face = <span className="sb-rail-dot" />
+  if (style === 'circle') face = <span className="sb-rail-dot" />
   else face = <SpaceGlyph space={space} />
   return (
     <button
@@ -67,11 +65,11 @@ export function RailIconButton({
   )
 }
 
-/** Far-left column: the Spaces (glyph icons), "+" right below them, then the Inbox. */
+/** Far-left column: the Spaces (colour circles or glyphs), "+" right below them, then the Inbox. */
 export function SpaceRail() {
   const { snapshot, actions, drag, openMenu, openSpaceEditor } = useSidebar()
   const { spaces, activeSpaceId, settings } = snapshot
-  const style = settings.sidebar.spaceIconStyle ?? 'icon'
+  const style = settings.sidebar.spaceIconStyle ?? 'circle'
   const list = normalSpaces(spaces)
   const inbox = inboxSpace(spaces)
   const inboxCount = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id && t.snoozedUntil === undefined).length : 0

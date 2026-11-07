@@ -13,7 +13,7 @@ export interface Space {
   id: ID
   name: string
   color: string // '#rrggbb'
-  icon?: string // emoji or built-in icon key
+  icon?: string // `lucide:<name>` or absent (the rail draws a colour circle). Never an emoji.
   order: number
   createdAt: number
   /** Electron session partition, e.g. 'persist:space-<id>'. Cookies/logins are separate per Space. */
@@ -75,6 +75,11 @@ export interface Tab {
    * auto-archived or loaded, and come back at the top of their Space when the time passes.
    */
   snoozedUntil?: number
+  /**
+   * Set on the one tab that belongs to a Favorite (Arc-style): it lives in the Favorites tile, never in the
+   * Tabs list, can't be locked/foldered/nested/snoozed, is never auto-archived, and "Done" only puts it to sleep.
+   */
+  favoriteId?: ID
   url: string
   title: string
   faviconUrl?: string
@@ -238,6 +243,8 @@ export interface BrowserSnapshot {
   /** Profiles (Phase 7): sessions Spaces can use. */
   profiles?: import('./profiles').Profile[]
   folders: Folder[] // all spaces
+  /** Favorites of the active Space's profile (empty for private / Quick Search Spaces), in tile order. */
+  favorites?: import('./favorites').FavoriteView[]
   tabs: TabView[] // all spaces
   activeSpaceId: ID
   /**
@@ -277,9 +284,9 @@ export interface BrowserSnapshot {
 
 /** First-run seed. Colours are the agreed defaults; users can edit/delete. */
 export const SEED_SPACES: { name: string; color: string; icon: string }[] = [
-  { name: 'Physics', color: '#6b7f99', icon: '⚛️' }, // slate blue
-  { name: 'Apps', color: '#8a9a7b', icon: '🧩' }, // sage
-  { name: 'School', color: '#b5735a', icon: '🎓' }, // clay
+  { name: 'Physics', color: '#6b7f99', icon: 'lucide:atom' }, // slate blue
+  { name: 'Apps', color: '#8a9a7b', icon: 'lucide:puzzle' }, // sage
+  { name: 'School', color: '#b5735a', icon: 'lucide:graduation-cap' }, // clay
 ]
 
 /** Muted, earthy swatches for the Space colour picker (custom hex also allowed). */

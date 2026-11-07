@@ -49,6 +49,7 @@ import {
   Zap,
   Layers,
   Keyboard,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -98,6 +99,7 @@ export const IconDownload = make(Download)
 export const IconOpenFile = make(ExternalLink)
 export const IconBlocks = make(Blocks)
 export const IconPin = make(Pin)
+export const IconWarning = make(TriangleAlert)
 export const IconMore = make(EllipsisVertical)
 export const IconPanelLeft = make(PanelLeft)
 export const IconGrip = make(GripVertical)

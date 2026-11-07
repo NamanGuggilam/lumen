@@ -25,7 +25,7 @@ export function assertDense(model: BrowserModel) {
     if (!sorted.every((o, i) => o === i)) errs.push(`${name}: ${sorted.join(',')}`)
   }
   for (const s of model.spaces) {
-    const mine = model.openTabs.filter((t) => t.spaceId === s.id)
+    const mine = model.openTabs.filter((t) => t.spaceId === s.id && !t.favoriteId) // a favorite's tab is in no ordering
     dense(`pinned ${s.id}`, mine.filter((t) => t.pinned).map((t) => t.order))
     const folders = model.folders.filter((f) => f.spaceId === s.id)
     // The top level mixes loose tabs and folders in one dense sequence.

@@ -227,6 +227,27 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Arc-style Favorites: one set per profile (shared by every Space using it). A favorite's tab is an ordinary
+    // `tabs` row carrying `favorite_id` (kept out of the Tabs list). Also: no emoji anywhere, so Space icons that
+    // are not `lucide:<name>` (older emoji values) are cleared; the rail then shows the colour circle.
+    version: 10,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE favorites (
+          id TEXT PRIMARY KEY,
+          profile_id TEXT NOT NULL,
+          url TEXT NOT NULL,
+          title TEXT NOT NULL,
+          favicon_url TEXT,
+          sort_order INTEGER NOT NULL
+        );
+        CREATE INDEX idx_favorites_profile ON favorites(profile_id, sort_order);
+        ALTER TABLE tabs ADD COLUMN favorite_id TEXT;
+        UPDATE spaces SET icon = NULL WHERE icon IS NOT NULL AND icon NOT LIKE 'lucide:%';
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

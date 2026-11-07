@@ -142,6 +142,10 @@
   --head-glyph: 22px; /* Space glyph beside the big Space name */
   --row-height: 32px;
   --tile-size: 44px;
+  --fav-tile-min: 64px; /* narrowest Favorites tile: 3 per row at the default sidebar width, more as the column widens */
+  --fav-tile-height: 48px;
+  --fav-gap: var(--space-2);
+  --fav-icon: 22px;
   --icon: 16px;
   --icon-stroke: 1.5px;
   --favicon: 16px;

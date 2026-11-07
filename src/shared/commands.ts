@@ -26,6 +26,8 @@ export const COMMANDS = {
   'space.moveDown': { label: 'Move Space Down', menu: 'Window', accelerator: 'Alt+Shift+CmdOrCtrl+Down' },
   'space.moveUp': { label: 'Move Space Up', menu: 'Window', accelerator: 'Alt+Shift+CmdOrCtrl+Up' },
   'tab.moveToSpace': { label: 'Move Tab to Space…', menu: 'File', accelerator: 'Shift+CmdOrCtrl+M' },
+  /** Add the current tab to Favorites (or remove it when it already is one). ⌘D is Bookmark in other browsers, left free. */
+  'tab.favorite': { label: 'Add to Favorites', menu: 'File', accelerator: 'Shift+CmdOrCtrl+D' },
   'tab.lock': { label: 'Lock / Unlock Tab', menu: 'File', accelerator: 'Alt+CmdOrCtrl+L' },
   /** ⌥⌘H is macOS "Hide Others"; Snooze uses ⌥⇧⌘H. */
   'tab.snooze': { label: 'Snooze Tab…', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+H' },

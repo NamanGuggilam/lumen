@@ -44,6 +44,9 @@ test('sidebar.* and edges.* apply live from the Settings UI', async () => {
   // sidebar.titleDisplay / showSpaceNames / collapsed → stored and read by the chrome renderer
   await st(setSelect('Tab titles', 'favicon-only'))
   await st(clickToggle('Show Space names'))
+  await st(clickToggle('Show URL pill'))
+  expect(await st(clickOption('Space icon style', 'Icon'))).toBe(true)
+  await expect.poll(() => ev<any>('(w, core) => core.settings.sidebar')).toMatchObject({ showUrlPill: false, spaceIconStyle: 'icon' })
   await st(clickToggle('Start collapsed'))
   await expect.poll(() => ev<string>('w => w.chrome.webContents.executeJavaScript("JSON.stringify(window.__lumenSidebarProbe?.() ?? null)")').catch(() => 'n/a')).toBeTruthy()
   // edges.* timing drives the machine and the CSS durations live
@@ -68,7 +71,7 @@ test('…and persist after relaunch', async () => {
   expect(await ev<string>('w => w.edges.view(w.tabsSide).mode')).toBe('auto')
   expect(await ev<number>('w => w.edges.view(w.tabsSide).width')).toBe(300)
   const s = await ev<any>('(w, core) => core.settings')
-  expect(s.sidebar).toMatchObject({ titleDisplay: 'favicon-only', showSpaceNames: false, collapsed: true })
+  expect(s.sidebar).toMatchObject({ titleDisplay: 'favicon-only', showSpaceNames: false, collapsed: true, showUrlPill: false, spaceIconStyle: 'icon' })
   expect(s.edges).toMatchObject({ openMs: 200, closeMs: 90, hideDelayMs: 400, revealDelayMs: 250, hotZonePx: 20, showHints: true })
   expect(await ev<string>('w => w.overlay.webContents.executeJavaScript("getComputedStyle(document.documentElement).getPropertyValue(\'--user-dur-open\')")')).toBe('200ms')
 })

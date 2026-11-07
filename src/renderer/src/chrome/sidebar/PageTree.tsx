@@ -71,12 +71,16 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         { label: 'Close split view', onSelect: () => actions.closeSplit() },
       ]
     : [{ label: 'Open in split view', onSelect: () => actions.openInSplit(tab.id) }]
+  // Favorites exist for non-private Spaces only (private ones have no profile to share them through).
+  const space = snapshot.spaces.find((s) => s.id === tab.spaceId)
+  const favoriteItem: MenuItem[] = space && !space.private && space.kind !== 'quick' ? [{ label: 'Add to Favorites', onSelect: () => actions.addFavorite({ tabId: tab.id }) }] : []
   const lockedMenu = (): MenuItem[] => [
     { label: 'Unlock', onSelect: () => actions.unlockTab(tab.id) },
     { label: 'Rename', onSelect: startRename },
     ...(tab.customTitle ? [{ label: 'Reset to site title', onSelect: () => actions.renameTab(tab.id, null) }] : []),
     { label: 'Duplicate', onSelect: () => actions.duplicateTab(tab.id) },
     { label: 'Back to locked URL', disabled: !away, onSelect: () => actions.returnHome(tab.id) },
+    ...favoriteItem,
     moveToSpaceItem(snapshot, tab, actions),
     ...splitItems,
     { label: tab.muted ? 'Unmute' : 'Mute', disabled: !tab.audible && !tab.muted, onSelect: () => actions.toggleMute(tab.id) },
@@ -86,6 +90,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     { label: 'Rename', onSelect: startRename },
     ...(tab.customTitle ? [{ label: 'Reset to site title', onSelect: () => actions.renameTab(tab.id, null) }] : []),
     { label: 'Duplicate', onSelect: () => actions.duplicateTab(tab.id) },
+    ...(parent ? [] : favoriteItem),
     parent
       ? { label: 'Move out of subpage', onSelect: () => actions.outdentTab(tab.id) }
       : { label: 'Make subpage', disabled: !canIndent(view, tab.id), onSelect: () => actions.indentTab(tab.id) },

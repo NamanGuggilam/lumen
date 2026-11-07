@@ -44,9 +44,9 @@ describe('migrations', () => {
 
 describe('round trips', () => {
   it('space with and without icon', () => {
-    db.spaces.upsert(space('a', 1, { icon: '⚛️' }))
+    db.spaces.upsert(space('a', 1, { icon: 'lucide:atom' }))
     db.spaces.upsert(space('b', 0))
-    expect(db.spaces.all()).toEqual([space('b', 0), space('a', 1, { icon: '⚛️' })])
+    expect(db.spaces.all()).toEqual([space('b', 0), space('a', 1, { icon: 'lucide:atom' })])
     db.spaces.upsert(space('a', 1, { name: 'renamed' }))
     expect(db.spaces.all().find((s) => s.id === 'a')).toEqual(space('a', 1, { name: 'renamed' }))
   })
