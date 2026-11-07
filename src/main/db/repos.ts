@@ -61,7 +61,7 @@ export class SpacesRepo {
       }
       if (r.profile_id && r.private !== 1 && r.profile_partition) s.profileId = r.profile_id
       if (r.icon !== null) s.icon = r.icon
-      if (r.kind === 'inbox') s.kind = 'inbox'
+      if (r.kind === 'inbox' || r.kind === 'quick') s.kind = r.kind
       if (r.private === 1) s.private = true
       return s
     })

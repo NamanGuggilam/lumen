@@ -36,6 +36,10 @@ import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/exte
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
+import { SPACE_RAIL_PX } from '../shared/layout'
+import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
+import { profileRegistry } from './profiles/registry'
+import { buildArchiveToast } from './model'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 
@@ -194,6 +198,12 @@ export class BrowserWindowController {
       onTitle: (id, url, title) => !core.isPrivateTab(id) && core.updateHistoryTitle(url, title),
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
+        // ⌘-click (Chromium: background-tab) nests the link under its tab as a subpage, one level deep.
+        // Locked tabs can't have subpages, so they keep the plain behaviour.
+        if (disposition === 'background-tab' && core.settings.sidebar.subpagesOnCmdClick && opener && !opener.pinned && opener.snoozedUntil === undefined) {
+          core.model.createTab({ url, parentId: opener.parentId ?? opener.id, activate: false })
+          return
+        }
         core.model.createTab({ spaceId: opener?.spaceId, url, activate: disposition !== 'background-tab' })
       },
       // ⇧+click a link → open it beside the current page.
@@ -313,6 +323,9 @@ export class BrowserWindowController {
 
     deps.shortcuts.attach(this.chrome.webContents)
     deps.shortcuts.attach(this.overlay.webContents)
+    // ⌘Z undoes a Space delete, but only for keys typed in Lumen's own UI (never in web pages).
+    this.wireUndoKey(this.chrome.webContents)
+    this.wireUndoKey(this.overlay.webContents)
     this.trackPointer(this.chrome.webContents, () => this.chrome.getBounds())
     this.trackPointer(this.overlay.webContents, () => this.overlay.getBounds())
 
@@ -398,6 +411,8 @@ export class BrowserWindowController {
         },
         windowFocused: () => !this.win.isDestroyed() && (this.testFocused ?? this.win.isFocused()),
       },
+      // The Space rail sits between the window edge and the tab column: it counts as part of the sidebar.
+      lead: (side) => (side === this.tabsSide ? SPACE_RAIL_PX : 0),
       // The trigger zone covers the whole gutter (window edge → page card), never less than hotZonePx.
       timing: () => {
         const e = core.settings.edges
@@ -579,13 +594,96 @@ export class BrowserWindowController {
     }
   }
 
+  // ── Sigma-style sidebar: folders, Quick Search, Space undo, intents ───────
+
+  /** Delete a folder. `closeTabs` archives its tabs (and their subpages, restorable from the toast); otherwise they stay, in its place. */
+  deleteFolder(folderId: ID, closeTabs: boolean): void {
+    const m = this.core.model
+    if (closeTabs) {
+      const ids = m.folderTabIds(folderId)
+      for (const id of ids) this.closeSplit(id)
+      const archived = this.core.archiveNow(ids)
+      const toast = buildArchiveToast(archived)
+      if (toast) this.core.pushToast(toast)
+    }
+    m.deleteFolder(folderId)
+  }
+
+  /** ⌥⌘K / space:toggleQuick: enter Quick Search and open ⌘T in it, or leave it (back to the previous Space). */
+  toggleQuickSearch(): void {
+    const r = this.core.model.toggleQuick()
+    const k = this.overlayHost.kind
+    if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
+    if (r.entered) this.openOverlay('palette', 'newTab')
+  }
+
+  /** The chrome (or floating sidebar) renderer opens one of its editors; the sidebar is revealed if it is hidden. */
+  sendSidebarIntent(intent: EventMap['sidebar:intent'], opts: { needsColumn: boolean }): void {
+    const tabs = this.edges.view(this.tabsSide)
+    if (tabs.visible && !tabs.floating) return this.send(this.chrome, 'sidebar:intent', intent)
+    if (!opts.needsColumn && this.railKept) return this.send(this.chrome, 'sidebar:intent', intent)
+    if (!tabs.visible) this.edges.toggle(this.tabsSide) // keyboard peek: the floating sidebar opens (synchronously) before the intent is sent
+    this.send(this.overlayHost.kind === 'sidebar' ? this.overlay : this.chrome, 'sidebar:intent', intent)
+  }
+
+  /** extensions.passwordManager: the chosen extension's popup for the active tab, else Settings → Extensions. */
+  async openPasswordManager(): Promise<{ ok: boolean; error?: string }> {
+    const fail = (text: string, settings: boolean) => {
+      if (settings) this.openSettings('extensions')
+      this.core.pushToast({ id: 'password-manager', kind: 'info', text, archivedIds: [] })
+      return { ok: false, error: text }
+    }
+    const id = this.core.settings.extensions.passwordManagerId
+    if (!id) return fail('Choose a password manager in Settings → Extensions', true)
+    const space = this.core.model.getSpace(this.core.model.activeSpaceId ?? '')
+    const profileId = (space && !space.private && profileRegistry().byPartition(space.partition)?.id) || 'personal'
+    let info
+    try {
+      info = extensionsApi().list(profileId).find((e) => e.id === id)
+    } catch {
+      return fail('Extensions are not available right now', false)
+    }
+    if (!info || !info.enabled || info.blockedReason) return fail('That password manager is not installed or is turned off. Choose one in Settings → Extensions', true)
+    const lt = this.activeLive()
+    if (!lt || lt.internal || lt.wc.isDestroyed()) return fail('Open a web page first: password managers work on websites', false)
+    const c = this.contentRect
+    await extensionsApi().activate(this.win.id, id, { x: c.x + c.width - 8, y: c.y, width: 1, height: 1 })
+    return { ok: true }
+  }
+
+  private wireUndoKey(wc: Electron.WebContents): void {
+    wc.on('before-input-event', (_e, input) => {
+      if (input.type !== 'keyDown' || input.isAutoRepeat || input.alt || input.shift || input.key.toLowerCase() !== 'z') return
+      if (!(process.platform === 'darwin' ? input.meta : input.control)) return
+      void this.undoFromUi(wc)
+    })
+  }
+
+  /**
+   * ⌘Z typed in Lumen's own UI (chrome or overlay): restore the Space whose "deleted" toast is showing.
+   * Does nothing when no such toast shows, or when a text field has focus (it keeps its own undo).
+   */
+  async undoFromUi(wc: Electron.WebContents): Promise<boolean> {
+    if (!undoableSpaceId(this.core.toasts) || wc.isDestroyed()) return false
+    const editing = await wc
+      .executeJavaScript(`(() => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) })()`)
+      .catch(() => true)
+    if (editing) return false
+    return this.core.undoLastSpaceDelete()
+  }
+
+  /** The Space rail stays on screen beside the page card (auto-hide mode, keepRailVisible, not in focus mode). */
+  private get railKept(): boolean {
+    return this.core.settings.sidebar.keepRailVisible && this.edges.view(this.tabsSide).mode === 'auto' && !this.focusMode
+  }
+
   /** Done (archive, restorable) or Close (discard). Locked tabs refuse with "Locked · Unlock". */
   closeTab(tabId: ID, how: 'done' | 'close'): void {
     const m = this.core.model
     const tab = m.getTab(tabId)
     if (!tab) return
     if (tab.pinned) {
-      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: 'Locked', archivedIds: [], tabId })
+      this.core.pushToast({ id: `locked-${tabId}`, kind: 'locked', text: LOCKED_CLOSE_TOAST_TEXT, archivedIds: [], tabId })
       return
     }
     this.closeSplit(tabId)
@@ -962,8 +1060,13 @@ export class BrowserWindowController {
     const inset = a.pageInset
     const border = inset > 0 ? 1 : 0
     // Card edges in window coords. Next to a docked sidebar/panel the card sits flush (its own padding is the gap).
-    const lw = this.docked('left') ? Math.round(this.edges.view('left').width) : 0
-    const rw = this.docked('right') ? Math.round(this.edges.view('right').width) : 0
+    // The tab sidebar's rail is part of its docked width; a kept rail keeps its strip while the column is hidden.
+    const strip = (side: EdgeSide) => {
+      const rail = side === this.tabsSide ? SPACE_RAIL_PX : 0
+      return this.docked(side) ? Math.round(this.edges.view(side).width) + rail : side === this.tabsSide && this.railKept ? rail : 0
+    }
+    const lw = strip('left')
+    const rw = strip('right')
     const left = lw ? lw : inset
     const right = rw ? width - rw : width - inset
     return {
@@ -1233,6 +1336,7 @@ export class BrowserWindowController {
       folders: [...m.folders],
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
+      rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
       activeTabId: m.activeTabId,
       toasts: this.core.toasts,
       // Phase 2.75 placeholders until the edge/panel/split modules are integrated
@@ -1279,8 +1383,10 @@ export class BrowserWindowController {
   floatingSidebarRect(): Rect {
     const { width, height } = this.win.getContentBounds()
     // The card sits inset inside this strip; extra room on the page side keeps its soft shadow unclipped.
-    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + this.floatShadowRoom(), width)
-    return { x: this.tabsSide === 'left' ? 0 : width - w, y: 0, width: w, height }
+    // A kept rail already sits at the edge: the tab column floats next to it. Otherwise the rail is part of the floating sidebar.
+    const rail = this.railKept ? SPACE_RAIL_PX : 0
+    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + (this.railKept ? 0 : SPACE_RAIL_PX) + this.floatShadowRoom(), width - rail)
+    return { x: this.tabsSide === 'left' ? rail : width - rail - w, y: 0, width: w, height }
   }
 
   /** Inset on the page side of a floating card + room for its shadow. */
@@ -1671,6 +1777,16 @@ export class BrowserWindowController {
         return
       case 'settings.open':
         return this.openSettings()
+      case 'space.quickSearch':
+        return this.toggleQuickSearch()
+      case 'extensions.passwordManager':
+        void this.openPasswordManager()
+        return
+      case 'space.new':
+        return this.sendSidebarIntent({ kind: 'newSpace' }, { needsColumn: false })
+      case 'folder.new':
+        if (model.activeSpaceId) this.sendSidebarIntent({ kind: 'newFolder', spaceId: model.activeSpaceId }, { needsColumn: true })
+        return
       case 'downloads.open':
         return this.openInternal(DOWNLOADS_URL)
       case 'page.devtools':

@@ -188,20 +188,29 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   /** Done ✓ / ⌘W: archive (restorable). */
   'tab:archive': ({ w }, p) => w.closeTab(p.tabId, 'done'),
   'tab:move': ({ core }, p) => {
-    core.model.moveTab(p.tabId, { spaceId: p.spaceId, parentId: p.parentId, pinned: p.pinned, index: p.index })
+    core.model.moveTab(p.tabId, { spaceId: p.spaceId, parentId: p.parentId, folderId: p.folderId, pinned: p.pinned, index: p.index })
   },
-  // ── #4 Sigma-style sidebar: contract stubs, implemented in the main/model work ──
-  'tab:duplicate': () => notYet('tab:duplicate'),
-  'folder:create': () => notYet('folder:create'),
-  'folder:rename': () => notYet('folder:rename'),
-  'folder:setCollapsed': () => notYet('folder:setCollapsed'),
-  'folder:delete': () => notYet('folder:delete'),
-  'folder:move': () => notYet('folder:move'),
-  'space:restore': () => notYet('space:restore'),
-  'space:toggleQuick': () => notYet('space:toggleQuick'),
-  'extensions:setSpaces': () => notYet('extensions:setSpaces'),
-  'extensions:pinToSpace': () => notYet('extensions:pinToSpace'),
-  'extensions:openPasswordManager': () => notYet('extensions:openPasswordManager'),
+  // ── Sigma-style sidebar (#4) ──
+  'tab:duplicate': ({ core }, p) => {
+    core.model.duplicateTab(p.tabId)
+  },
+  'folder:create': ({ core }, p) => ({ folderId: core.model.createFolder(p).id }),
+  'folder:rename': ({ core }, p) => {
+    core.model.renameFolder(p.folderId, p.name)
+  },
+  'folder:setCollapsed': ({ core }, p) => core.model.setFolderCollapsed(p.folderId, p.collapsed),
+  'folder:delete': ({ w }, p) => w.deleteFolder(p.folderId, p.closeTabs === true),
+  'folder:move': ({ core }, p) => core.model.moveFolder(p.folderId, { spaceId: p.spaceId, index: p.index }),
+  'space:restore': ({ core }, p) => core.restoreSpace(p.spaceId),
+  'space:toggleQuick': ({ w }) => w.toggleQuickSearch(),
+  'extensions:setSpaces': ({ w, core }, p) => extensionsApi().setSpaces(p.id, p.profileId ?? activeProfileId(w, core), p.spaces),
+  'extensions:pinToSpace': ({ core }, p) => {
+    const space = core.model.getSpace(p.spaceId)
+    if (!space) throw new Error('Space not found')
+    if (space.private) throw new Error('Private Spaces do not use extensions')
+    extensionsApi().pinToSpace(p.id, profileRegistry().byPartition(space.partition)?.id ?? 'personal', p.spaceId, p.pinned)
+  },
+  'extensions:openPasswordManager': ({ w }) => w.openPasswordManager(),
   'tab:lock': ({ core }, p) => core.model.lockTab(p.tabId),
   'tab:unlock': ({ core }, p) => core.model.unlockTab(p.tabId),
   'tab:rename': ({ core }, p) => {
@@ -516,9 +525,4 @@ function activeProfileId(w: BrowserWindowController, core: AppCore): string {
   const space = core.model.getSpace(core.model.activeSpaceId ?? '')
   void w
   return (space && !space.private && profileRegistry().byPartition(space.partition)?.id) || 'personal'
-}
-
-/** #4 contract stubs (replaced by the implementation). */
-function notYet(channel: string): never {
-  throw new Error(`IPC ${channel}: not implemented yet`)
 }

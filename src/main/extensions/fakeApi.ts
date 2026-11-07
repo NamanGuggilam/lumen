@@ -3,7 +3,7 @@
  * e2e tests run without the real core. Drop this file (and its call in index.ts) once the core lands.
  */
 import { session } from 'electron'
-import { MAX_PINNED_EXTENSIONS, PROXY_BLOCKED_MESSAGE, parseWebStoreInput, type ExtensionInfo, type InstallPreview } from '../../shared/extensions'
+import { MAX_PINNED_EXTENSIONS, PER_SPACE_UNSUPPORTED_MESSAGE, PROXY_BLOCKED_MESSAGE, parseWebStoreInput, type ExtensionInfo, type InstallPreview } from '../../shared/extensions'
 import type { Rect } from '../../shared/ipc'
 import type { ExtensionsApi } from './api'
 import { setExtensionsApi } from './api'
@@ -95,6 +95,24 @@ export function installFakeExtensions(): FakeExtensionsHandle {
       log('setAllowPrivate', id, profileId, allow)
       const e = find(id, profileId)
       if (e) e.allowPrivate = allow
+      push(profileId)
+    },
+    setSpaces(id, profileId, spaces) {
+      log('setSpaces', id, profileId, spaces)
+      const e = find(id, profileId)
+      if (!e) return { ok: false, error: 'Not installed.' }
+      e.spaces = spaces
+      if (spaces !== 'all') e.spacesNote = PER_SPACE_UNSUPPORTED_MESSAGE
+      else delete e.spacesNote
+      push(profileId)
+      return spaces === 'all' ? { ok: true } : { ok: false, error: PER_SPACE_UNSUPPORTED_MESSAGE }
+    },
+    pinToSpace(id, profileId, spaceId, pinned) {
+      log('pinToSpace', id, profileId, spaceId, pinned)
+      const e = find(id, profileId)
+      if (!e) throw new Error('Not installed.')
+      const cur = (e.pinnedSpaceIds ?? []).filter((s) => s !== spaceId)
+      e.pinnedSpaceIds = pinned ? [...cur, spaceId] : cur
       push(profileId)
     },
     async checkUpdates() {

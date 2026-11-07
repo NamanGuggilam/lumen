@@ -114,7 +114,7 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
 
 export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: HistoryEntry[]): PaletteIndex {
   const { model, db, settings } = deps
-  const spaces = model.spaces
+  const spaces = model.spaces.filter((sp) => sp.kind !== 'quick') // Quick Search is temporary: never listed
   const activeSpaceId = model.activeSpaceId ?? spaces[0]?.id ?? ''
   const hist = history ?? db.history.topByFrecency(PALETTE_HISTORY_LIMIT)
   return {

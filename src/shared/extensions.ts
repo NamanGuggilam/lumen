@@ -37,7 +37,16 @@ export interface ExtensionInfo {
   spaces?: 'all' | ID[]
   /** Spaces whose header row shows this extension's icon ("Pin to this Space"). */
   pinnedSpaceIds?: ID[]
+  /**
+   * Set when `spaces` lists specific Spaces: Spaces sharing a profile share one extension session, so
+   * the list is remembered but the extension still runs in every Space of its profile.
+   */
+  spacesNote?: string
 }
+
+/** Shown when "only these Spaces" is chosen for an extension (see ExtensionInfo.spacesNote). */
+export const PER_SPACE_UNSUPPORTED_MESSAGE =
+  "Spaces that share a profile share one browser session, so an extension can't be switched off in just some of them yet. Your choice is remembered, but the extension still runs in every Space of this profile. Use a separate profile to keep it out of a Space."
 
 export interface InstallPreview {
   id: string
