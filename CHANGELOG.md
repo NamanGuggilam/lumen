@@ -1,5 +1,10 @@
 # Changelog
 
+## Sidebar: self-check after opening; opens over passing popovers (2026-11-07)
+
+- Investigated "doesn't open while a page loads": the edge trace shows every pointer that reached the edge was answered within ~42ms, a frozen page (2.5s busy loop) and heavy real sites (NYTimes, YouTube) don't delay the decision, the main process never stalled over 26ms during loads, and screen captures 150ms after a reveal show the sidebar drawn. Not reproduced.
+- Hardening: 300ms after a reveal main checks the floating sidebar is really on screen (overlay view visible, card `.is-open`); if the renderer missed it, it is shown again (`verify` / `heal` in the edge trace). A passing popover (link preview, site info, extensions menu, drop zones) now gives way to the sidebar instead of silently blocking it (`sidebarOverPopover.spec.ts`).
+
 ## The sidebar opens even when Lumen isn't the active app (2026-11-07)
 
 - The edge trace showed every missed open after the overshoot fix happened while another app was in front (e.g. a dozen tries at the left edge 16:43–16:45 right after typing elsewhere). The edge machine no longer requires window focus to reveal or prime; the floating sidebar then opens WITHOUT taking focus from the other app. Verified with the real cursor and Finder frontmost. Unit test updated ("reveals even when Lumen is not the active app").

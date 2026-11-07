@@ -621,7 +621,13 @@ export class BrowserWindowController {
     this.edgeTrace?.({ ev: 'edges', tabs, overlay: k, exiting: this.exiting })
     if (tabs.visible && tabs.floating) {
       if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
-      else if (k === null || k === 'toast') this.openOverlay('sidebar')
+      // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
+      // palette / address bar (you're typing) and permission prompts (answer first) keep it.
+      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones') {
+        if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
+        this.openOverlay('sidebar')
+      } else this.edgeTrace?.({ ev: 'blocked', overlay: k })
+      this.verifySidebarShown()
     } else if (k === 'sidebar' && !this.exiting) {
       // floating → pinned: the docked sidebar takes over in place, so no exit animation.
       this.closeOverlay({ animate: !(tabs.visible && !tabs.floating) })
@@ -639,6 +645,38 @@ export class BrowserWindowController {
     }, Math.max(openMs(this.core.settings), closeMs(this.core.settings)) + 40)
   }
   private edgeBroadcastTimer: NodeJS.Timeout | null = null
+
+  /**
+   * Shortly after a reveal, check the floating sidebar really is on screen (overlay view visible, card open). If the
+   * renderer missed the show (it was busy or reloading), show it again. Logged to the edge trace when enabled.
+   */
+  private verifySidebarShown(): void {
+    if (this.verifyTimer) clearTimeout(this.verifyTimer)
+    this.verifyTimer = setTimeout(async () => {
+      this.verifyTimer = null
+      const tabs = this.edges.view(this.tabsSide)
+      if (this.win.isDestroyed() || !tabs.visible || !tabs.floating || this.overlayHost.kind !== 'sidebar' || this.exiting) return
+      const t0 = Date.now()
+      let open: boolean | null = null
+      try {
+        open = await Promise.race([
+          this.overlay.webContents.executeJavaScript(`!!document.querySelector('.sidebar-float.is-open')`) as Promise<boolean>,
+          new Promise<null>((r) => setTimeout(() => r(null), 1000)),
+        ])
+      } catch {
+        open = null
+      }
+      const viewVisible = this.overlay.getVisible()
+      this.edgeTrace?.({ ev: 'verify', open, viewVisible, answerMs: Date.now() - t0, bounds: this.overlay.getBounds() })
+      const still = this.edges.view(this.tabsSide)
+      if ((open === false || !viewVisible) && still.visible && still.floating && this.overlayHost.kind === 'sidebar' && !this.exiting) {
+        this.edgeTrace?.({ ev: 'heal' })
+        this.overlay.setVisible(true)
+        this.openOverlay('sidebar')
+      }
+    }, 300)
+  }
+  private verifyTimer: NodeJS.Timeout | null = null
 
   /** Run a model op that may legitimately refuse (e.g. indent with nothing above); never crash IPC. */
   tryModel(fn: () => unknown): void {
