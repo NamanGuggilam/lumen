@@ -18,7 +18,7 @@ export function importSources(dirOf: (id: BrowserId) => string | null = (id) => 
 /** Import one browser profile into Lumen. Only bookmarks and history are read, never passwords or cookies. */
 export function runImport(
   db: Db,
-  opts: { browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean; dir?: string; now?: number },
+  opts: { browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean; includeTrash?: boolean; dir?: string; now?: number },
 ): ChromeImportResult {
   const name = IMPORT_BROWSERS.find((b) => b.id === opts.browser)?.name ?? 'browser'
   const dir = opts.dir ?? browserUserDataDir(opts.browser)
@@ -30,7 +30,7 @@ export function runImport(
   const now = opts.now ?? Date.now()
 
   if (opts.bookmarks) {
-    const rows = readChromeBookmarks(profileDir, profile.id, opts.browser)
+    const rows = readChromeBookmarks(profileDir, profile.id, opts.browser, { includeTrash: !!opts.includeTrash })
     db.bookmarks.upsertMany(rows.map((r) => ({ ...r, source: opts.browser })))
     result.bookmarks = rows.filter((r) => r.kind === 'url').length
     result.folders = rows.filter((r) => r.kind === 'folder').length

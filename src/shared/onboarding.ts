@@ -34,6 +34,8 @@ export interface ChromeProfileInfo {
   name: string
   hasBookmarks: boolean
   hasHistory: boolean
+  /** Links in Vivaldi's Trash (absent when none). Imported only if the user ticks the box. */
+  trashBookmarks?: number
 }
 
 export interface OnboardingInfo {

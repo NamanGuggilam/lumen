@@ -31,6 +31,7 @@ function makeChromeFixture(): void {
           ],
         },
         other: { id: '5', type: 'folder', name: 'Other', children: [] },
+        trash: { id: '20', type: 'folder', name: 'Trash', children: [{ id: '21', type: 'url', name: 'Old', url: 'https://old.example/' }] },
       },
     }),
   )
@@ -94,6 +95,9 @@ test('import: detects both profiles, imports the chosen one, shows counts', asyn
   expect(await ui<string[]>('[...document.querySelectorAll("select")[0].options].map((o) => o.textContent)')).toEqual(['Vivaldi', 'Chrome'])
   expect(await ui<string>('document.querySelectorAll("select")[0].value')).toBe('vivaldi')
   expect(await ui<number>('document.querySelectorAll("select")[1].options.length')).toBe(2)
+  // Vivaldi Trash: offered, unticked by default.
+  expect(await ui<string>('[...document.querySelectorAll(".ob-check")].map((l) => l.textContent).join("|")')).toContain('Also bring 1 bookmark from Vivaldi’s Trash')
+  expect(await ui<boolean>('[...document.querySelectorAll(".ob-check")].find((l) => /Trash/.test(l.textContent)).querySelector("input").checked')).toBe(false)
   expect(await ui<string>('document.querySelector("[data-primary]").textContent')).toBe('Import')
   await clickPrimary()
   await expect.poll(() => ui<string>('document.querySelector(".ob-status")?.textContent ?? ""'), { timeout: 15_000 }).toMatch(/Imported 2 bookmarks in 2 folders and 1 history entry/)

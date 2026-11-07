@@ -8,6 +8,8 @@ import {
   CHROME_EPOCH_OFFSET_MS,
   chromeTimeToMs,
   browserUserDataDir,
+  countTrashBookmarks,
+  VIVALDI_TRASH_FOLDER,
   chromeUserDataDir,
   detectProfiles,
   mapChromeHistory,
@@ -285,5 +287,40 @@ describe('other Chromium browsers (Vivaldi first)', () => {
     expect(r).toMatchObject({ ok: true, bookmarks: 1, history: 0 })
     expect(runImport(db, { browser: 'vivaldi', profileId: 'Profile 7', bookmarks: true, history: true, dir: viv }).error).toBe('That Vivaldi profile was not found.')
     rmSync(viv, { recursive: true, force: true })
+  })
+})
+
+describe("Vivaldi Trash (opt-in)", () => {
+  const json = {
+    roots: {
+      bookmark_bar: { id: '1', type: 'folder', children: [{ id: '2', type: 'url', name: 'Live', url: 'https://live.example/' }] },
+      trash: {
+        id: '9',
+        type: 'folder',
+        name: 'Trash',
+        children: [
+          { id: '10', type: 'url', name: 'Old', url: 'https://old.example/' },
+          { id: '11', type: 'folder', name: 'Old folder', children: [{ id: '12', type: 'url', name: 'Older', url: 'https://older.example/' }] },
+          { id: '13', type: 'folder', name: 'Partners', meta_info: { Partner: 'p' }, children: [{ id: '14', type: 'url', name: 'Ad', url: 'https://ad.example/' }] },
+        ],
+      },
+    },
+  }
+  it('is skipped by default', () => {
+    expect(parseChromeBookmarks(json, 'Default', 'vivaldi').filter((r) => r.kind === 'url').map((r) => r.url)).toEqual(['https://live.example/'])
+  })
+  it('when included, lands in one "Imported from Vivaldi" folder with its subfolders, Partner items still skipped', () => {
+    const rows = parseChromeBookmarks(json, 'Default', 'vivaldi', { includeTrash: true })
+    const folder = rows.find((r) => r.kind === 'folder' && r.title === VIVALDI_TRASH_FOLDER)!
+    expect(folder.parentId).toBeNull()
+    const inTrash = (id: string | null): boolean => id === folder.id || (!!id && inTrash(rows.find((r) => r.id === id)?.parentId ?? null))
+    expect(rows.filter((r) => r.kind === 'url' && inTrash(r.parentId)).map((r) => r.url)).toEqual(['https://old.example/', 'https://older.example/'])
+    expect(rows.some((r) => r.url === 'https://ad.example/')).toBe(false)
+  })
+  it('counts Trash links for the checkbox label', () => {
+    mkdirSync(join(dir, 'V'))
+    writeFileSync(join(dir, 'V', 'Bookmarks'), JSON.stringify(json))
+    expect(countTrashBookmarks(join(dir, 'V'))).toBe(2)
+    expect(countTrashBookmarks(join(dir, 'nope'))).toBe(0)
   })
 })

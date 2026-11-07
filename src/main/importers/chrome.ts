@@ -87,7 +87,8 @@ export function detectProfiles(dir: string): ChromeProfileInfo[] {
     const hasBookmarks = existsSync(join(p, 'Bookmarks'))
     const hasHistory = existsSync(join(p, 'History'))
     if (!hasBookmarks && !hasHistory) continue
-    out.push({ id, name: names[id] ?? id, hasBookmarks, hasHistory })
+    const trash = hasBookmarks ? countTrashBookmarks(p) : 0
+    out.push({ id, name: names[id] ?? id, hasBookmarks, hasHistory, ...(trash ? { trashBookmarks: trash } : {}) })
   }
   return out
 }
@@ -131,7 +132,10 @@ const isWebUrl = (u: unknown): u is string => typeof u === 'string' && /^https?:
  * Flatten Chrome's Bookmarks JSON into rows that keep the folder tree. Only http(s) links are kept
  * (bookmarklets and chrome:// are dropped); folders left with no links are dropped. Never throws.
  */
-export function parseChromeBookmarks(json: unknown, profileId = 'Default', browser: BrowserId = 'chrome'): ImportedBookmark[] {
+/** Folder that receives bookmarks rescued from Vivaldi's Trash (only when the user asks for them). */
+export const VIVALDI_TRASH_FOLDER = 'Imported from Vivaldi'
+
+export function parseChromeBookmarks(json: unknown, profileId = 'Default', browser: BrowserId = 'chrome', opts: { includeTrash?: boolean } = {}): ImportedBookmark[] {
   const roots = (json as { roots?: Record<string, ChromeNode> } | null)?.roots
   if (!roots || typeof roots !== 'object') return []
   const out: ImportedBookmark[] = []
@@ -191,12 +195,25 @@ export function parseChromeBookmarks(json: unknown, profileId = 'Default', brows
     const root = roots[key]
     if (root && walk(root, null, order, key, ROOT_TITLES[key]) > 0) order++
   }
+  // Opt-in only: Vivaldi's Trash goes into one "Imported from Vivaldi" folder (Partner speed dials still skipped).
+  if (opts.includeTrash && roots.trash) walk(roots.trash, null, order, 'trash', VIVALDI_TRASH_FOLDER)
   return out
 }
 
-export function readChromeBookmarks(profileDir: string, profileId: string, browser: BrowserId = 'chrome'): ImportedBookmark[] {
+/** How many links sit in a profile's Vivaldi Trash (0 when there is none or the file can't be read). */
+export function countTrashBookmarks(profileDir: string): number {
   try {
-    return parseChromeBookmarks(JSON.parse(readFileSync(join(profileDir, 'Bookmarks'), 'utf8')), profileId, browser)
+    const json = JSON.parse(readFileSync(join(profileDir, 'Bookmarks'), 'utf8')) as { roots?: { trash?: unknown } }
+    if (!json.roots?.trash) return 0
+    return parseChromeBookmarks({ roots: { trash: json.roots.trash } }, 'x', 'vivaldi', { includeTrash: true }).filter((r) => r.kind === 'url').length
+  } catch {
+    return 0
+  }
+}
+
+export function readChromeBookmarks(profileDir: string, profileId: string, browser: BrowserId = 'chrome', opts: { includeTrash?: boolean } = {}): ImportedBookmark[] {
+  try {
+    return parseChromeBookmarks(JSON.parse(readFileSync(join(profileDir, 'Bookmarks'), 'utf8')), profileId, browser, opts)
   } catch {
     return []
   }

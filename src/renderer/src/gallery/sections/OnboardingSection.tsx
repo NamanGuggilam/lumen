@@ -12,7 +12,7 @@ const base: ImportState = {
       id: 'vivaldi',
       name: 'Vivaldi',
       profiles: [
-        { id: 'Default', name: 'Naman', hasBookmarks: true, hasHistory: true },
+        { id: 'Default', name: 'Naman', hasBookmarks: true, hasHistory: true, trashBookmarks: 44 },
         { id: 'Profile 1', name: 'School', hasBookmarks: true, hasHistory: true },
       ],
     },
@@ -22,6 +22,7 @@ const base: ImportState = {
   profileId: 'Default',
   bookmarks: true,
   history: true,
+  includeTrash: false,
   phase: 'idle',
   result: null,
 }

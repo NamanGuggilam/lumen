@@ -75,6 +75,8 @@ export interface ImportState {
   profileId: string
   bookmarks: boolean
   history: boolean
+  /** Also bring Vivaldi Trash bookmarks, into an "Imported from Vivaldi" folder. Off unless ticked. */
+  includeTrash: boolean
   phase: 'idle' | 'running' | 'done'
   result: ChromeImportResult | null
 }
@@ -98,6 +100,7 @@ export function ImportStep(props: { state: ImportState; onChange: (patch: Partia
   const busy = s.phase === 'running'
   const locked = busy || s.phase === 'done'
   const profiles = source.profiles
+  const trash = source.id === 'vivaldi' ? (profiles.find((p) => p.id === s.profileId)?.trashBookmarks ?? 0) : 0
   return (
     <div className="ob-stack">
       {s.sources.length > 1 && (
@@ -137,6 +140,14 @@ export function ImportStep(props: { state: ImportState; onChange: (patch: Partia
         <input type="checkbox" checked={s.bookmarks} disabled={busy || s.phase === 'done'} onChange={(e) => props.onChange({ bookmarks: e.target.checked })} />
         <span>Bookmarks</span>
       </label>
+      {trash > 0 && s.bookmarks && (
+        <label className="ob-check">
+          <input type="checkbox" checked={s.includeTrash} disabled={locked} onChange={(e) => props.onChange({ includeTrash: e.target.checked })} />
+          <span>
+            Also bring {trash.toLocaleString()} bookmark{trash === 1 ? '' : 's'} from {source.name}&rsquo;s Trash, into an &ldquo;Imported from Vivaldi&rdquo; folder
+          </span>
+        </label>
+      )}
       <label className="ob-check">
         <input type="checkbox" checked={s.history} disabled={busy || s.phase === 'done'} onChange={(e) => props.onChange({ history: e.target.checked })} />
         <span>History</span>

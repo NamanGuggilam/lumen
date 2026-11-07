@@ -21,7 +21,7 @@ export function OnboardingApp() {
   const [info, setInfo] = useState<OnboardingInfo | null>(null)
   const [idx, setIdx] = useState(0)
   const [name, setName] = useState<string | null>(null)
-  const [imp, setImp] = useState<ImportState>({ sources: [], browser: null, profileId: '', bookmarks: true, history: true, phase: 'idle', result: null })
+  const [imp, setImp] = useState<ImportState>({ sources: [], browser: null, profileId: '', bookmarks: true, history: true, includeTrash: false, phase: 'idle', result: null })
   const [browserResult, setBrowserResult] = useState<DefaultBrowserResult | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -47,7 +47,7 @@ export function OnboardingApp() {
     setImp((s) => ({ ...s, phase: 'running' }))
     try {
       if (!imp.browser) return
-      const result = await api.invoke('onboarding:import', { browser: imp.browser, profileId: imp.profileId, bookmarks: imp.bookmarks, history: imp.history })
+      const result = await api.invoke('onboarding:import', { browser: imp.browser, profileId: imp.profileId, bookmarks: imp.bookmarks, history: imp.history, includeTrash: imp.includeTrash })
       setImp((s) => ({ ...s, phase: 'done', result }))
     } catch {
       setImp((s) => ({ ...s, phase: 'done', result: { ok: false, bookmarks: 0, folders: 0, history: 0, error: 'The import failed. You can skip this and try again later.' } }))

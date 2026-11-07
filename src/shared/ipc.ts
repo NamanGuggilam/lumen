@@ -174,7 +174,7 @@ export interface InvokeMap {
   // ── First-run onboarding + Chrome import (Phase 6) ──
   'onboarding:info': [void, OnboardingInfo]
   /** Import bookmarks/history from an installed Chromium-based browser (Vivaldi, Chrome, Brave, Edge). */
-  'onboarding:import': [{ browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean }, ChromeImportResult]
+  'onboarding:import': [{ browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean; includeTrash?: boolean }, ChromeImportResult]
   /** Packaged builds only; reports what the OS actually did. */
   'onboarding:setDefaultBrowser': [void, DefaultBrowserResult]
   /** Marks onboardingDone and closes the welcome tab. */
