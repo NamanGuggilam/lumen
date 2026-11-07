@@ -293,3 +293,19 @@ test('the floating sidebar (overlay view) swipes between Spaces too', async () =
     await fa.close()
   }
 })
+
+test('swipes chain: a second swipe that starts during the first one\'s momentum tail switches again right away', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const n = Math.ceil((w * 0.7) / 14)
+  const list = await normal()
+  // swipe 1 (drag + the start of a macOS-style integer momentum tail), then the fingers come down again: rising
+  // deltas and a second full drag, with no idle gap in between.
+  const seq: [number, number][] = [...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0], [3, 0], [5, 0], [8, 0], [12, 0], ...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0]]
+  const t0 = Date.now()
+  await wheels(seq)
+  await expect.poll(activeId, { timeout: 3000 }).toBe(list[2]!.id)
+  expect(Date.now() - t0).toBeLessThan(2500)
+  await settled()
+  expect(await acts()).toEqual([list[1]!.id, list[2]!.id])
+})

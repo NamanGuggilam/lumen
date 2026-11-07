@@ -52,6 +52,10 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
     let settleTimer = 0
     let confirmTimer = 0
     let settling = false
+    /** The settle in progress can be finished early (a new swipe started during it). */
+    let finishSettle: (() => void) | null = null
+    /** Switched; waiting for the snapshot to confirm the new Space. */
+    let awaiting = false
     let ctx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
     let geo: { tops: number[]; step: number; colors: string[]; idx: number } | null = null
     const track = () => trackRef.current
@@ -77,6 +81,10 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       window.clearTimeout(confirmTimer)
       engaged.current = false
       settling = false
+      finishSettle = null
+      // A swipe that began while this one was landing starts fresh from the new Space.
+      if (awaiting) model.reset()
+      awaiting = false
       const t = track()
       if (t) {
         t.classList.remove('is-settling')
@@ -120,6 +128,7 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       const next = list[list.findIndex((s) => s.id === activeSpaceId) + r.target]
       if (!next) return cleanup()
       swipedTo.current = next.id
+      awaiting = true
       void actions.activateSpace(next.id)
       // Hold the neighbour on screen until the snapshot says it is active (see the layout effect above).
       confirmTimer = window.setTimeout(cleanup, CONFIRM_MS)
@@ -137,8 +146,15 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       const end = () => {
         if (done) return
         done = true
+        finishSettle = null
         t.removeEventListener('transitionend', onEnd)
         finish(r)
+      }
+      finishSettle = () => {
+        // Jump to where the snap was going, without the transition, and switch now.
+        t.classList.remove('is-settling')
+        apply(r.target)
+        end()
       }
       const onEnd = (e: TransitionEvent) => {
         if (e.target === t && e.propertyName === 'transform') end()
@@ -162,7 +178,11 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       // Keep feeding the model while settling so the momentum tail is recognised as such.
       const u = model.push(e.deltaX, e.deltaY, e.timeStamp, ctx)
       if (u.consume) e.preventDefault()
-      if (settling) return
+      if (settling || awaiting) {
+        // New fingers while the last swipe is still landing: land it now so the next one can start immediately.
+        if (settling && u.started) finishSettle?.()
+        return
+      }
       if (u.started) begin()
       if (u.pos !== undefined) apply(u.pos)
       if (u.release) settle(u.release)

@@ -31,6 +31,12 @@ export const SPACE_SWIPE = {
   /** After release, a delta this many times the previous one (and at least reengageMin px) is a new touch. */
   reengageRatio: 2.5,
   reengageMin: 8,
+  /**
+   * Momentum only decays: after release, this many consecutive rising deltas (each at least reengageRiseMin px), or
+   * any reversal of direction, means the fingers are down again: a new swipe starts at once (no waiting out the tail).
+   */
+  reengageRises: 2,
+  reengageRiseMin: 2,
   /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
   flingVelocity: 0.4,
   /** A flick must have moved at least this far (px) to count. */
@@ -121,6 +127,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
   let run = 0
   let runPeak = 0
   let looseRun = 0
+  /** Consecutive rising deltas after a release (a new touch; momentum never rises). */
+  let rises = 0
   let samples: { t: number; dx: number }[] = []
   let lastCtx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
 
@@ -132,6 +140,7 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
     run = 0
     looseRun = 0
     runPeak = 0
+    rises = 0
     samples = []
   }
 
@@ -165,7 +174,12 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
       if (phase === 'ignored') return { consume: false }
       if (phase === 'released') {
         // Momentum tail: swallowed. A sudden big delta is a new touch.
-        if (Math.abs(dx) >= o.reengageMin && Math.abs(dx) > Math.abs(prevDx) * o.reengageRatio && Math.abs(dx) > Math.abs(dy)) reset()
+        const a = Math.abs(dx)
+        const p = Math.abs(prevDx)
+        const horizontal = a > Math.abs(dy)
+        const reversed = horizontal && a >= 1 && p > 0 && Math.sign(dx) !== Math.sign(prevDx)
+        rises = horizontal && a > p && a >= o.reengageRiseMin ? rises + 1 : 0
+        if (reversed || rises >= o.reengageRises || (a >= o.reengageMin && a > p * o.reengageRatio && horizontal)) reset()
         else {
           prevDx = dx
           return { consume: true }

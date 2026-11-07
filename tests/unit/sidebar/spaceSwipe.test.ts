@@ -228,3 +228,37 @@ describe('momentum with repeated integer deltas (real macOS)', () => {
     expect(released).toBe(false)
   })
 })
+
+describe('chaining swipes (no waiting out the momentum tail)', () => {
+  const ctx = { hasPrev: true, hasNext: true, width: 248 }
+  async function released() {
+    const { createSpaceSwipe } = await import('../../../src/shared/spaceSwipe')
+    const m = createSpaceSwipe()
+    let t = 0
+    for (let i = 0; i < 12; i++) m.push(-14, 0, (t += 16), ctx)
+    for (const d of [-6, -5, -5, -4, -4]) m.push(d, 0, (t += 16), ctx)
+    expect(m.phase).toBe('released')
+    return { m, t: () => (t += 16) }
+  }
+  it('a plain decaying tail (repeats included) stays swallowed', async () => {
+    const { m, t } = await released()
+    for (const d of [-3, -3, -2, -2, -2, -1, -1]) expect(m.push(d, 0, t(), ctx).consume).toBe(true)
+    expect(m.phase).toBe('released')
+  })
+  it('rising deltas during the tail start a new swipe at once', async () => {
+    const { m, t } = await released()
+    m.push(-3, 0, t(), ctx)
+    m.push(-5, 0, t(), ctx)
+    m.push(-8, 0, t(), ctx)
+    expect(m.phase).not.toBe('released')
+    let started = false
+    for (let i = 0; i < 4; i++) if (m.push(-10, 0, t(), ctx).started) started = true
+    expect(started || m.phase === 'tracking').toBe(true)
+  })
+  it('reversing direction during the tail starts a new swipe at once (going back)', async () => {
+    const { m, t } = await released()
+    m.push(-3, 0, t(), ctx)
+    m.push(4, 0, t(), ctx)
+    expect(m.phase).not.toBe('released')
+  })
+})

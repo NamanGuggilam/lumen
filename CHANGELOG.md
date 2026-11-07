@@ -1,5 +1,11 @@
 # Changelog
 
+## Swipe again right away (no cooldown between Space swipes) (2026-11-07)
+
+- After a swipe, the rest of macOS's momentum tail was swallowed until it stopped (a new swipe needed a sudden jump ≥8px to 2.5× the previous delta), so a second swipe felt locked out for ~0.5–1s. Now a reversal of direction or two rising deltas in a row (momentum never rises) starts a new swipe immediately (`reengageRises`, `reengageRiseMin`).
+- A new swipe that begins while the previous one is still snapping lands the previous one at once and switches, so swipes chain.
+- Tests: chaining unit cases and an e2e that swipes twice without a pause (two switches, two Spaces over).
+
 ## Swipe between Spaces lands without the late "pop-in" (2026-11-07)
 
 - Measured a real-input swipe frame by frame: the track reached the next Space at ~270ms but the switch was only requested at ~650ms. Causes: (1) finger-lift detection wanted strictly shrinking deltas, but macOS momentum repeats integer deltas (5, 4, 4, 3, 3…), so it often waited for the whole momentum tail (~1s); now a decayed run of non-increasing deltas counts (`momentumDecay`); (2) when the swipe was already at its target the snap still waited out its timer; now it finishes at once.
