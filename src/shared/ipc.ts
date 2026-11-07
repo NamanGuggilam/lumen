@@ -223,6 +223,8 @@ export interface EventMap {
   'extensions:update': ExtensionsUpdate
   /** Runtime / install permission card to show in the overlay (null = none). */
   'extensions:permissionPrompt': ExtensionPermissionPrompt | null
+  /** Where the extension popup card sits (window coordinates; null = closed). The overlay draws its frame behind the native view. */
+  'extensions:popupFrame': Rect | null
   /** Download list changed (progress pushes are throttled in main). */
   'downloads:update': DownloadsPayload
   /** The permission prompt to show (null = none). */
@@ -347,7 +349,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'onboarding:finish',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame']
 
 export interface BrowserAPI {
   platform: string

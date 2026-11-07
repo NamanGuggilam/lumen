@@ -112,7 +112,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'siteinfo:get': z.object({ tabId: id.optional() }),
   'siteinfo:setBlocking': z.object({ tabId: id.optional(), block: z.boolean() }),
   'siteinfo:open': z.undefined(),
-  'settings:openSection': z.object({ section: z.enum(['general', 'appearance', 'sidebars', 'tabs', 'spaces', 'rightPanel', 'shortcuts', 'privacy', 'advanced']) }),
+  'settings:openSection': z.object({ section: z.enum(['general', 'appearance', 'sidebars', 'tabs', 'spaces', 'rightPanel', 'shortcuts', 'privacy', 'extensions', 'advanced']) }),
   'adblock:status': z.undefined(),
   'permissions:list': z.undefined(),
   'permissions:set': z.object({ origin: z.string().max(2048), permission: z.enum(PROMPT_KINDS), decision: z.enum(['allow', 'deny']) }),
@@ -238,9 +238,12 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'extensions:setPinned': ({ w, core }, p) => extensionsApi().setPinned(p.id, p.profileId ?? activeProfileId(w, core), p.pinned),
   'extensions:setAllowPrivate': ({ w, core }, p) => extensionsApi().setAllowPrivate(p.id, p.profileId ?? activeProfileId(w, core), p.allow),
   'extensions:checkUpdates': () => extensionsApi().checkUpdates(),
-  'extensions:activate': ({ w }, p) => extensionsApi().activate(w.win.id, p.id, p.anchor),
-  'extensions:openMenu': ({ w }, p) => (w as unknown as { openExtensionsMenu?: (a: typeof p.anchor) => void }).openExtensionsMenu?.(p.anchor),
-  'extensions:respondPermission': (_c, p) => extensionsApi().respondPermission(p.requestId, p.allow),
+  'extensions:activate': ({ w }, p) => extensionsApi().activate(w.win.id, p.id, w.anchorToWindow(p.anchor)),
+  'extensions:openMenu': ({ w }, p) => w.openExtensionsMenu(p.anchor),
+  'extensions:respondPermission': ({ w }, p) => {
+    extensionsApi().respondPermission(p.requestId, p.allow)
+    w.dismissExtensionPermission(p.requestId)
+  },
   'profiles:list': () => profileRegistry().list(),
   'profiles:create': ({ core }, p) => core.profiles.create(p),
   'profiles:update': ({ core }, p) => {

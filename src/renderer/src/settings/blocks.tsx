@@ -8,6 +8,7 @@ import { ColorSwatches, TextField, Segmented, useFlash } from './controls'
 import { changedShortcuts, resetSetting, useAsync } from './EntryControl'
 import type { SectionId } from './registry'
 import { ThemePreview } from './ThemePreview'
+import { ExtensionsBlock } from './ExtensionsBlock'
 import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { parseTheme } from '../../../shared/theme'
 import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
@@ -572,5 +573,7 @@ export function SectionBlock({ section, settings, spaces, panels, profiles }: { 
       return <ShortcutsResetBlock settings={settings} />
     case 'theme':
       return <ThemeBlock settings={settings} />
+    case 'extensions':
+      return <ExtensionsBlock />
   }
 }

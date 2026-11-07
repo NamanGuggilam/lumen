@@ -245,6 +245,8 @@ void app.whenReady().then(async () => {
     index: () => palette.get(),
     suggest: (query) => suggestions.suggest(query),
   }, downloadHandlers(downloads))
+  // TEST-ONLY: stand-in extensions service for the UI e2e (drop with src/main/extensions/fakeApi.ts when the core lands).
+  if (process.env.LUMEN_TEST && process.env.LUMEN_FAKE_EXTENSIONS) void import('./extensions/fakeApi').then((m) => m.installFakeExtensions())
   if (process.env.LUMEN_GALLERY) return openGallery()
   // Chrome extensions (Phase 7): per-profile instances, loaded only into profile sessions.
   const extensions = new ExtensionsService({

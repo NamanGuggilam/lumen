@@ -8,6 +8,7 @@ import { useTheme } from '../theme'
 import { ErrorCard } from './ErrorCard'
 import { Greeting } from './Greeting'
 import { Sidebar } from './sidebar'
+import { useExtensions } from '../extensions/store'
 import { SplitFrames } from './split/SplitFrames'
 
 const api = window.browserAPI
@@ -44,6 +45,7 @@ export function App() {
   useTheme()
   const state = useUi((s) => s.state)
   const actions = useSidebarActions()
+  const extensions = useExtensions((s) => s.list)
   const side = state?.settings.sidebar.side ?? 'left'
   const panelSide = side === 'left' ? 'right' : 'left'
   const tabsEdge = state?.edges[side] ?? { mode: 'auto', width: 248, visible: false, floating: false }
@@ -86,7 +88,7 @@ export function App() {
             if (e.target === e.currentTarget && (e.propertyName === 'transform' || e.propertyName === 'opacity')) onDockEnd()
           }}
         >
-          <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} />
+          <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} />
         </div>
       )}
       <main className="content-slot" onTransitionEnd={(e) => e.target === e.currentTarget && setCardMotion(null)}>

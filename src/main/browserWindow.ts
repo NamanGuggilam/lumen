@@ -28,6 +28,9 @@ import type { ShortcutDispatcher } from './shortcuts'
 import { DOWNLOADS_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
 import { PeekHost } from './peek/peekHost'
+import { extensionsApi } from './extensions/api'
+import { closeExtensionPopup, extensionPopupTabId, registerPopupWindow, relayoutExtensionPopup, unregisterPopupWindow } from './extensions/popupHost'
+import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/extensions'
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
@@ -111,6 +114,9 @@ export class BrowserWindowController {
   private peekAttached: WebContentsView | null = null
   private peekCloseTimer: NodeJS.Timeout | null = null
   private peekSyncing = false
+  /** Extension popup card (native view above the overlay) and the permission cards waiting to be shown. */
+  private extPopupView: WebContentsView | null = null
+  private extPrompts: ExtensionPermissionPrompt[] = []
   /** WebContents already wired for shortcuts (a Peek page adopted as a tab must not be wired twice). */
   private readonly inputWired = new WeakSet<Electron.WebContents>()
   /** LUMEN_TEST only: overrides the OS cursor for the edge controller (undefined = real cursor). */
@@ -318,6 +324,9 @@ export class BrowserWindowController {
         // Re-show the pending prompt; closeOverlay() here would Block a request the user never saw.
         this.overlayHost.close({ refocus: false })
         this.syncPermission()
+      } else if (this.overlayHost.kind === 'extensionPermission') {
+        this.overlayHost.close({ refocus: false })
+        this.syncExtensionPermission()
       } else if (this.overlayHost.isOpen) this.closeOverlay()
     })
 
@@ -326,11 +335,15 @@ export class BrowserWindowController {
     }
     this.win.on('resize', () => {
       this.layout()
+      relayoutExtensionPopup(this.win.id)
       saveBounds()
     })
     this.win.on('moved', saveBounds)
     this.win.on('focus', () => this.broadcastState())
-    this.win.on('blur', () => this.broadcastState())
+    this.win.on('blur', () => {
+      closeExtensionPopup(this.win.id) // popups are transient: leaving the window dismisses them
+      this.broadcastState()
+    })
 
     this.unsubs.push(core.onChange(() => this.sync()))
     this.unsubs.push(
@@ -383,7 +396,42 @@ export class BrowserWindowController {
     )
     this.edges.start()
 
+    registerPopupWindow(this.win.id, {
+      contentSize: () => {
+        const { width, height } = this.win.getContentBounds()
+        return { width, height }
+      },
+      radius: () => core.settings.appearance.radius + 4,
+      mount: (v) => {
+        this.openOverlay('extensionPopup')
+        this.extPopupView = v
+        this.win.contentView.addChildView(v)
+      },
+      unmount: (v) => {
+        if (this.extPopupView === v) this.extPopupView = null
+        if (this.win.isDestroyed()) return
+        try {
+          this.win.contentView.removeChildView(v)
+        } catch {
+          // already detached
+        }
+        if (this.overlayHost.kind === 'extensionPopup') this.finishClose()
+      },
+      sendFrame: (rect) => this.send(this.overlay, 'extensions:popupFrame', rect),
+      activeTabId: () => this.core.model.activeTabId,
+      wireInput: (wc) => this.wireInput(wc),
+      pushUpdate: (u) => this.pushExtensionsUpdate(u),
+      queuePermission: (p) => {
+        this.extPrompts.push(p)
+        this.syncExtensionPermission()
+      },
+      dismissPermission: (id) => this.dismissExtensionPermission(id),
+    })
+    const winId = this.win.id
     this.win.on('closed', () => {
+      unregisterPopupWindow(winId)
+      for (const p of this.extPrompts) this.denyExtensionPrompt(p.requestId)
+      this.extPrompts = []
       clearInterval(this.discardTimer)
       this.edges.dispose()
       for (const u of this.unsubs) u()
@@ -596,6 +644,9 @@ export class BrowserWindowController {
     // Peek belongs to the page that opened it: switching tab or Space dismisses it.
     const peekState = this.peek.state()
     if (peekState && peekState.openerTabId !== model.activeTabId) this.dropPeek()
+    // An extension popup belongs to the tab it opened on.
+    const popupTab = extensionPopupTabId(this.win.id)
+    if (popupTab !== undefined && popupTab !== model.activeTabId) closeExtensionPopup(this.win.id)
 
     const active = this.activeTab()
     for (const id of this.shownPaneIds()) {
@@ -637,13 +688,7 @@ export class BrowserWindowController {
 
   /** Extension list push: chrome, overlay and any open internal page (Settings). */
   pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
-    if (this.win.isDestroyed()) return
-    this.send(this.chrome, 'extensions:update', payload)
-    this.send(this.overlay, 'extensions:update', payload)
-    for (const id of this.views.liveIds()) {
-      const lt = this.views.get(id)
-      if (lt?.internal && !lt.wc.isDestroyed()) lt.wc.send('extensions:update', payload)
-    }
+    this.pushExtensionsUpdate(payload)
   }
 
   // ── toasts: a small passive overlay, bottom-centre of the page card ───────
@@ -915,6 +960,7 @@ export class BrowserWindowController {
       this.win.contentView.addChildView(this.peekAttached) // always above the overlay's scrim and bar
       this.peek.layout(this.contentRect, anim)
     }
+    if (this.extPopupView) this.win.contentView.addChildView(this.extPopupView) // above the overlay's frame
   }
 
   private lastDock: { left: boolean; right: boolean } | null = null
@@ -1188,7 +1234,7 @@ export class BrowserWindowController {
     this.layout()
     const url = mode === 'navigate' ? (this.activeTab()?.url ?? '') : ''
     this.send(this.overlay, 'overlay:show', { kind, seq, mode, url, contentRect, style })
-    if (style === 'glass' && kind !== 'peek' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
+    if (style === 'glass' && kind !== 'peek' && kind !== 'extensions' && kind !== 'extensionPopup' && kind !== 'extensionPermission' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
   /** Animated overlay exit in progress (floating sidebar): hidden only after the renderer's transitionend. */
@@ -1198,6 +1244,12 @@ export class BrowserWindowController {
     const kind = this.overlayHost.kind
     if (kind === 'peek') return this.closePeek()
     if (kind === 'permission') return this.permissions.dismissCurrent() // Esc / click-away = Block this time
+    if (kind === 'extensionPopup') return closeExtensionPopup(this.win.id)
+    if (kind === 'extensionPermission') {
+      const cur = this.extPrompts[0]
+      if (cur) this.denyExtensionPrompt(cur.requestId)
+      return this.dismissExtensionPermission(cur?.requestId ?? '')
+    }
     if (kind === 'sidebar' && opts.animate !== false) {
       if (this.exiting) return
       const seq = this.overlayHost.currentSeq
@@ -1240,6 +1292,7 @@ export class BrowserWindowController {
     this.layout() // restores full-window overlay bounds and traffic-light visibility
     if (!wasToast) this.syncToast() // a toast that stepped aside comes back
     this.syncPermission() // a prompt that waited for this overlay
+    this.syncExtensionPermission()
     // Cursor still near the hidden edge: keep the overlay warm for the next reveal.
     if (this.overlayHost.kind === null && this.edges.primed(this.tabsSide)) this.onEdgePrimed(this.tabsSide, true)
   }
@@ -1630,6 +1683,61 @@ export class BrowserWindowController {
     const wcs = [this.chrome.webContents, this.overlay.webContents, ...this.views.liveIds().flatMap((id) => this.views.get(id)?.wc ?? [])]
     for (const wc of wcs) if (!wc.isDestroyed()) wc.invalidate()
     this.broadcastState()
+  }
+
+  // ── extensions (Phase 7): header icon popover, popup card, permission cards ──
+
+  /** Anchors reported by a floating sidebar are relative to the overlay view; make them window coordinates. */
+  anchorToWindow(anchor: Rect): Rect {
+    if (this.overlayHost.kind !== 'sidebar') return anchor
+    const b = this.overlay.getBounds()
+    return { ...anchor, x: anchor.x + b.x, y: anchor.y + b.y }
+  }
+
+  /** The sidebar header icon: a popover under it listing this profile's extensions. */
+  openExtensionsMenu(anchor: Rect): void {
+    if (this.overlayHost.kind === 'extensions') return this.closeOverlay()
+    const at = this.anchorToWindow(anchor)
+    closeExtensionPopup(this.win.id)
+    this.openOverlay('extensions')
+    this.send(this.overlay, 'extensions:popupFrame', at)
+  }
+
+  pushExtensionsUpdate(update: ExtensionsUpdate): void {
+    if (this.win.isDestroyed()) return
+    this.send(this.chrome, 'extensions:update', update)
+    this.send(this.overlay, 'extensions:update', update)
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      if (lt?.internal && !lt.wc.isDestroyed()) lt.wc.send('extensions:update', update)
+    }
+  }
+
+  private denyExtensionPrompt(requestId: string): void {
+    try {
+      extensionsApi().respondPermission(requestId, false)
+    } catch {
+      // no extensions service: nothing is waiting
+    }
+  }
+
+  /** Show the oldest pending permission card when the overlay layer is free (a popover or toast steps aside). */
+  private syncExtensionPermission(): void {
+    const cur = this.extPrompts[0] ?? null
+    const k = this.overlayHost.kind
+    if (cur && (k === null || k === 'toast' || k === 'extensions' || k === 'extensionPermission')) {
+      if (k !== 'extensionPermission') this.openOverlay('extensionPermission')
+      this.send(this.overlay, 'extensions:permissionPrompt', cur)
+    } else if (!cur && k === 'extensionPermission') {
+      this.send(this.overlay, 'extensions:permissionPrompt', null)
+      this.finishClose()
+    }
+  }
+
+  /** The card was answered (or withdrawn): drop it and show the next, if any. */
+  dismissExtensionPermission(requestId: string): void {
+    this.extPrompts = this.extPrompts.filter((p) => p.requestId !== requestId)
+    this.syncExtensionPermission()
   }
 
   /** UI renderers: chrome, overlay, and Lumen's internal pages (lumen://settings) in this window. */

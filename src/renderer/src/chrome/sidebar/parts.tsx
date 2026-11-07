@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconBack, IconClose, IconForward, IconGlobe, IconMax, IconMin, IconReload, IconShield, IconStop } from '../../icons'
+import { IconBack, IconClose, IconForward, IconGlobe, IconMax, IconMin, IconReload, IconBlocks, IconShield, IconStop } from '../../icons'
 import type { BrowserSnapshot, TabView } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { useSidebar, type MenuItem } from './context'
@@ -54,6 +54,18 @@ export function TopBar() {
         )}
         <button className="icon-btn" title="Site info" aria-label="Site info" disabled={!tab} onClick={() => actions.openSiteInfo()}>
           <IconShield />
+        </button>
+        <button
+          className="icon-btn"
+          title="Extensions"
+          aria-label="Extensions"
+          data-testid="ext-header-btn"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            void actions.openExtensionsMenu({ x: r.x, y: r.y, width: r.width, height: r.height })
+          }}
+        >
+          <IconBlocks />
         </button>
       </div>
     </header>

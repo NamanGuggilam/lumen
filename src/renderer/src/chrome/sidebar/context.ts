@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { BrowserSnapshot, TabView } from '../../../../shared/model'
+import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
 import type { DropTarget } from './dnd'
 
@@ -25,6 +26,8 @@ export interface DragState {
 export interface SidebarCtxValue {
   snapshot: BrowserSnapshot
   actions: SidebarActions
+  /** Extensions of the active profile (pinned ones show under the header). */
+  extensions: ExtensionInfo[]
   drag: DragState | null
   beginDrag: (e: React.PointerEvent, tab: TabView) => void
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void

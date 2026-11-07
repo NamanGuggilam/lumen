@@ -10,6 +10,10 @@ import type { PermissionPromptPayload } from '../../../shared/permissions'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy, IconShield } from '../icons'
 import { SiteInfoPopover } from './SiteInfo'
+import { useExtensions } from '../extensions/store'
+import { ExtensionsLayer, PermissionLayer, PopupLayer } from '../extensions/ExtensionOverlays'
+import type { ExtensionPermissionPrompt } from '../../../shared/extensions'
+import type { Rect } from '../../../shared/ipc'
 import { useSidebarActions } from '../sidebarActions'
 import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
@@ -21,17 +25,22 @@ export function Overlay() {
   const [open, setOpen] = useState<OverlayShowPayload | null>(null)
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null)
   const [prompt, setPrompt] = useState<PermissionPromptPayload | null>(null)
+  const [extPrompt, setExtPrompt] = useState<ExtensionPermissionPrompt | null>(null)
+  const [frame, setFrame] = useState<Rect | null>(null)
 
   useEffect(() => {
     const offs = [
       api.on('overlay:show', (p) => {
         setSnap(null)
+        setFrame(null)
         setOpen(p)
         // Two frames: the first commits React's DOM, the second runs after it has painted.
         requestAnimationFrame(() => requestAnimationFrame(() => api.invoke('overlay:painted', { seq: p.seq })))
       }),
       api.on('overlay:snapshot', (s) => setSnap(s)),
       api.on('permission:prompt', (p) => setPrompt(p)),
+      api.on('extensions:permissionPrompt', (p) => setExtPrompt(p)),
+      api.on('extensions:popupFrame', (r) => setFrame(r)),
       api.on('overlay:hide', () => {
         setOpen(null)
         setSnap(null)
@@ -54,17 +63,20 @@ export function Overlay() {
   return (
     <>
       {warm}
-      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} prompt={prompt} />}
+      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
     </>
   )
 }
 
-function OverlayBody({ open, snap, prompt }: { open: OverlayShowPayload; snap: OverlaySnapshot | null; prompt: PermissionPromptPayload | null }) {
+function OverlayBody({ open, snap, prompt, extPrompt, frame }: { open: OverlayShowPayload; snap: OverlaySnapshot | null; prompt: PermissionPromptPayload | null; extPrompt: ExtensionPermissionPrompt | null; frame: Rect | null }) {
   const r = open.contentRect
   const close = () => api.invoke('overlay:close')
   const glass = open.style === 'glass'
 
   if (open.kind === 'toast') return <ToastLayer />
+  if (open.kind === 'extensions') return <ExtensionsLayer anchor={frame} onClose={close} />
+  if (open.kind === 'extensionPopup') return <PopupLayer frame={frame} onClose={close} />
+  if (open.kind === 'extensionPermission') return <PermissionLayer open={open} prompt={extPrompt} onCancel={close} />
 
   if (open.kind === 'permission')
     return prompt ? (
@@ -184,6 +196,7 @@ function SiteInfoStandalone({ payload, onClose }: { payload: OverlayShowPayload;
 const FloatingSidebar = memo(function FloatingSidebar() {
   const state = useUi((s) => s.state)
   const actions = useSidebarActions()
+  const extensions = useExtensions((s) => s.list)
   const root = useRef<HTMLDivElement>(null)
   const side = state?.settings.sidebar.side ?? 'left'
   // Auto-hide never hides while you type, rename, use a menu or drag; hover keeps it open.
@@ -196,7 +209,7 @@ const FloatingSidebar = memo(function FloatingSidebar() {
   const space = state.spaces.find((x) => x.id === state.activeSpaceId)
   return (
     <div ref={root} className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
-      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} focused />
+      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} focused />
     </div>
   )
 })

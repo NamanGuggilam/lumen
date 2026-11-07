@@ -19,6 +19,7 @@ export type CategoryId =
   | 'rightPanel'
   | 'shortcuts'
   | 'privacy'
+  | 'extensions'
   | 'advanced'
 
 export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
@@ -30,6 +31,7 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
   { id: 'rightPanel', label: 'Right panel', blurb: 'Web panels, music and Now Playing.' },
   { id: 'shortcuts', label: 'Shortcuts', blurb: 'Click a shortcut, then press the keys you want.' },
   { id: 'privacy', label: 'Privacy & security', blurb: 'Blocking, permissions and clearing data.' },
+  { id: 'extensions', label: 'Extensions', blurb: 'Chrome extensions for each profile.' },
   { id: 'advanced', label: 'Advanced', blurb: 'Custom CSS, import, export and reset.' },
 ]
 
@@ -80,6 +82,7 @@ export type SectionId =
   | 'resetAll'
   | 'shortcutsReset'
   | 'theme'
+  | 'extensions'
 
 export interface Entry {
   /** Schema path ("appearance.glass.blur") for settings; "section.<id>" for blocks. */
@@ -272,6 +275,7 @@ export const EXTRA_ENTRIES: readonly Entry[] = [
   { id: 'section.adblockStatus', category: 'privacy', label: 'Ad blocker status', description: 'Whether blocking is ready, and how much it has blocked.', keywords: ['blocked', 'count', 'ready', 'filters'], control: { kind: 'section', section: 'adblockStatus' } },
   { id: 'section.permissions', category: 'privacy', label: 'Site permissions', description: 'Camera, microphone, location and notification requests.', keywords: ['camera', 'microphone', 'location', 'notifications', 'prompt'], control: { kind: 'section', section: 'permissions' } },
   { id: 'section.clearData', category: 'privacy', label: 'Clear browsing data', description: 'Remove history, cookies, cache or the archive for a time range.', keywords: ['delete', 'history', 'cookies', 'cache', 'wipe', 'erase'], control: { kind: 'section', section: 'clearData' } },
+  { id: 'section.extensions', category: 'extensions', label: 'Chrome extensions', description: 'Add, turn on or off, pin and remove extensions for a profile.', keywords: ['extension', 'chrome web store', 'add-on', 'plugin', 'pin', 'vpn', 'password manager'], control: { kind: 'section', section: 'extensions' } },
   { id: 'section.importExport', category: 'advanced', label: 'Import and export settings', description: 'Copy your settings as JSON, or paste some in.', keywords: ['backup', 'json', 'restore', 'transfer'], control: { kind: 'section', section: 'importExport' } },
   { id: 'section.resetAll', category: 'advanced', label: 'Reset all settings', description: 'Return every setting to its default.', keywords: ['defaults', 'factory', 'restore'], control: { kind: 'section', section: 'resetAll' } },
 ]
