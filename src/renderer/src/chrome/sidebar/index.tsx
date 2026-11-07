@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { BrowserSnapshot } from '../../../../shared/model'
+import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
 import { SidebarCtx, type MenuItem, type SidebarCtxValue } from './context'
 import { useTabDrag } from './drag'
@@ -10,6 +11,8 @@ import { SnoozePicker } from './SnoozePicker'
 import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
 import { Favicon, ResizeHandle, TopBar } from './parts'
 import { PageTree } from './PageTree'
+import { PinnedExtensions } from '../../extensions/PinnedExtensions'
+import { headerExtensions } from '../../extensions/store'
 import { SpaceRow } from './SpaceRow'
 import { createSwipeDetector } from './swipe'
 import './sidebar.css'
@@ -19,6 +22,8 @@ export type { SidebarActions } from './actions'
 export interface SidebarProps {
   snapshot: BrowserSnapshot
   actions: SidebarActions
+  /** Extensions of the active profile; pinned ones show under the header. */
+  extensions?: ExtensionInfo[]
   /** Window focus. Defaults to tracking the chrome renderer's own focus/blur. */
   focused?: boolean
 }
@@ -41,7 +46,9 @@ function useWindowFocus(override?: boolean): boolean {
   return override ?? focused
 }
 
-export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
+const NO_EXTENSIONS: ExtensionInfo[] = []
+
+export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused }: SidebarProps) {
   const { settings, sidebar, spaces, activeSpaceId } = snapshot
   const rootRef = useRef<HTMLElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
@@ -94,8 +101,8 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
   }, [dragging])
 
   const ctx = useMemo<SidebarCtxValue>(
-    () => ({ snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker }),
-    [snapshot, actions, drag, beginDrag, openMenu, openSnoozePicker],
+    () => ({ snapshot, actions, extensions, drag, beginDrag, openMenu, openSnoozePicker }),
+    [snapshot, actions, extensions, drag, beginDrag, openMenu, openSnoozePicker],
   )
   const space = spaces.find((s) => s.id === activeSpaceId) ?? spaces[0]
   const view = useMemo(() => buildSpaceView(snapshot, activeSpaceId), [snapshot, activeSpaceId])
@@ -112,6 +119,7 @@ export function Sidebar({ snapshot, actions, focused }: SidebarProps) {
         data-edge-hold={drag ? 'drag' : undefined}
       >
         <TopBar />
+        <PinnedExtensions items={headerExtensions(extensions)} onActivate={(ext, anchor) => void actions.activateExtension(ext.id, anchor)} />
         <SpaceRow />
         <div
           className="sb-body no-drag"

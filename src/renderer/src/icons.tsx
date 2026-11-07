@@ -12,6 +12,8 @@ import {
   Copy,
   CornerUpLeft,
   Archive,
+  Blocks,
+  Pin,
   Bookmark,
   Command,
   CornerDownLeft,
@@ -86,3 +88,5 @@ export const IconCommand = make(Command)
 export const IconEnter = make(CornerDownLeft)
 export const IconDownload = make(Download)
 export const IconOpenFile = make(ExternalLink)
+export const IconBlocks = make(Blocks)
+export const IconPin = make(Pin)

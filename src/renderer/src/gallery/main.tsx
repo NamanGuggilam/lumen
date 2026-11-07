@@ -9,6 +9,7 @@ import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
 import { ErrorSection } from './sections/ErrorSection'
 import { DownloadsSection } from './sections/DownloadsSection'
+import { ExtensionsSection } from './sections/ExtensionsSection'
 import { EdgeSection } from './sections/EdgeSection'
 import { OnboardingSection } from './sections/OnboardingSection'
 import { PaletteSection } from './sections/PaletteSection'
@@ -169,6 +170,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Site info (ad blocking)">
         <SiteInfoSection />
+      </Section>
+
+      <Section title="Extensions (header, popover, popup, permission, Settings)">
+        <ExtensionsSection />
       </Section>
 
       <Section title="Snooze">

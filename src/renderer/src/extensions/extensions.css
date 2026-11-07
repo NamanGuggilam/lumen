@@ -1,0 +1,262 @@
+/* Extensions (Phase 7): header pins, popover, popup frame, permission card. Tokens only. */
+.ext-grow {
+  flex: 1;
+}
+.ext-icon {
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: var(--radius-favicon);
+  object-fit: contain;
+}
+.ext-icon-fallback {
+  display: inline-grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--font-size-xs, 10px);
+  font-weight: var(--weight-medium);
+}
+
+/* Badge: a tiny accent dot, or up to three characters. */
+.ext-badge {
+  flex: none;
+  background: var(--accent-text);
+  color: var(--on-accent);
+}
+.ext-badge-dot {
+  width: calc(var(--space-1) * 1.5);
+  height: calc(var(--space-1) * 1.5);
+  border-radius: var(--radius-pill);
+}
+.ext-badge-text {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs, 10px);
+  line-height: var(--space-4);
+  font-weight: var(--weight-medium);
+}
+
+/* ── pinned icons under the sidebar header ── */
+.ext-pins {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: 0 var(--sidebar-pad) var(--space-1);
+}
+.ext-pin {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-row);
+  opacity: 0.6;
+  transition:
+    opacity var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.ext-pin:hover,
+.ext-pin:focus-visible {
+  opacity: 1;
+  background: var(--hover);
+}
+.ext-pin .ext-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+/* ── popover ── */
+.extmenu-pos {
+  position: fixed;
+  z-index: 5;
+}
+.extmenu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: calc(var(--space-8) * 8);
+  padding: var(--space-2);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  animation: lumen-enter var(--dur) var(--ease) both;
+}
+.extmenu-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.extmenu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.extmenu-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-row);
+  text-align: left;
+  color: var(--text);
+}
+.extmenu-main:hover:not(:disabled) {
+  background: var(--hover);
+}
+.extmenu-row.is-off .extmenu-main {
+  color: var(--text-tertiary);
+}
+.extmenu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.extmenu-state {
+  color: var(--text-tertiary);
+}
+.extmenu-pin.is-on {
+  color: var(--accent-text);
+}
+.extmenu-empty,
+.extmenu-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-secondary);
+}
+.extmenu-manage {
+  align-self: flex-start;
+}
+
+/* ── popup card frame: the soft shadow behind the native view ── */
+.extpopup-frame {
+  position: fixed;
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-float);
+  animation: lumen-enter var(--dur) var(--ease) both;
+  pointer-events: none;
+}
+
+/* ── permission card (overlay + Settings inline) ── */
+.extperm-layer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.extperm-card-pos {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-8);
+}
+.extperm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: calc(var(--space-8) * 12);
+  max-width: 100%;
+  padding: var(--space-4);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-float);
+  outline: none;
+  animation: lumen-enter var(--dur) var(--ease) both;
+}
+.extperm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.extperm-head .ext-icon {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-row);
+}
+.extperm-name {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.extperm-version {
+  color: var(--text-tertiary);
+}
+.extperm-lead {
+  color: var(--text-secondary);
+}
+.extperm-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.extperm-blocked,
+.extperm-error {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.extperm-error {
+  color: var(--danger);
+}
+.extperm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ── Settings -> Extensions ── */
+.st-item-main > .st-label[data-testid='ext-item-name'] {
+  flex: none;
+}
+.st-item-main .icon-btn.is-on {
+  color: var(--accent-text);
+}
+.st-ext-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.st-ext-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--hover);
+  animation: lumen-enter var(--dur) var(--ease) both;
+}
+.st-ext-perms {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--text-secondary);
+}
+.st-ext-private {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.st-ext-private .st-desc {
+  display: block;
+}

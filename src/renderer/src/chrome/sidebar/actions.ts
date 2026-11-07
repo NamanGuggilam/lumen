@@ -89,6 +89,10 @@ export interface SidebarActions {
   stop(): Maybe<void>
   /** Site-info popover (blocked count, per-site ad blocking) for the active tab. */
   openSiteInfo(): Maybe<void>
+  /** Extensions popover under the header icon (`anchor` is the icon's rect in this view). */
+  openExtensionsMenu(anchor: { x: number; y: number; width: number; height: number }): Maybe<void>
+  /** Run a pinned extension's action (popup or click), anchored under its icon. */
+  activateExtension(id: string, anchor: { x: number; y: number; width: number; height: number }): Maybe<void>
 
   setSidebarWidth(width: number): Maybe<void>
   windowControl(action: WindowAction): Maybe<void>
