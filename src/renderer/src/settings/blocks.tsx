@@ -15,6 +15,7 @@ import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
 import { PERSONAL_PROFILE_ID, PROFILE_COLORS, type Profile } from '../../../shared/profiles'
 import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from '../../../shared/googleImport'
 import { GoogleImportRow } from './GoogleImportRow'
+import { SpaceGlyph } from '../chrome/sidebar/spaceIcons'
 
 const api = () => window.browserAPI
 
@@ -72,17 +73,9 @@ function SpaceRow({ space, index, list }: { space: Space; index: number; list: S
   return (
     <div className="st-item">
       <div className="st-item-main">
-        <input
-          className="input st-emoji"
-          defaultValue={space.icon ?? ''}
-          key={space.icon ?? ''}
-          aria-label={`${space.name} emoji`}
-          placeholder="🙂"
-          onBlur={(e) => {
-            const v = Array.from(e.target.value.trim()).slice(0, 2).join('')
-            if (v !== (space.icon ?? '')) update({ icon: v || null })
-          }}
-        />
+        <span className="st-glyph" title="Change the icon from the Space settings in the sidebar" aria-hidden>
+          <SpaceGlyph space={space} />
+        </span>
         <TextField value={space.name} label={`Name of ${space.name}`} onChange={(v) => v.trim() && update({ name: v.trim() })} />
         {space.private && (
           <span className="st-badge">

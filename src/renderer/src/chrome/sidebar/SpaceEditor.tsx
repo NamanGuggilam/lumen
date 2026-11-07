@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { SPACE_PALETTE, type Space } from '../../../../shared/model'
-import { SPACE_ICON_NAMES, lucideIconValue, parseSpaceIcon } from '../../../../shared/spaceIcons'
-import { IconBack, IconForward } from '../../icons'
+import { lucideIconValue, searchSpaceIcons } from '../../../../shared/spaceIcons'
+import { IconBack, IconForward, IconSearch } from '../../icons'
 import { Glyph } from './spaceIcons'
 import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
@@ -17,6 +17,52 @@ export function PrivateToggle({ checked, onChange }: { checked: boolean; onChang
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{PRIVATE_COPY}</span>
     </label>
+  )
+}
+
+/** Searchable Lucide icon picker with an "Automatic" choice (icon follows the Space name; the rail shows a colour circle). */
+export function IconPicker({ value, onChange, initialQuery = '' }: { value: string; onChange: (v: string) => void; initialQuery?: string }) {
+  const [q, setQ] = useState(initialQuery)
+  const names = searchSpaceIcons(q)
+  return (
+    <div className="sb-icon-picker" data-testid="icon-picker">
+      <label className="sb-icon-search">
+        <IconSearch />
+        <input
+          className="sb-input"
+          aria-label="Search icons"
+          placeholder="Search icons"
+          value={q}
+          spellCheck={false}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.stopPropagation()}
+        />
+      </label>
+      <div className="sb-icon-grid" role="radiogroup" aria-label="Icon">
+        {names.map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={value === lucideIconValue(n)}
+            aria-label={n.replace(/-/g, ' ')}
+            title={n.replace(/-/g, ' ')}
+            className="sb-icon-opt"
+            data-icon={n}
+            onClick={() => onChange(lucideIconValue(n))}
+          >
+            <Glyph name={n} />
+          </button>
+        ))}
+        {names.length === 0 && <span className="sb-profile-note sb-icon-empty">No icons match</span>}
+      </div>
+      <div className="sb-pop-row">
+        <span className="sb-profile-note">{value ? 'Icon chosen' : 'Icon follows the name'}</span>
+        <span className="sb-spacer" />
+        <button className={'sb-link' + (value ? '' : ' active')} aria-pressed={!value} data-testid="icon-auto" onClick={() => onChange('')}>
+          Automatic
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -102,37 +148,8 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
             if (isHexColor(e.target.value)) setColor(e.target.value.toLowerCase())
           }}
         />
-        <input
-          className="sb-input sb-emoji-input"
-          aria-label="Emoji"
-          placeholder="🙂"
-          value={parseSpaceIcon(icon)?.kind === 'emoji' ? icon : ''}
-          onChange={(e) => setIcon([...e.target.value].slice(-2).join('').slice(-4))}
-        />
       </div>
-      <div className="sb-icon-grid" role="radiogroup" aria-label="Icon" data-testid="icon-picker">
-        {SPACE_ICON_NAMES.map((n) => (
-          <button
-            key={n}
-            role="radio"
-            aria-checked={icon === lucideIconValue(n)}
-            aria-label={n.replace(/-/g, ' ')}
-            title={n.replace(/-/g, ' ')}
-            className="sb-icon-opt"
-            data-icon={n}
-            onClick={() => setIcon(lucideIconValue(n))}
-          >
-            <Glyph name={n} />
-          </button>
-        ))}
-      </div>
-      <div className="sb-pop-row">
-        <span className="sb-profile-note">{icon ? 'Icon chosen' : 'Icon follows the name'}</span>
-        <span className="sb-spacer" />
-        <button className="sb-link" onClick={() => setIcon('')}>
-          Automatic
-        </button>
-      </div>
+      <IconPicker value={icon} onChange={setIcon} />
       {!space && <PrivateToggle checked={isPrivate} onChange={setPrivate} />}
       {(profiles.length > 0 || !space) && (
         <ProfilePicker

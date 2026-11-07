@@ -17,6 +17,8 @@ import {
   selectTabsToArchive,
   type SpaceBackup,
 } from './model'
+import { FavoritesStore } from './model/favorites'
+import { favoriteAway, homeDomain, type Favorite } from '../shared/favorites'
 import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
 
@@ -39,6 +41,8 @@ export class AppCore {
   readonly db: Db
   readonly model: BrowserModel
   readonly profiles: ProfileStore
+  /** Arc-style Favorites, one list per profile. */
+  readonly favorites: FavoritesStore
   settings: Settings
   session: WindowSession
   toasts: Toast[] = []
@@ -87,8 +91,13 @@ export class AppCore {
         profiles: { partitionOf: (id) => this.profiles.partitionOf(id), defaultId: PERSONAL_PROFILE_ID },
       },
     )
+    this.favorites = new FavoritesStore(this.db.favorites, () => randomUUID())
+    this.favorites.onChange(() => this.emit())
+    // A favorite's tab whose favorite is gone (e.g. a restored Space) becomes an ordinary tab again.
+    for (const t of this.model.tabs) if (t.favoriteId && !this.favorites.get(t.favoriteId)) this.model.releaseFavoriteTab(t.id)
     this.profiles.onChange(() => this.emit())
     this.model.onChange(() => {
+      this.syncFavoriteMeta()
       this.persistSoon()
       this.emit()
     })
@@ -143,9 +152,100 @@ export class AppCore {
     return this.runArchive([this.model.activeTabId].filter((x): x is ID => !!x), [])
   }
 
+  // ── Favorites ─────────────────────────────────────────────────────────────
+
+  /** Profile whose Favorites a Space shows; null for private and Quick Search Spaces (no favorites there). */
+  favoriteProfileOf(spaceId: ID): string | null {
+    const s = this.model.getSpace(spaceId)
+    if (!s || s.private || s.kind === 'quick') return null
+    return s.profileId ?? PERSONAL_PROFILE_ID
+  }
+
+  /**
+   * Add a favorite from an open tab (the tab becomes the favorite's tab, leaving the Tabs list) or from a URL.
+   * Returns null (nothing changes) for private Spaces, non-web pages and snoozed tabs.
+   */
+  addFavorite(input: { tabId?: ID; url?: string; title?: string; index?: number }): Favorite | null {
+    const m = this.model
+    const tab = input.tabId ? m.getTab(input.tabId) : undefined
+    if (input.tabId && !tab) return null
+    const profileId = this.favoriteProfileOf(tab?.spaceId ?? m.activeSpaceId ?? '')
+    const url = tab ? (tab.pinnedUrl ?? tab.url) : input.url
+    if (!profileId || !url) return null
+    if (tab?.favoriteId) return this.favorites.get(tab.favoriteId) ?? null
+    let fav: Favorite
+    try {
+      fav = this.favorites.add(profileId, { url, title: tab ? (tab.customTitle ?? tab.title) : input.title, ...(tab?.faviconUrl ? { faviconUrl: tab.faviconUrl } : {}) }, input.index)
+    } catch {
+      return null
+    }
+    if (tab && !m.favoriteTab(fav.id)) {
+      try {
+        m.adoptAsFavorite(tab.id, fav.id)
+      } catch {
+        /* a snoozed tab: the favorite exists, the tab stays as it is */
+      }
+    }
+    this.flush()
+    return fav
+  }
+
+  /** Remove a favorite; its tab (if open) becomes an ordinary tab at the top of its Space. */
+  removeFavorite(id: string): void {
+    const tab = this.model.favoriteTab(id)
+    if (tab) this.model.releaseFavoriteTab(tab.id)
+    this.favorites.remove(id)
+    this.flush()
+  }
+
+  /**
+   * Click on a tile. Its tab, if open anywhere in the profile, moves into the CURRENT Space and is focused
+   * (a favorite is one tab, shared by every Space of the profile, so it follows you); else a new tab opens
+   * its home URL in the current Space. Returns the tab id and whether it was just created.
+   */
+  openFavorite(id: string): { tabId: ID; created: boolean } | null {
+    const fav = this.favorites.get(id)
+    const m = this.model
+    const spaceId = m.activeSpaceId
+    if (!fav || !spaceId || this.favoriteProfileOf(spaceId) !== fav.profileId) return null
+    const existing = m.favoriteTab(id)
+    if (existing) {
+      if (existing.spaceId !== spaceId) m.moveFavoriteTabToSpace(existing.id, spaceId)
+      m.activateTab(existing.id)
+      return { tabId: existing.id, created: false }
+    }
+    const tab = m.createFavoriteTab({ spaceId, url: fav.url, favoriteId: id })
+    return { tabId: tab.id, created: true }
+  }
+
+  /** "Back to <domain>": the favorite's tab returns to the home URL. The caller loads it. */
+  resetFavorite(id: string): { tabId: ID; url: string } | null {
+    const fav = this.favorites.get(id)
+    const tab = fav ? this.model.favoriteTab(id) : undefined
+    if (!fav || !tab) return null
+    this.model.updateTabMeta(tab.id, { url: fav.url })
+    return { tabId: tab.id, url: fav.url }
+  }
+
+  /** Keep a tile's title and favicon fresh from its tab while that tab sits at the home URL. */
+  private syncFavoriteMeta(): void {
+    for (const t of this.model.tabs) {
+      if (!t.favoriteId) continue
+      const fav = this.favorites.get(t.favoriteId)
+      if (!fav || favoriteAway(fav.url, t.url)) continue
+      const title = t.customTitle ?? t.title
+      this.favorites.updateMeta(fav.id, { ...(title && title !== t.url ? { title } : {}), ...(t.faviconUrl ? { faviconUrl: t.faviconUrl } : {}) })
+    }
+  }
+
+  /** Tooltip / menu text for a favorite's "Back to" entry. */
+  static backLabel(fav: Pick<Favorite, 'url'>): string {
+    return `Back to ${homeDomain(fav.url)}`
+  }
+
   /** Archive every open, unlocked tab and leave a single start-page tab (tabs.restoreOnLaunch = false). */
   private startFresh(): void {
-    const ids = this.model.openTabs.filter((t) => !t.pinned).map((t) => t.id)
+    const ids = this.model.openTabs.filter((t) => !t.pinned && !t.favoriteId).map((t) => t.id)
     if (ids.length) this.storeArchived(archiveTabs(this.model, ids, 'manual'))
     if (this.model.openTabs.length === 0) this.model.createTab({ url: this.opts.startUrl || this.settings.startup.homeUrl })
   }

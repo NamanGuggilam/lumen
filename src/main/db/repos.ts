@@ -1,4 +1,6 @@
 import type { Database, Statement } from 'better-sqlite3'
+import type { Favorite } from '../../shared/favorites'
+import { normalizeSpaceIcon } from '../../shared/spaceIcons'
 import type { ArchivedTab, Folder, HistoryEntry, ID, Space, Tab, WindowSession } from '../../shared/model'
 import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../../shared/settings'
 import { FRECENCY_SAMPLE_SIZE, frecencyScore } from '../../shared/frecency'
@@ -60,7 +62,8 @@ export class SpacesRepo {
         partition: r.private !== 1 && r.profile_partition ? r.profile_partition : r.partition,
       }
       if (r.profile_id && r.private !== 1 && r.profile_partition) s.profileId = r.profile_id
-      if (r.icon !== null) s.icon = r.icon
+      const icon = normalizeSpaceIcon(r.icon) // legacy emoji values read back as no icon
+      if (icon) s.icon = icon
       if (r.kind === 'inbox' || r.kind === 'quick') s.kind = r.kind
       if (r.private === 1) s.private = true
       return s
@@ -158,6 +161,7 @@ interface TabRow {
   collapsed: number
   custom_title: string | null
   snoozed_until: number | null
+  favorite_id: string | null
 }
 
 export interface ChangeBatch {
@@ -198,6 +202,7 @@ export class TabsRepo {
       if (r.collapsed === 1) t.collapsed = true
       if (r.custom_title !== null) t.customTitle = r.custom_title
       if (r.snoozed_until !== null) t.snoozedUntil = r.snoozed_until
+      if (r.favorite_id !== null) t.favoriteId = r.favorite_id
       if (r.nav_history !== null) {
         try {
           t.navHistory = JSON.parse(r.nav_history)
@@ -213,14 +218,14 @@ export class TabsRepo {
     this.q
       .get(
         `INSERT INTO tabs (id, space_id, folder_id, url, title, favicon_url, pinned, pinned_url,
-        sort_order, created_at, last_focused_at, zoom, nav_history, parent_id, collapsed, custom_title, snoozed_until)
+        sort_order, created_at, last_focused_at, zoom, nav_history, parent_id, collapsed, custom_title, snoozed_until, favorite_id)
       VALUES (@id, @spaceId, @folderId, @url, @title, @faviconUrl, @pinned, @pinnedUrl,
-        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory, @parentId, @collapsed, @customTitle, @snoozedUntil)
+        @order, @createdAt, @lastFocusedAt, @zoom, @navHistory, @parentId, @collapsed, @customTitle, @snoozedUntil, @favoriteId)
       ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, folder_id=excluded.folder_id, url=excluded.url,
         title=excluded.title, favicon_url=excluded.favicon_url, pinned=excluded.pinned,
         pinned_url=excluded.pinned_url, sort_order=excluded.sort_order, created_at=excluded.created_at,
         last_focused_at=excluded.last_focused_at, zoom=excluded.zoom, nav_history=excluded.nav_history,
-        parent_id=excluded.parent_id, collapsed=excluded.collapsed, custom_title=excluded.custom_title, snoozed_until=excluded.snoozed_until`,
+        parent_id=excluded.parent_id, collapsed=excluded.collapsed, custom_title=excluded.custom_title, snoozed_until=excluded.snoozed_until, favorite_id=excluded.favorite_id`,
       )
       .run({
         id: t.id,
@@ -240,6 +245,7 @@ export class TabsRepo {
         collapsed: num(t.collapsed === true),
         customTitle: t.customTitle ?? null,
         snoozedUntil: t.snoozedUntil ?? null,
+        favoriteId: t.favoriteId ?? null,
       })
   }
 
@@ -587,5 +593,43 @@ export class KvRepo {
 
   setClosedStack(tabs: Tab[]): void {
     this.setRaw('closed_stack', tabs.slice(-25))
+  }
+}
+
+// ---------- Favorites ----------
+
+interface FavoriteRow {
+  id: string
+  profile_id: string
+  url: string
+  title: string
+  favicon_url: string | null
+  sort_order: number
+}
+
+export class FavoritesDbRepo {
+  private q: Stmts
+  constructor(db: Database) {
+    this.q = new Stmts(db)
+  }
+  all(): Favorite[] {
+    const rows = this.q.get('SELECT * FROM favorites ORDER BY profile_id, sort_order').all() as FavoriteRow[]
+    return rows.map((r) => {
+      const f: Favorite = { id: r.id, profileId: r.profile_id, url: r.url, title: r.title, order: r.sort_order }
+      if (r.favicon_url !== null) f.faviconUrl = r.favicon_url
+      return f
+    })
+  }
+  upsert(f: Favorite): void {
+    this.q
+      .get(
+        `INSERT INTO favorites (id, profile_id, url, title, favicon_url, sort_order) VALUES (@id, @profileId, @url, @title, @faviconUrl, @order)
+         ON CONFLICT(id) DO UPDATE SET profile_id=excluded.profile_id, url=excluded.url, title=excluded.title,
+           favicon_url=excluded.favicon_url, sort_order=excluded.sort_order`,
+      )
+      .run({ id: f.id, profileId: f.profileId, url: f.url, title: f.title, faviconUrl: f.faviconUrl ?? null, order: f.order })
+  }
+  delete(id: string): void {
+    this.q.get('DELETE FROM favorites WHERE id = ?').run(id)
   }
 }

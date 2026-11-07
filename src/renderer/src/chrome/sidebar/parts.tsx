@@ -134,7 +134,7 @@ export function moveToSpaceItem(snapshot: BrowserSnapshot, tab: TabView, actions
     disabled: others.length === 0,
     onSelect: () => {},
     submenu: others.map((s) => ({
-      label: s.kind === 'inbox' ? 'Inbox' : (s.icon ? s.icon + ' ' : '') + s.name,
+      label: s.kind === 'inbox' ? 'Inbox' : s.name,
       onSelect: () => actions.moveToSpace(tab.id, s.id),
     })),
   }

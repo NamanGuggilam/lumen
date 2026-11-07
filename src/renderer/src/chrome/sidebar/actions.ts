@@ -28,7 +28,7 @@ export interface MoveTabTarget {
 }
 
 export type SpacePatch = Partial<Pick<Space, 'name' | 'color' | 'private'>> & {
-  /** `lucide:<name>` or an emoji. Empty string clears the icon. */
+  /** `lucide:<name>`. Empty string clears the icon (Automatic). */
   icon?: string
 }
 
@@ -54,6 +54,16 @@ export interface SidebarActions {
   /** Opens the new-tab palette. */
   newTab(): Maybe<void>
   moveTab(id: ID, target: MoveTabTarget): Maybe<void>
+  /** Favorites (Arc-style tiles). `tabId`: the tab becomes the favorite's tab; `index`: tile position. */
+  addFavorite(input: { tabId?: ID; url?: string; index?: number }): Maybe<void>
+  removeFavorite(id: ID): Maybe<void>
+  moveFavorite(id: ID, index: number): Maybe<void>
+  /** Focus the favorite's tab (it moves into this Space) or open its home URL. */
+  openFavorite(id: ID): Maybe<void>
+  /** "Back to <domain>". */
+  resetFavorite(id: ID): Maybe<void>
+  /** URL pill: open the ⌘L address bar for the current tab. */
+  openUrlBar(): Maybe<void>
   /** Move to the Locked grid (end). */
   lockTab(id: ID): Maybe<void>
   unlockTab(id: ID): Maybe<void>

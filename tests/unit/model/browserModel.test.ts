@@ -22,7 +22,7 @@ describe('seed', () => {
 describe('spaces', () => {
   it('create/update validate', () => {
     const { model } = makeModel()
-    const s = model.createSpace({ name: ' Fun ', color: '#112233', icon: '🎮' })
+    const s = model.createSpace({ name: ' Fun ', color: '#112233', icon: 'lucide:gamepad-2' })
     expect(s.name).toBe('Fun')
     expect(s.order).toBe(3)
     expect(model.updateSpace(s.id, { name: 'X', color: '#aabbcc', icon: null })).toMatchObject({ name: 'X', color: '#aabbcc' })

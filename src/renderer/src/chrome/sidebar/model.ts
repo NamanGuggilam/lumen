@@ -46,7 +46,8 @@ export interface SpaceView {
  */
 export function buildSpaceView(data: { tabs: TabView[]; folders?: Folder[] }, spaceId: string): SpaceView {
   // Snoozed tabs are parked: never part of the tree (Phase 4).
-  const tabs = data.tabs.filter((t) => t.spaceId === spaceId && t.snoozedUntil === undefined)
+  // A favorite's tab lives in its Favorites tile, never in the list.
+  const tabs = data.tabs.filter((t) => t.spaceId === spaceId && t.snoozedUntil === undefined && !t.favoriteId)
   const folders = byOrder((data.folders ?? []).filter((f) => f.spaceId === spaceId))
   const folderIds = new Set(folders.map((f) => f.id))
   const locked = byOrder(tabs.filter((t) => t.pinned))

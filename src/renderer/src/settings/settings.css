@@ -234,11 +234,6 @@
   width: calc(var(--space-6) + var(--space-1));
   flex: none;
 }
-.st-emoji {
-  width: var(--space-10);
-  padding: 0;
-  text-align: center;
-}
 .st-short {
   flex: none;
   width: calc(var(--space-16) * 2) !important;
@@ -466,4 +461,16 @@
 .st-google-import .st-note {
   justify-content: flex-start;
   text-align: left;
+}
+
+.st-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-10);
+  color: var(--text-secondary);
+}
+.st-glyph .sb-glyph {
+  width: var(--icon);
+  height: var(--icon);
 }

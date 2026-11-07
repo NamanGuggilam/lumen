@@ -15,6 +15,7 @@
  * locked grid, then the top level depth-first, skipping the children of collapsed parents and the
  * tabs of collapsed folders.
  */
+import { normalizeSpaceIcon } from '../../shared/spaceIcons'
 import type { Folder, ID, Space, Tab } from '../../shared/model'
 import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES } from '../../shared/model'
 import type { Settings } from '../../shared/settings'
@@ -402,7 +403,8 @@ export class BrowserModel {
       s.partition = partition
     }
     if (input.private) s.private = true
-    if (input.icon !== undefined) s.icon = input.icon
+    const icon = normalizeSpaceIcon(input.icon)
+    if (icon) s.icon = icon
     this._spaces.set(id, s)
     this.markS(s)
     return s
@@ -417,7 +419,11 @@ export class BrowserModel {
     }
     if (patch.icon !== undefined) {
       if (patch.icon === null || patch.icon === '') delete s.icon
-      else s.icon = patch.icon
+      else {
+        const icon = normalizeSpaceIcon(patch.icon)
+        if (icon) s.icon = icon
+        else delete s.icon // not a Lucide value (e.g. an emoji): no icon
+      }
     }
     this.markS(s)
     this.emit()
@@ -644,9 +650,12 @@ export class BrowserModel {
     if (input.parentId) {
       const p = this.needTab(input.parentId)
       if (input.spaceId && input.spaceId !== p.spaceId) throw new ModelError('invalid_argument', 'Parent is in a different Space')
-      this.assertCanParent(p)
       spaceId = p.spaceId
-      parentId = p.id
+      // A favorite's tab never has subpages: a link opened from it lands as a normal tab in the same Space.
+      if (!p.favoriteId) {
+        this.assertCanParent(p)
+        parentId = p.id
+      }
     }
     if (!spaceId) throw new ModelError('no_spaces', 'No Space to create a tab in')
     this.needSpace(spaceId)
@@ -705,6 +714,11 @@ export class BrowserModel {
   closeTab(id: ID): ID | null {
     const tab = this.needTab(id)
     if (tab.pinned) throw new ModelError('locked', 'Tab is locked')
+    if (tab.favoriteId) {
+      // A favorite's tab only goes to sleep: no reopen-stack entry, the favorite keeps its tile.
+      this.removeTabs([id])
+      return this._activeTabBySpace[tab.spaceId] ?? null
+    }
     const wasActive = this._activeTabBySpace[tab.spaceId] === id
     const next = wasActive ? this.neighborOf(tab) : (this._activeTabBySpace[tab.spaceId] ?? null)
     this.closed.push(clone(tab))
@@ -728,6 +742,7 @@ export class BrowserModel {
   snoozeTab(id: ID, until: number): ID | null {
     const tab = this.needTab(id)
     if (tab.pinned) throw new ModelError('locked', 'Tab is locked')
+    if (tab.favoriteId) throw new ModelError('locked', 'A favorite cannot be snoozed')
     if (!Number.isFinite(until)) throw new ModelError('invalid_argument', 'until must be a number')
     if (tab.snoozedUntil !== undefined) {
       tab.snoozedUntil = until
@@ -846,6 +861,7 @@ export class BrowserModel {
     if (!Number.isFinite(opts.index) && opts.index !== Number.MAX_SAFE_INTEGER) {
       throw new ModelError('invalid_argument', 'index must be a number')
     }
+    if (tab.favoriteId) throw new ModelError('locked', 'A favorite lives in the Favorites grid')
     const targetSpaceId = opts.spaceId ?? tab.spaceId
     this.needSpace(targetSpaceId)
     const sameSpace = targetSpaceId === tab.spaceId
@@ -975,6 +991,95 @@ export class BrowserModel {
   /** True when a locked tab's origin+path differ from its pinnedUrl. */
   isAwayFromHome(tab: Pick<Tab, 'pinned' | 'pinnedUrl' | 'url'>): boolean {
     return isAwayFromHome(tab)
+  }
+
+  // ---------------------------------------------------------- favorites
+
+  /** The open tab belonging to a favorite (any Space), if any. */
+  favoriteTab(favoriteId: ID): Tab | undefined {
+    for (const t of this._tabs.values()) if (t.favoriteId === favoriteId) return t
+    return undefined
+  }
+
+  /**
+   * Turn an open tab into a favorite's tab: it leaves its container (locked grid, folder, parent, top level;
+   * its subpages go to the top level in its place) and is never ordered again.
+   */
+  adoptAsFavorite(tabId: ID, favoriteId: ID): void {
+    const tab = this.needTab(tabId)
+    if (tab.favoriteId === favoriteId) return
+    if (tab.favoriteId) throw new ModelError('invalid_argument', 'Already a favorite')
+    if (tab.snoozedUntil !== undefined) throw new ModelError('invalid_argument', 'Snoozed tabs cannot be favorites')
+    if (this.favoriteTab(favoriteId)) throw new ModelError('invalid_argument', 'That favorite already has a tab')
+    const source = this.containerOf(tab)
+    if (this.hasChildren(tabId)) this.promoteChildren(tab)
+    tab.pinned = false
+    delete tab.pinnedUrl
+    delete tab.collapsed
+    tab.parentId = null
+    tab.folderId = null
+    tab.favoriteId = favoriteId
+    tab.order = 0
+    this.markT(tab)
+    this.renumberContainer(source)
+    this.emit()
+  }
+
+  /** A favorite's tab becomes an ordinary tab again (top of the top level of its Space). */
+  releaseFavoriteTab(tabId: ID): void {
+    const tab = this._tabs.get(tabId)
+    if (!tab?.favoriteId) return
+    delete tab.favoriteId
+    this.placeTab(tab, { kind: 'top', spaceId: tab.spaceId }, 0)
+    this.emit()
+  }
+
+  /** Open a new tab for a favorite in `spaceId` (not placed in any ordering). */
+  createFavoriteTab(input: { spaceId?: ID; url: string; favoriteId: ID; activate?: boolean }): Tab {
+    const spaceId = input.spaceId ?? this._activeSpaceId
+    if (!spaceId) throw new ModelError('no_spaces', 'No Space to create a tab in')
+    this.needSpace(spaceId)
+    if (this.favoriteTab(input.favoriteId)) throw new ModelError('invalid_argument', 'That favorite already has a tab')
+    const now = this.deps.now()
+    const tab: Tab = {
+      id: this.deps.newId(),
+      spaceId,
+      folderId: null,
+      parentId: null,
+      favoriteId: input.favoriteId,
+      url: input.url,
+      title: input.url,
+      pinned: false,
+      order: 0,
+      createdAt: now,
+      lastFocusedAt: now,
+    }
+    this._tabs.set(tab.id, tab)
+    this.markT(tab)
+    if (input.activate ?? true) this.doActivateTab(tab.id)
+    this.emit()
+    return clone(tab)
+  }
+
+  /**
+   * A favorite's tab follows you: move it into `spaceId` (same profile, so same session) before it is activated.
+   * Fixes the old Space's active tab.
+   */
+  moveFavoriteTabToSpace(tabId: ID, spaceId: ID): void {
+    const tab = this.needTab(tabId)
+    if (!tab.favoriteId) throw new ModelError('invalid_argument', 'Not a favorite tab')
+    this.needSpace(spaceId)
+    if (tab.spaceId === spaceId) return
+    const old = tab.spaceId
+    if (this._activeTabBySpace[old] === tabId) {
+      tab.spaceId = spaceId // so visualOrder(old) can't include it
+      const first = this.visualOrder(old)[0]
+      if (first) this._activeTabBySpace[old] = first
+      else delete this._activeTabBySpace[old]
+    }
+    tab.spaceId = spaceId
+    this.markT(tab)
+    this.emit()
   }
 
   /** Same URL, right below the original in the same folder / parent (a locked original: top of the Space). Activated. */
@@ -1245,6 +1350,7 @@ export class BrowserModel {
     const out: Tab[] = []
     for (const t of this._tabs.values()) {
       if (t.snoozedUntil !== undefined) continue // snoozed tabs are in no container
+      if (t.favoriteId) continue // a favorite's tab lives in the Favorites grid, in no ordering
       const inC =
         c.kind === 'pinned'
           ? t.pinned && t.spaceId === c.spaceId

@@ -32,6 +32,8 @@ export type DropTarget =
       edge: 'before' | 'after' | 'into' | 'end'
     }
   | { zone: 'space'; spaceId: ID }
+  /** Over the Favorites grid: drop adds the tab as a favorite at tile `index`. */
+  | { zone: 'favorites'; index: number }
 
 export interface TreeRowGeom {
   id: ID
