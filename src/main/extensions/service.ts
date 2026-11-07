@@ -21,6 +21,7 @@ import {
   EXTENSIONS_PUSH_MS,
   EXTENSIONS_UPDATE_INTERVAL_MS,
   MAX_PINNED_EXTENSIONS,
+  PER_SPACE_UNSUPPORTED_MESSAGE,
   PRIVATE_UNSUPPORTED_MESSAGE,
   PROXY_BLOCKED_MESSAGE,
   parseWebStoreInput,
@@ -389,11 +390,14 @@ export class ExtensionsService implements ExtensionsApi {
       enabled: row.enabled,
       pinned: row.pinned,
       allowPrivate: row.allowPrivate,
+      spaces: row.spaces === 'all' ? 'all' : row.spaces.filter((id) => !!this.deps.core.model.getSpace(id)),
+      pinnedSpaceIds: row.pinnedSpaceIds.filter((id) => !!this.deps.core.model.getSpace(id)),
       permissions: describePermissions(manifest, { computer: process.platform === 'darwin' ? 'this Mac' : 'this computer' }),
       action: loaded && inst ? this.actionState(inst, loaded) : actionOf(manifest) ? staticAction(manifest, messages) : null,
     }
     if (blockedReason) info.blockedReason = blockedReason
     if (row.allowPrivate) info.privateNote = PRIVATE_UNSUPPORTED_MESSAGE
+    if (row.spaces !== 'all') info.spacesNote = PER_SPACE_UNSUPPORTED_MESSAGE
     return info
   }
 
@@ -578,6 +582,36 @@ export class ExtensionsService implements ExtensionsApi {
   setAllowPrivate(id: string, profileId: string, allow: boolean): void {
     if (!this.deps.repo.get(profileId, id)) return
     this.deps.repo.setAllowPrivate(profileId, id, allow)
+    this.schedulePush(profileId)
+  }
+
+  /**
+   * Per-Space availability is NOT enforceable: every Space of a profile shares one Electron session, so
+   * one extensions instance, one set of content scripts (injected by the engine by URL match, with no
+   * per-tab off switch), one background page. Gating only the popup or webRequest would leave content
+   * scripts running while claiming the extension is off. So the choice is stored (and shown with a
+   * note) and the caller is told plainly that it has no effect. 'all' is the real behaviour.
+   */
+  setSpaces(id: string, profileId: string, spaces: 'all' | string[]): { ok: boolean; error?: string } {
+    if (!this.deps.repo.get(profileId, id)) return { ok: false, error: 'Extension not found' }
+    const ids = spaces === 'all' ? 'all' : [...new Set(spaces)].filter((s) => !!this.deps.core.model.getSpace(s))
+    this.deps.repo.setSpaces(profileId, id, ids)
+    this.schedulePush(profileId)
+    return ids === 'all' ? { ok: true } : { ok: false, error: PER_SPACE_UNSUPPORTED_MESSAGE }
+  }
+
+  pinToSpace(id: string, profileId: string, spaceId: string, pinned: boolean): void {
+    const row = this.deps.repo.get(profileId, id)
+    if (!row) throw new Error('Extension not found')
+    if (!this.deps.core.model.getSpace(spaceId)) throw new Error('Space not found')
+    const live = row.pinnedSpaceIds.filter((s) => !!this.deps.core.model.getSpace(s))
+    const has = live.includes(spaceId)
+    if (pinned === has) return
+    if (pinned) {
+      const inSpace = this.deps.repo.list(profileId).filter((r) => r.extensionId !== id && r.pinnedSpaceIds.includes(spaceId)).length
+      if (inSpace >= MAX_PINNED_EXTENSIONS) throw new Error(`A Space can show up to ${MAX_PINNED_EXTENSIONS} extensions. Unpin one first.`)
+    }
+    this.deps.repo.setPinnedSpaces(profileId, id, pinned ? [...live, spaceId] : live.filter((s) => s !== spaceId))
     this.schedulePush(profileId)
   }
 

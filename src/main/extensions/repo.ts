@@ -7,6 +7,9 @@ export interface InstallRow {
   pinned: boolean
   allowPrivate: boolean
   installedAt: number
+  /** 'all' Spaces or only these Space ids (migration 9). */
+  spaces: 'all' | string[]
+  pinnedSpaceIds: string[]
 }
 
 interface Raw {
@@ -16,6 +19,18 @@ interface Raw {
   pinned: number
   allow_private: number
   installed_at: number
+  spaces: string | null
+  pinned_space_ids: string | null
+}
+
+function parseIds(v: string | null): string[] | null {
+  if (!v) return null
+  try {
+    const a = JSON.parse(v) as unknown
+    return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
 }
 
 const fromRaw = (r: Raw): InstallRow => ({
@@ -25,6 +40,8 @@ const fromRaw = (r: Raw): InstallRow => ({
   pinned: r.pinned === 1,
   allowPrivate: r.allow_private === 1,
   installedAt: r.installed_at,
+  spaces: parseIds(r.spaces) ?? 'all',
+  pinnedSpaceIds: parseIds(r.pinned_space_ids) ?? [],
 })
 
 /** extension_installs (migration 8). */
@@ -55,6 +72,14 @@ export class ExtensionsRepo {
   }
   setAllowPrivate(profileId: string, extensionId: string, v: boolean): void {
     this.db.prepare('UPDATE extension_installs SET allow_private = ? WHERE profile_id = ? AND extension_id = ?').run(v ? 1 : 0, profileId, extensionId)
+  }
+  setSpaces(profileId: string, extensionId: string, spaces: 'all' | string[]): void {
+    this.db
+      .prepare('UPDATE extension_installs SET spaces = ? WHERE profile_id = ? AND extension_id = ?')
+      .run(spaces === 'all' ? null : JSON.stringify(spaces), profileId, extensionId)
+  }
+  setPinnedSpaces(profileId: string, extensionId: string, ids: string[]): void {
+    this.db.prepare('UPDATE extension_installs SET pinned_space_ids = ? WHERE profile_id = ? AND extension_id = ?').run(JSON.stringify(ids), profileId, extensionId)
   }
   pinnedCount(profileId: string): number {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM extension_installs WHERE profile_id = ? AND pinned = 1').get(profileId) as { n: number }).n

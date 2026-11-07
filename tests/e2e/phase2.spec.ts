@@ -179,8 +179,8 @@ test('auto-hide sidebar: the floating panel covers only its strip, and a hold bl
   // The floating card is inset with room for its shadow; the overlay covers just that strip.
   const ob = await ev<any>('w => w.overlay.getBounds()')
   expect(ob).toMatchObject({ x: 0, y: 0 })
-  expect(ob.width).toBeGreaterThanOrEqual(width)
-  expect(ob.width).toBeLessThan(width + 60)
+  expect(ob.width).toBeGreaterThanOrEqual(width + 48) // the Space rail (SPACE_RAIL_PX = 48) rides inside the floating sidebar
+  expect(ob.width).toBeLessThan(width + 48 + 60)
   expect(await ev<number>('w => w.activeLive().view.getBounds().width')).toBeGreaterThan(width) // page untouched
 
   // Typing in the floating panel holds it open even after the pointer leaves.

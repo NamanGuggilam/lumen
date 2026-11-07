@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, loadSettings, mergeSettings, type DeepPartial, type S
 import { defaultThemePatch, parseTheme, themeFromSettings, themeToPatch } from '../shared/theme'
 import { openDatabase, type Db } from './db'
 import { PERSONAL_PROFILE_ID } from '../shared/profiles'
+import { buildSpaceDeletedToast, SPACE_DELETED_TOAST_PREFIX, undoableSpaceId, UndoWindow } from '../shared/spaceUndo'
 import { migrateToProfiles } from './profiles/migrate'
 import { ProfileStore } from './profiles/store'
 import {
@@ -12,7 +13,9 @@ import {
   archiveTabs,
   BrowserModel,
   buildArchiveToast,
+  ModelError,
   selectTabsToArchive,
+  type SpaceBackup,
 } from './model'
 import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
@@ -45,6 +48,8 @@ export class AppCore {
   /** Phase 4: wakes snoozed tabs (checks on launch and every 30s). */
   private snoozer: SnoozeScheduler | null = null
   private settingsListeners = new Set<(s: Settings, prev: Settings) => void>()
+  /** Soft-deleted Spaces waiting for "Undo" (their toast is showing). */
+  private readonly spaceTrash = new UndoWindow<{ backup: SpaceBackup; archived: ArchivedTab[] }>(() => Date.now())
 
   constructor(private readonly opts: CoreOptions) {
     this.db = openDatabase(join(opts.userDataDir, 'lumen.db'))
@@ -70,6 +75,7 @@ export class AppCore {
       {
         spaces: this.db.spaces.all(),
         tabs: this.db.tabs.all(),
+        folders: this.db.folders.all(),
         closedStack: this.db.kv.getClosedStack(),
         activeSpaceId: this.session.activeSpaceId ?? undefined,
         activeTabBySpace: this.session.activeTabBySpace,
@@ -92,6 +98,7 @@ export class AppCore {
   launch(): void {
     const firstRun = this.model.seedIfEmpty()
     this.model.ensureInbox()
+    this.model.clearQuick() // Quick Search never survives a restart
     if (firstRun) this.model.createTab({ url: this.opts.startUrl || this.settings.startup.homeUrl })
 
     // tabs.restoreOnLaunch off: start fresh. Open tabs go to the Archive (restorable); Locked tabs stay.
@@ -118,6 +125,10 @@ export class AppCore {
       setInterval(() => this.sweepArchive(), ARCHIVE_CHECK_MS),
       setInterval(() => this.heartbeat(), HEARTBEAT_MS),
       setInterval(() => this.purgeArchive(), 6 * 60 * 60_000),
+      // Backstop for Space-delete toasts nobody dismissed.
+      setInterval(() => {
+        for (const id of this.spaceTrash.expired()) this.dismissToast(`${SPACE_DELETED_TOAST_PREFIX}${id}`)
+      }, 5_000),
     )
   }
 
@@ -185,8 +196,9 @@ export class AppCore {
 
   /** Archive eligible tabs now; shows the "N tabs archived · Restore" toast if any. */
   runArchive(activeTabIds: ID[], audibleTabIds: ID[]): ID[] {
+    const quick = this.model.quickSpace()?.id
     const ids = selectTabsToArchive({
-      tabs: this.model.tabs,
+      tabs: this.model.tabs.filter((t) => t.spaceId !== quick), // Quick Search clears itself; never archived
       activeTabIds,
       audibleTabIds,
       now: Date.now(),
@@ -207,12 +219,13 @@ export class AppCore {
    */
   private dismissed: { kind: 'done' | 'closed'; id: ID }[] = []
 
-  archiveNow(ids: ID[]): void {
+  archiveNow(ids: ID[]): ArchivedTab[] {
     const archived = archiveTabs(this.model, ids, 'manual')
     this.storeArchived(archived)
     for (const a of archived) this.dismissed.push({ kind: 'done', id: a.id })
     this.dismissed = this.dismissed.slice(-25)
     this.flush()
+    return archived
   }
 
   /** Private Spaces keep their Done list in memory only; everything else goes to SQLite. */
@@ -238,17 +251,43 @@ export class AppCore {
     this.privateRemovedListeners.add(l)
   }
 
-  /** Delete a Space; a private one also loses its in-memory Done list and its partition's data. */
+  /**
+   * Delete a Space. A private one is gone at once (its in-memory Done list and partition data are wiped).
+   * Any other Space is a soft delete: "Space deleted · Undo" toast, `restoreSpace` brings it back with its
+   * tabs, folders, order and Done list until the toast is dismissed (then it is purged for good).
+   */
   deleteSpace(id: ID): { tabIds: ID[] } {
     const space = this.model.getSpace(id)
+    const archived = space && !space.private ? this.db.archived.list({ limit: 100_000 }).filter((a) => a.spaceId === id) : []
     const r = this.model.deleteSpace(id)
     if (space?.private) {
       this.privateArchive.dropSpace(id)
       this.dismissed = this.dismissed.filter((d) => !r.tabIds.includes(d.id))
       for (const l of this.privateRemovedListeners) l(space.partition)
+    } else {
+      this.spaceTrash.add(id, { backup: r.backup, archived })
+      this.pushToast(buildSpaceDeletedToast(id))
     }
     this.flush()
-    return r
+    return { tabIds: r.tabIds }
+  }
+
+  /** Undo a Space delete while its toast is showing. Throws ModelError('space_not_found') once purged. */
+  restoreSpace(id: ID): void {
+    const entry = this.spaceTrash.take(id)
+    if (!entry) throw new ModelError('space_not_found', 'That Space can no longer be restored')
+    this.model.restoreSpace(entry.backup)
+    this.flush() // the Space row must exist again before its Done list comes back
+    if (entry.archived.length) this.db.archived.add(entry.archived)
+    this.dismissToast(`${SPACE_DELETED_TOAST_PREFIX}${id}`)
+  }
+
+  /** ⌘Z from Lumen's own UI: restore the newest deleted Space whose toast is still showing. */
+  undoLastSpaceDelete(): boolean {
+    const id = undoableSpaceId(this.toasts)
+    if (!id || !this.spaceTrash.has(id)) return false
+    this.restoreSpace(id)
+    return true
   }
 
   /** Discard a tab (not archived). Throws ModelError('locked') for locked tabs. */
@@ -302,6 +341,8 @@ export class AppCore {
   }
 
   dismissToast(id: string): void {
+    // The toast going away ends the undo window: the deleted Space is purged for good.
+    if (id.startsWith(SPACE_DELETED_TOAST_PREFIX)) this.spaceTrash.purge(id.slice(SPACE_DELETED_TOAST_PREFIX.length))
     this.toasts = this.toasts.filter((t) => t.id !== id)
     this.emit()
   }
@@ -429,7 +470,7 @@ export class AppCore {
     const priv = this.privateSpaceIds()
     if (this.model.hasPendingChanges()) this.db.tabs.applyChanges(scrubChanges(this.model.drainChanges(), priv))
     this.db.kv.setClosedStack(scrubTabs([...this.model.closedStack], priv))
-    const firstNormal = this.model.spaces.find((s) => !s.private && s.kind !== 'inbox')?.id ?? null
+    const firstNormal = this.model.spaces.find((s) => !s.private && s.kind !== 'inbox' && s.kind !== 'quick')?.id ?? null
     this.db.kv.setWindowSession(
       scrubSession(
         { ...this.session, activeSpaceId: this.model.activeSpaceId, activeTabBySpace: { ...this.model.activeTabBySpace } },

@@ -16,10 +16,13 @@ export function scrubChanges(batch: ChangeBatch, privateSpaceIds: ReadonlySet<ID
   const keepSpaces = spaces.filter((s) => !privSpaces.has(s.id))
   const privTabs = tabs.filter((t) => privSpaces.has(t.spaceId))
   const keepTabs = tabs.filter((t) => !privSpaces.has(t.spaceId))
+  const folders = batch.upsert?.folders ?? []
+  const privFolders = folders.filter((f) => privSpaces.has(f.spaceId))
   return {
-    upsert: { ...batch.upsert, spaces: keepSpaces, tabs: keepTabs },
+    upsert: { ...batch.upsert, spaces: keepSpaces, folders: folders.filter((f) => !privSpaces.has(f.spaceId)), tabs: keepTabs },
     delete: {
       ...batch.delete,
+      folders: [...(batch.delete?.folders ?? []), ...privFolders.map((f) => f.id)],
       tabs: [...(batch.delete?.tabs ?? []), ...privTabs.map((t) => t.id)],
       spaces: [...(batch.delete?.spaces ?? []), ...spaces.filter((s) => s.private).map((s) => s.id)],
     },

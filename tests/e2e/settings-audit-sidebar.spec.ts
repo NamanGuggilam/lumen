@@ -1,5 +1,6 @@
 /** Settings audit (sidebar + edges): each key changed in the Settings UI has its real effect live and after relaunch. */
 import { expect, test, type ElectronApplication } from '@playwright/test'
+import { SPACE_RAIL_PX } from '../../src/shared/layout'
 import { freshUserData, launchLumen, openSettings } from './helpers/launch'
 
 test.describe.configure({ mode: 'serial' })
@@ -33,7 +34,7 @@ test('sidebar.* and edges.* apply live from the Settings UI', async () => {
   // sidebar.width → docked width
   await st(setRange('Sidebar width', 300))
   await expect.poll(() => ev<number>('w => w.edges.view(w.tabsSide).width')).toBe(300)
-  await expect.poll(() => ev<number>('w => w.contentRect.x')).toBe(300 + 1)
+  await expect.poll(() => ev<number>('w => w.contentRect.x')).toBe(300 + SPACE_RAIL_PX + 1) // docked = Space rail + tab column + hairline
   // ⌘S writes back to Settings
   await ev('w => w.run("sidebar.toggle")')
   await expect.poll(() => ev<string>('(w, core) => core.settings.sidebar.mode')).toBe('auto')
