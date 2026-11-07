@@ -1,5 +1,10 @@
 # Changelog
 
+## Web-platform gaps: languages (2026-11-07)
+
+- `navigator.languages` and `Accept-Language` now follow the macOS preferred languages (read at launch) in every tab, panel, Peek and private Space, plus Lumen's own UI sessions. Chrome-style q-values come from Chromium via the CDP `acceptLanguage` override and the session accept-languages; `src/shared/acceptLanguage.ts` mirrors the format for tests.
+- Findings: `Notification.permission` cannot report "default" (Electron's check handler is boolean); `navigator.share` and platform passkeys need browser-side Chromium code Electron lacks.
+
 ## Phase 8 follow-up — VMP-signed build, app icon choice (2026-11-06)
 
 - **The .dmg is now production VMP-signed** through the owner's castLabs EVS account ("Signature is valid: streaming, 1349 days left"). The signature is applied before ad-hoc code signing and verified again inside the final .dmg.

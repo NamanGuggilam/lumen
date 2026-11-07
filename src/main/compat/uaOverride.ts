@@ -38,6 +38,8 @@ export interface ChromeIdentity {
   hints: UaDataPayload
   /** process.platform */
   platform: string
+  /** Comma list (acceptLanguageList): becomes navigator.languages and the Accept-Language header. */
+  acceptLanguage?: string
 }
 
 const applied = new WeakSet<WebContents>()
@@ -66,6 +68,7 @@ export function applyChromeIdentity(wc: WebContents, id: ChromeIdentity, log: (m
       userAgent: id.userAgent,
       platform: NAV_PLATFORM[id.platform] ?? 'Linux x86_64',
       userAgentMetadata: cdpUserAgentMetadata(id.hints),
+      ...(id.acceptLanguage ? { acceptLanguage: id.acceptLanguage } : {}),
     })
     .catch((e: unknown) => log(`[ua] setUserAgentOverride failed: ${e instanceof Error ? e.message : String(e)}`))
   return true
