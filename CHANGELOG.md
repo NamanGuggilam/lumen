@@ -1,9 +1,11 @@
 # Changelog
 
-## Menus open to the right; "Copied URL" (2026-11-07)
+## Native context menus: "Move to Space" opens to the right, always visible; "Copied URL" (2026-11-07)
 
-- **"Move to Space" / "Move to folder" lists opened to the left, off the window** from the floating sidebar: its overlay view is only as wide as the sidebar, so the submenu flipped. While a context menu is open the view now widens toward the page by `MENU_ROOM_PX` (the card's width is pinned so it doesn't stretch), and submenus open to the right; they flip left only when the right doesn't fit and the left does. `floatingSubmenu.spec.ts`.
-- **⇧⌘C (Copy URL)** now confirms with a "Copied URL" toast (it copied silently before).
+- **Sidebar context menus are native macOS menus now** (`menu:popup` → `BrowserWindowController.popupMenu`). The HTML menus lived in the chrome view, which sits UNDER the page views when the sidebar is pinned (and in a view as narrow as the card when floating), so a submenu past the sidebar's edge was hidden behind the page: the owner saw "Move to Space" names go left, then not at all. Native menus draw above everything and open submenus to the right. Verified with a real right-click and a screen capture. The interim "widen the floating view" workaround is removed.
+- Tests: under `LUMEN_TEST` main keeps the open menu in `w.testMenu` (`pick(path | null)`) instead of popping it up (a native menu would block the main loop); `LUMEN_NATIVE_MENU=1` forces the real one. `nativeMenu.spec.ts`.
+- **⇧⌘C (Copy URL)** now confirms with a "Copied URL" toast.
+- **Edge trace:** launch with `LUMEN_EDGE_TRACE=1` to record sidebar open/close decisions to `<userData>/edge-trace.log` (diagnosing "sometimes doesn't open / close").
 
 ## Pinned sidebar works again; split view up to 8; swipe back/forward; SigmaOS rail (2026-11-07)
 

@@ -33,6 +33,10 @@ const ev = <T>(src: string) =>
 const chrome = <T>(js: string) => ev<T>(`w => w.chrome.webContents.executeJavaScript(${JSON.stringify(js)})`)
 const invoke = (channel: string, payload?: unknown) =>
   chrome(`window.browserAPI.invoke(${JSON.stringify(channel)}${payload === undefined ? '' : ', ' + JSON.stringify(payload)}).then(() => 1)`)
+// Context menus are native; under LUMEN_TEST main keeps the open one in w.testMenu instead of popping it up.
+const menuLabels = () => ev<string[]>(`w => (w.testMenu?.items ?? []).map((i) => i.label)`)
+const pickMenu = (label: string | number | null) =>
+  ev(`w => { const m = w.testMenu; const l = ${JSON.stringify(label)}; m.pick(l === null ? null : [typeof l === 'number' ? l : m.items.findIndex((i) => i.label === l)]); return 1 }`)
 const spaces = () => ev<{ id: string; name: string; color: string; icon?: string; kind?: string }[]>('w => w.snapshot().spaces')
 const normal = async () => (await spaces()).filter((s) => s.kind !== 'inbox' && s.kind !== 'quick')
 const hexToRgb = (h: string) => `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ')})`
@@ -166,9 +170,9 @@ test('Space header: big name with its icon; the gear appears on hover', async ()
 
 test('header "+" menu offers New Tab and New Folder', async () => {
   await chrome(`document.querySelector('[data-testid="header-plus"]').click()`)
-  await expect.poll(() => chrome<string[]>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].map((b) => b.textContent)`)).toEqual(['New Tab', 'New Folder'])
-  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('.sb-menu').length`)).toBe(0)
+  await expect.poll(menuLabels).toEqual(['New Tab', 'New Folder'])
+  await pickMenu(null)
+  await expect.poll(() => ev<boolean>('w => w.testMenu === null')).toBe(true)
 })
 
 test('one list: a locked row shows a lock at its right edge and can have subpages (with a grip); no pinned grid', async () => {
@@ -225,8 +229,8 @@ test('double-click renames a tab; the name persists and "Reset to site title" cl
   expect(await rowId('Parent tab')).toBeNull()
   // Menu entry resets it.
   await chrome(`document.querySelector('[data-dnd-row="${id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 200 }))`)
-  await expect.poll(() => chrome<string[]>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].map((b) => b.textContent)`)).toContain('Reset to site title')
-  await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].find((b) => b.textContent === 'Reset to site title').click()`)
+  await expect.poll(menuLabels).toContain('Reset to site title')
+  await pickMenu('Reset to site title')
   await expect.poll(() => ev<string | undefined>(`w => w.snapshot().tabs.find((t) => t.id === ${JSON.stringify(id)}).customTitle`)).toBeUndefined()
   await expect.poll(rows).not.toContain('Reading list')
   await invoke('tab:rename', { tabId: id, title: 'Parent tab' }) // keep a stable name for the later tests
@@ -269,8 +273,8 @@ test('New Space: "+" opens the dialog (name, colour, profile with New profile…
 test('rail context menu offers Edit and Delete; Edit opens the Space editor', async () => {
   const s = (await normal()).at(-1)!
   await chrome(`document.querySelector('[data-testid="rail-space"][data-space-id="${s.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 24, clientY: 120 }))`)
-  await expect.poll(() => chrome<string[]>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].map((b) => b.textContent)`)).toEqual(['Edit Space…', 'Delete Space'])
-  await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].click()`)
+  await expect.poll(menuLabels).toEqual(['Edit Space…', 'Delete Space'])
+  await pickMenu(0)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Edit Space"]')`)).toBe(true)
   await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
 })
@@ -299,7 +303,8 @@ test('clicking the Space name renames it inline; the gear opens the Space settin
 test('Space editor: searchable icon picker stores lucide:<name>; Automatic clears it; no emoji input', async () => {
   const s0 = (await normal())[0]!
   await chrome(`document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 24, clientY: 120 }))`)
-  await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].click()`)
+  await expect.poll(menuLabels).toContain('Edit Space…')
+  await pickMenu(0)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="icon-picker"]')`)).toBe(true)
   const radios = () => chrome<number>(`document.querySelectorAll('[data-testid="icon-picker"] [role="radio"]').length`)
   expect(await radios()).toBeGreaterThanOrEqual(80)
@@ -444,7 +449,8 @@ test('folder rows: open / closed, "Mail (3 tabs)", tabs inside', async () => {
 
 test('double-click renames a folder; New Folder from the "+" menu starts an inline rename', async () => {
   await chrome(`document.querySelector('[data-testid="header-plus"]').click()`)
-  await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].find((b) => b.textContent === 'New Folder').click()`)
+  await expect.poll(menuLabels).toContain('New Folder')
+  await pickMenu('New Folder')
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('input[aria-label="Folder name"]')`)).toBe(true)
   await typeInto('input[aria-label="Folder name"]', 'Reading', 'Enter')
   await expect.poll(() => chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toContain('Reading')

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import type { BrowserSnapshot, Space } from '../../../../shared/model'
 import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
+import type { MenuSpec } from '../../../../shared/ipc'
 import { SidebarCtx, type Editing, type EditorMode, type MenuItem, type SidebarCtxValue } from './context'
 import { useTabDrag } from './drag'
 import { SidebarFooter } from './BottomStrip'
-import { ContextMenu } from './menu'
 import { SnoozePicker } from './SnoozePicker'
 import { buildSpaceView, normalSpaces, spaceDirection } from './model'
 import { Favicon, ResizeHandle } from './parts'
@@ -68,8 +68,10 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   const ghostRef = useRef<HTMLDivElement>(null)
   const isFocused = useWindowFocus(focused)
   const { state: drag, begin: beginDrag, beginFolder: beginFolderDrag } = useTabDrag(rootRef, ghostRef, snapshot, actions)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const closeMenu = useCallback(() => setMenu(null), [])
+  // Context menus are native (main: popupMenu): they draw above the page views, so submenus are never hidden.
+  const [menu, setMenu] = useState(false)
+  const latestActions = useRef(actions)
+  latestActions.current = actions
   const [picker, setPicker] = useState<{ tabId: string; x: number; y: number } | null>(null)
   const closePicker = useCallback(() => setPicker(null), [])
   const openSnoozePicker = useCallback((tabId: string, x: number, y: number) => setPicker({ tabId, x, y }), [])
@@ -79,7 +81,23 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   const openMenu = useCallback((e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault()
     e.stopPropagation()
-    setMenu({ x: e.clientX, y: e.clientY, items })
+    const spec = (list: MenuItem[]): MenuSpec[] =>
+      list.map((it) => ({ label: it.label, disabled: it.disabled, secondary: it.secondary, submenu: it.submenu ? spec(it.submenu) : undefined }))
+    const acts = latestActions.current
+    acts.holdOpen('context-menu', true)
+    setMenu(true)
+    void acts
+      .popupMenu(spec(items))
+      .then((path) => {
+        const top = path ? items[path[0]!] : undefined
+        const item = top && path!.length > 1 ? top.submenu?.[path![1]!] : top
+        item?.onSelect()
+      })
+      .catch(() => {})
+      .finally(() => {
+        acts.holdOpen('context-menu', false)
+        setMenu(false)
+      })
   }, [])
 
   // Two-finger swipe between Spaces (see SwipeTrack.tsx). Declared before the slide direction: a swiped-to Space
@@ -229,7 +247,6 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
             }}
           />
         )}
-        {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
       </aside>
     </SidebarCtx.Provider>
   )

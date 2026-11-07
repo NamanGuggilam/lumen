@@ -1,3 +1,4 @@
+import type { MenuSpec } from '../../../../shared/ipc'
 import type { ArchivedTab, ID, Space } from '../../../../shared/model'
 import type { Profile } from '../../../../shared/profiles'
 
@@ -160,4 +161,6 @@ export interface SidebarActions {
   /** Click on the downloads indicator: open (or focus) lumen://downloads. */
   openDownloads(): Maybe<void>
   holdOpen(reason: string, on: boolean): void
+  /** Native context menu at the pointer; resolves with the picked item's path or null. */
+  popupMenu(items: MenuSpec[]): Promise<number[] | null>
 }

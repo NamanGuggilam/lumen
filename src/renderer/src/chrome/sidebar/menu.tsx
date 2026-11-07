@@ -37,25 +37,6 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const [pos, setPos] = useState({ x, y })
   const [flip, setFlip] = useState(false)
   const [sub, setSub] = useState<number | null>(null)
-  // In the floating sidebar the overlay view widens toward the page while a menu is open (main: MENU_ROOM_PX), so
-  // submenus can open to the right. Pin the card's width first so the wider view doesn't stretch it.
-  useLayoutEffect(() => {
-    const card = ref.current?.closest<HTMLElement>('.sidebar-float')
-    if (!card) return
-    const fromRight = card.classList.contains('from-right')
-    card.style.width = `${card.getBoundingClientRect().width}px`
-    if (fromRight) card.style.left = 'auto'
-    else card.style.right = 'auto'
-    return () => {
-      // Unpin after main has narrowed the view again.
-      setTimeout(() => {
-        if (card.querySelector('.sb-menu')) return // another menu opened meanwhile
-        card.style.width = ''
-        card.style.left = ''
-        card.style.right = ''
-      }, 250)
-    }
-  }, [])
   useHold('context-menu', true)
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect()

@@ -2,7 +2,7 @@ import { app, BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, sys
 import { join } from 'node:path'
 import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs'
 import type { CommandId } from '../shared/commands'
-import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
+import type { EventChannel, EventMap, MenuSpec, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type SplitLayout, type Tab, type TabRuntime } from '../shared/model'
 import { recoverOnCrash } from './net/uiRecovery'
 import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
@@ -38,7 +38,7 @@ import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/exte
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
-import { MENU_ROOM_PX, SPACE_RAIL_PX } from '../shared/layout'
+import { SPACE_RAIL_PX } from '../shared/layout'
 import { favoriteAway, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
@@ -1057,6 +1057,42 @@ export class BrowserWindowController {
     this.setSplit(split.spaceId, tabId ? removePane(split, tabId) : null)
   }
 
+  // ── native context menus ──────────────────────────────────────────────────────
+  /** LUMEN_TEST: the open menu (no native popup in tests: it would block the main loop) and how to pick from it. */
+  testMenu: { items: MenuSpec[]; pick: (path: number[] | null) => void } | null = null
+
+  /**
+   * Sidebar context menus are native: the sidebar sits UNDER the page views (pinned) or in a view as narrow as the
+   * card (floating), so an HTML submenu past its edge was hidden. A native menu draws above everything.
+   */
+  popupMenu(items: MenuSpec[]): Promise<number[] | null> {
+    this.testMenu?.pick(null) // (tests) a new menu replaces one left open
+    return new Promise((resolve) => {
+      let done = false
+      const finish = (path: number[] | null) => {
+        if (done) return
+        done = true
+        this.testMenu = null
+        resolve(path)
+      }
+      const build = (list: MenuSpec[], prefix: number[]): Menu =>
+        Menu.buildFromTemplate(
+          list.map((it, i) =>
+            it.submenu
+              ? { label: it.label, enabled: !it.disabled && it.submenu.length > 0, submenu: build(it.submenu, [...prefix, i]) }
+              : { label: it.label, enabled: !it.disabled, sublabel: it.secondary, click: () => finish([...prefix, i]) },
+          ),
+        )
+      const menu = build(items, [])
+      if (process.env.LUMEN_TEST && !process.env.LUMEN_NATIVE_MENU) {
+        this.testMenu = { items, pick: finish }
+        return
+      }
+      // The item's click can arrive just after the close callback: give it a moment before reporting "nothing".
+      menu.popup({ window: this.win, callback: () => setTimeout(() => finish(null), 50) })
+    })
+  }
+
   // ── two-finger swipe back / forward ─────────────────────────────────────────
   private swipeNav: { tabId: ID; timer: NodeJS.Timeout | null } | null = null
 
@@ -1498,8 +1534,7 @@ export class BrowserWindowController {
     // The card sits inset inside this strip; extra room on the page side keeps its soft shadow unclipped.
     // A kept rail already sits at the edge: the tab column floats next to it. Otherwise the rail is part of the floating sidebar.
     const rail = this.railKept ? SPACE_RAIL_PX : 0
-    const room = this.menuRoom ? MENU_ROOM_PX : 0
-    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + (this.railKept ? 0 : SPACE_RAIL_PX) + this.floatShadowRoom() + room, width - rail)
+    const w = Math.min(Math.round(this.edges.view(this.tabsSide).width) + (this.railKept ? 0 : SPACE_RAIL_PX) + this.floatShadowRoom(), width - rail)
     return { x: this.tabsSide === 'left' ? rail : width - rail - w, y: 0, width: w, height }
   }
 
@@ -1511,18 +1546,13 @@ export class BrowserWindowController {
   /** Floating panel renderers report holds/hover so auto-hide never hides mid-drag or mid-typing. */
   edgeHold(side: EdgeSide, reason: string, on: boolean): void {
     this.edges.hold(side, reason, on)
-    if (reason === 'context-menu' && side === this.tabsSide && this.menuRoom !== on) {
-      this.menuRoom = on
-      if (this.overlayHost.kind === 'sidebar') this.layout()
-    }
   }
   /**
    * Opt-in diagnostics (launch with LUMEN_EDGE_TRACE=1): every pointer sample, hover/hold report and edge decision with
    * the machine's state, appended to <userData>/edge-trace.log (rotated at 8MB). Off by default; nothing is recorded.
    */
   private readonly edgeTrace: ((e: Record<string, unknown>) => void) | null = createEdgeTrace()
-  /** A context menu is open in the floating sidebar: its overlay view is wider (see MENU_ROOM_PX). */
-  private menuRoom = false
+
   edgePointer(side: EdgeSide, inside: boolean): void {
     // While an e2e test drives a simulated cursor, ignore hover reports from the real mouse.
     if (this.testCursor !== undefined) return

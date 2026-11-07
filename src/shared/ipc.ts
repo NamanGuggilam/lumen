@@ -19,6 +19,15 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
+/** A context-menu entry shown as a NATIVE menu (always above the page views; submenus open to the right). */
+export interface MenuSpec {
+  label: string
+  disabled?: boolean
+  /** Dimmer second line (e.g. the resolved snooze time). */
+  secondary?: string
+  submenu?: MenuSpec[]
+}
+
 export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
 
 export interface OverlayShowPayload {
@@ -116,6 +125,8 @@ export interface InvokeMap {
   'split:swap': [{ a?: ID; b?: ID }, void]
   'split:close': [{ tabId?: ID }, void]
   'split:resize': [{ gutter: number; delta: number; axis?: 'col' | 'row' }, void]
+  /** Show a native context menu at the pointer; resolves with the picked item's path ([i] or [i, j]) or null. */
+  'menu:popup': [{ items: MenuSpec[] }, number[] | null]
   'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
   'drag:drop': [{ tabId: ID; x: number; y: number }, void]
   // ── Settings page (Phase 2.9) ──
@@ -328,6 +339,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'split:swap',
   'split:close',
   'split:resize',
+  'menu:popup',
   'drag:page',
   'drag:drop',
   'settings:set',

@@ -73,11 +73,17 @@ const mkTab = (title: string, path: string, opts: { spaceId?: string; activate?:
 const rowTitles = () => chrome<string[]>(`[...document.querySelectorAll('[data-testid="tab-row"] .sb-title')].map((e) => e.textContent)`)
 // Neighbour Space panes (kept mounted for swipes) carry their own copy of the grid: count the current pane's.
 const tileCount = () => chrome<number>(`document.querySelectorAll('.sb-cur [data-testid="fav-tile"]').length`)
-const menuLabels = () => chrome<string[]>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].map((b) => b.textContent)`)
+// Context menus are native; under LUMEN_TEST main keeps the open one in w.testMenu instead of popping it up.
+const menuLabels = async () => {
+  await expect.poll(() => ev<boolean>('w => !!w.testMenu')).toBe(true)
+  return ev<string[]>(`w => w.testMenu.items.map((i) => i.label)`)
+}
 const contextMenuOn = (selector: string) =>
   chrome(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.x + 8, clientY: r.y + 8 })); return 1 })()`)
-const clickMenu = (label: string) =>
-  chrome(`(() => { const b = [...document.querySelectorAll('.sb-menu [role="menuitem"]')].find((x) => x.textContent === ${JSON.stringify(label)}); b.click(); return 1 })()`)
+const clickMenu = async (label: string) => {
+  await expect.poll(() => ev<boolean>('w => !!w.testMenu')).toBe(true)
+  return ev(`w => { const m = w.testMenu; m.pick([m.items.findIndex((i) => i.label === ${JSON.stringify(label)})]); return 1 }`)
+}
 const rowId = (title: string) =>
   chrome<string | null>(`(() => { const r = [...document.querySelectorAll('[data-testid="tab-row"]')].find((r) => r.querySelector('.sb-title')?.textContent === ${JSON.stringify(title)}); return r ? r.dataset.dndRow : null })()`)
 const tileFor = (favId: string) => `[data-testid="fav-tile"][data-fav-id="${favId}"]`
@@ -209,8 +215,8 @@ test('navigate away: "Back to <domain>" on the tile and in its menu restores the
   // The tile's menu offers "Back to 127.0.0.1" (enabled while away).
   await contextMenuOn(tileFor(gamma.id))
   expect(await menuLabels()).toEqual(['Back to 127.0.0.1', 'Unpin'])
-  expect(await chrome<boolean>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')][0].disabled`)).toBe(false)
-  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+  expect(await ev<boolean>(`w => !!w.testMenu.items[0].disabled`)).toBe(false)
+  await ev('w => { w.testMenu.pick(null); return 1 }')
   await chrome(`document.querySelector('${tileFor(gamma.id)} [data-testid="fav-back"]').click()`)
   await expect.poll(async () => (await favorites()).find((f) => f.id === gamma.id)!.away).toBe(false)
   expect((await tabInfo(gamma.tabId!))!.url).toBe(base + '/gamma')
