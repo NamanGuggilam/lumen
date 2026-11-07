@@ -289,3 +289,48 @@ describe('folders: random operations keep every invariant', () => {
     }
   })
 })
+
+describe('folders: new tabs go into the current folder (SigmaOS-style)', () => {
+  it('a just-created folder receives the next new tabs', () => {
+    const { model, space } = setup(3)
+    const f = model.createFolder({ spaceId: space, name: 'Research' })
+    const t1 = model.createTab({ spaceId: space, url: 'https://one.test/' })
+    const t2 = model.createTab({ spaceId: space, url: 'https://two.test/' })
+    expect(model.getTab(t1.id)!.folderId).toBe(f.id)
+    expect(model.getTab(t2.id)!.folderId).toBe(f.id)
+  })
+  it('the tab you are on decides: inside a folder -> that folder; a loose tab -> top level', () => {
+    const { model, space, ids } = setup(3)
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!] })
+    model.activateTab(ids[1]!) // a loose tab
+    expect(model.getTab(model.createTab({ spaceId: space, url: 'https://x.test/' }).id)!.folderId).toBeNull()
+    model.activateTab(ids[0]!) // inside the folder
+    expect(model.getTab(model.createTab({ spaceId: space, url: 'https://y.test/' }).id)!.folderId).toBe(f.id)
+  })
+  it('opening a folder makes it current; closing it ends that', () => {
+    const { model, space, ids } = setup(3)
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!] })
+    model.activateTab(ids[1]!)
+    model.setFolderCollapsed(f.id, true)
+    model.setFolderCollapsed(f.id, false) // opened
+    expect(model.currentFolder(space)).toBe(f.id)
+    expect(model.getTab(model.createTab({ spaceId: space, url: 'https://z.test/' }).id)!.folderId).toBe(f.id)
+    model.setFolderCollapsed(f.id, true)
+    expect(model.currentFolder(space)).toBeNull()
+    expect(model.getTab(model.createTab({ spaceId: space, url: 'https://w.test/' }).id)!.folderId).toBeNull()
+  })
+  it('subpages, other Spaces, a deleted folder and intoFolder:false never land in it', () => {
+    const { model, space, ids } = setup(3)
+    const f = model.createFolder({ spaceId: space, name: 'F' })
+    const child = model.createTab({ url: 'https://child.test/', parentId: ids[2]! })
+    expect(model.getTab(child.id)!.folderId).toBeNull()
+    model.createFolder({ spaceId: space, name: 'G' }) // newest folder is current now
+    const g = model.currentFolder(space)!
+    expect(model.getTab(model.createTab({ spaceId: space, url: 'https://loose.test/', intoFolder: false }).id)!.folderId).toBeNull()
+    model.deleteFolder(g)
+    expect(model.currentFolder(space)).toBeNull()
+    const other = model.createSpace({ name: 'Other', color: '#123456' })
+    expect(model.getTab(model.createTab({ spaceId: other.id, url: 'https://o.test/' }).id)!.folderId).toBeNull()
+    void f
+  })
+})

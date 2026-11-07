@@ -168,11 +168,10 @@ test('Space header: big name with its icon; the gear appears on hover', async ()
   expect(h.nameLeft as number).toBeLessThan(h.gearLeft as number)
 })
 
-test('header "+" menu offers New Tab and New Folder', async () => {
-  await chrome(`document.querySelector('[data-testid="header-plus"]').click()`)
-  await expect.poll(menuLabels).toEqual(['New Tab', 'New Folder'])
-  await pickMenu(null)
-  await expect.poll(() => ev<boolean>('w => w.testMenu === null')).toBe(true)
+test('the list ends with "+ New Page" and a New Folder button (SigmaOS layout, no section headers)', async () => {
+  expect(await chrome<string>(`document.querySelector('.sb-cur [data-testid="new-tab-row"]').textContent`)).toBe('New Page')
+  expect(await chrome<boolean>(`!!document.querySelector('.sb-cur [data-testid="header-plus"]')`)).toBe(true)
+  expect(await chrome<number>(`document.querySelectorAll('.sb-cur .sb-section-head, .sb-cur .sb-section-divider').length`)).toBe(0)
 })
 
 test('one list: a locked row shows a lock at its right edge and can have subpages (with a grip); no pinned grid', async () => {
@@ -187,11 +186,11 @@ test('one list: a locked row shows a lock at its right edge and can have subpage
     const lock = row.querySelector('[data-testid="lock-icon"]').getBoundingClientRect()
     return {
       lockedFirst: rows[0] === row && rows[1] === kid, kidParent: kid.dataset.parentId, grip: !!kid.querySelector('[data-testid="subpage-grip"]'),
-      lockRight: lock.right > row.getBoundingClientRect().right - 16, label: document.querySelector('[data-testid="tabs-section"]').textContent,
+      lockRight: lock.right > row.getBoundingClientRect().right - 16, label: String(document.querySelectorAll('.sb-section-head').length),
     }
   })()`)
   expect(r).toMatchObject({ lockedFirst: true, kidParent: id, grip: true, lockRight: true })
-  expect(r.label).toContain('Tabs')
+  expect(r.label).toBe('0') // one list, no section headers (SigmaOS)
   // Unlocking keeps the subpage under its parent.
   await invoke('tab:unlock', { tabId: id })
   await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-dnd-row="${id}"] [data-testid="lock-icon"]').length`)).toBe(0)
@@ -216,7 +215,7 @@ test('Tabs section: a subpage nests under its parent; rows have ⋮, lock and Do
   // Subpages are listed right after their parent.
   const all = await rows()
   expect(all.indexOf('Child tab')).toBe(all.indexOf('Parent tab') + 1)
-  expect(await chrome<string>(`document.querySelector('[data-testid="new-tab-row"]').textContent`)).toBe('New Tab')
+  expect(await chrome<string>(`document.querySelector('[data-testid="new-tab-row"]').textContent`)).toBe('New Page')
 })
 
 test('double-click renames a tab; the name persists and "Reset to site title" clears it', async () => {
@@ -378,9 +377,11 @@ test('Space settings: Incognito warns first, then moves the Space to an in-memor
   await invoke('space:activate', { spaceId: (await normal())[0]!.id })
 })
 
-test('footer: Archive, Downloads, Help (opens Settings → Shortcuts) and Settings', async () => {
-  const ids = await chrome<string[]>(`[...document.querySelectorAll('[data-testid="sidebar-footer"] button')].map((b) => b.dataset.testid)`)
-  expect(ids).toEqual(['footer-archive', 'footer-downloads', 'footer-help', 'footer-settings'])
+test('footer: Archive, Downloads, Site info, Extensions, Help (opens Settings → Shortcuts) and Settings; top bar is SigmaOS-minimal', async () => {
+  const ids = await chrome<string[]>(`[...document.querySelectorAll('.sb-cur ~ * [data-testid="sidebar-footer"] button, [data-testid="sidebar-footer"] button')].map((b) => b.dataset.testid || b.getAttribute('aria-label'))`)
+  expect([...new Set(ids)]).toEqual(['footer-archive', 'footer-downloads', 'Site info', 'ext-header-btn', 'footer-help', 'footer-settings'])
+  const top = await chrome<string[]>(`[...document.querySelector('.sb-top').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`)
+  expect(top).toEqual(['Toggle sidebar', 'Quick Search', 'Search'])
   await chrome(`document.querySelector('[data-testid="footer-help"]').click()`)
   await expect.poll(() => ev<string>('w => w.activeTab().url')).toContain('lumen://settings#shortcuts')
   await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)
@@ -437,20 +438,19 @@ test('Settings: the password manager is a picker of installed extensions plus No
 
 // ── waiting for the main-side work ───────────────────────────────────────────────────────────────
 
-test('folder rows: open / closed, "Mail (3 tabs)", tabs inside', async () => {
+test('folder rows (SigmaOS): open shows "Mail" and its pages with grips; closed shows "Mail (3 pages)"', async () => {
   const f = await chrome<{ folderId: string }>(`window.browserAPI.invoke('folder:create', { name: 'Mail' })`)
   const ids = await ev<string[]>(`(w, core) => [1, 2, 3].map((n) => core.model.createTab({ url: ${JSON.stringify(page('mail'))} + n, activate: false }).id)`)
   for (const [i, tabId] of ids.entries()) await invoke('tab:move', { tabId, folderId: f.folderId, index: i })
-  await expect.poll(() => chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toBe('Mail (3 tabs)')
+  await expect.poll(() => chrome<string>(`document.querySelector('.sb-cur [data-testid="folder-title"]').textContent`)).toBe('Mail')
+  expect(await chrome<number>(`document.querySelectorAll('.sb-cur [data-folder-id="${f.folderId}"] [data-testid="subpage-grip"]').length`)).toBe(3)
   await invoke('folder:setCollapsed', { folderId: f.folderId, collapsed: true })
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-folder-id="${f.folderId}"]').length`)).toBe(0)
-  expect(await chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toBe('Mail (3 tabs)')
+  await expect.poll(() => chrome<number>(`document.querySelectorAll('.sb-cur [data-folder-id="${f.folderId}"]').length`)).toBe(0)
+  expect(await chrome<string>(`document.querySelector('.sb-cur [data-testid="folder-title"]').textContent`)).toBe('Mail (3 pages)')
 })
 
-test('double-click renames a folder; New Folder from the "+" menu starts an inline rename', async () => {
-  await chrome(`document.querySelector('[data-testid="header-plus"]').click()`)
-  await expect.poll(menuLabels).toContain('New Folder')
-  await pickMenu('New Folder')
+test('double-click renames a folder; the New Folder button starts an inline rename', async () => {
+  await chrome(`document.querySelector('.sb-cur [data-testid="header-plus"]').click()`)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('input[aria-label="Folder name"]')`)).toBe(true)
   await typeInto('input[aria-label="Folder name"]', 'Reading', 'Enter')
   await expect.poll(() => chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toContain('Reading')

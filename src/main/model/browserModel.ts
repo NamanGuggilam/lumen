@@ -657,7 +657,7 @@ export class BrowserModel {
   // ---------------------------------------------------------------- tabs
 
   /** A new child goes first among its siblings; a new top-level tab goes per `tabs.newTabPosition`. */
-  createTab(input: { spaceId?: ID; url: string; parentId?: ID; activate?: boolean }): Tab {
+  createTab(input: { spaceId?: ID; url: string; parentId?: ID; activate?: boolean; intoFolder?: boolean }): Tab {
     let spaceId = input.spaceId ?? this._activeSpaceId
     let parentId: ID | null = null
     if (input.parentId) {
@@ -686,11 +686,15 @@ export class BrowserModel {
       createdAt: now,
       lastFocusedAt: now,
     }
+    const atTop = this.deps.settings().tabs.newTabPosition === 'top'
+    // SigmaOS-style folders: while a folder is "current" in this Space (just created, opened, or holding the tab
+    // you're on), new tabs go into it.
+    const into = !parentId && input.intoFolder !== false ? this.currentFolder(spaceId) : null
     if (parentId) this.placeTab(tab, { kind: 'children', parentId }, 0)
-    else {
-      const atTop = this.deps.settings().tabs.newTabPosition === 'top'
-      this.placeTab(tab, { kind: 'top', spaceId }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
-    }
+    else if (into) {
+      tab.folderId = into
+      this.placeTab(tab, { kind: 'folder', folderId: into }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
+    } else this.placeTab(tab, { kind: 'top', spaceId }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
     if (input.activate ?? true) this.doActivateTab(tab.id)
     this.emit()
     return clone(this._tabs.get(tab.id)!)
@@ -716,6 +720,19 @@ export class BrowserModel {
     this._activeSpaceId = tab.spaceId
     this._activeTabBySpace[tab.spaceId] = id
     this.stamp(tab, now)
+    // The tab you're on decides where new tabs go: inside a folder (or a subpage of a tab in one) → that folder.
+    const home = tab.folderId ?? (tab.parentId ? (this._tabs.get(tab.parentId)?.folderId ?? null) : null)
+    if (home) this._currentFolder[tab.spaceId] = home
+    else delete this._currentFolder[tab.spaceId]
+  }
+
+  /** Per Space: the folder new tabs go into (in memory only). */
+  private _currentFolder: Record<ID, ID> = {}
+  /** The folder new tabs in this Space go into, or null (it must still exist and be open). */
+  currentFolder(spaceId: ID): ID | null {
+    const id = this._currentFolder[spaceId]
+    const f = id ? this._folders.get(id) : undefined
+    return f && f.spaceId === spaceId && !f.collapsed ? f.id : null
   }
 
   /**
@@ -1161,6 +1178,7 @@ export class BrowserModel {
     this.markF(f)
     this.setOrders(list)
     this.setOrders(members) // given order inside the folder
+    this._currentFolder[spaceId] = f.id // a new folder is where the next tabs go
     this.emit()
     return clone(f)
   }
@@ -1177,6 +1195,9 @@ export class BrowserModel {
     const f = this.needFolder(id)
     if (f.collapsed === collapsed) return
     f.collapsed = collapsed
+    // Opening a folder makes it the current one; closing it ends that.
+    if (!collapsed) this._currentFolder[f.spaceId] = f.id
+    else if (this._currentFolder[f.spaceId] === f.id) delete this._currentFolder[f.spaceId]
     this.markF(f)
     this.emit()
   }

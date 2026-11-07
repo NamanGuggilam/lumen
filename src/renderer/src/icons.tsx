@@ -2,7 +2,7 @@
  * Icon set: Lucide, 16px, 1.5px stroke, coloured by `currentColor`
  * (text-secondary/tertiary via the parent). No filled or multicolour icons.
  */
-import { AlarmClock, Archive, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, Globe, GripVertical, History, Inbox, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
+import { AlarmClock, Archive, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, Globe, GripVertical, History, Inbox, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Tornado, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
 
 const make = (Icon: LucideIcon) => {
   const C = () => <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -57,6 +57,6 @@ export const IconPanelLeft = make(PanelLeft)
 export const IconGrip = make(GripVertical)
 export const IconHelp = make(CircleHelp)
 export const IconReset = make(RotateCcw)
-export const IconQuick = make(Zap)
+export const IconQuick = make(Tornado) // Quick Search (SigmaOS uses a whirlwind)
 export const IconLayers = make(Layers)
 export const IconKeyboard = make(Keyboard)

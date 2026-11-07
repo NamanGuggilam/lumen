@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
-import { IconChevron, IconDone, IconFolderPlus, IconGrip, IconLayers, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
+import { IconChevron, IconDone, IconFolder, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
@@ -161,32 +161,39 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       }}
       onContextMenu={(e) => openMenu(e, menu({ x: e.clientX, y: e.clientY }))}
     >
-      {parent && (
+      {(parent || folderId) && (
         <span className="sb-grip" aria-hidden data-testid="subpage-grip">
           <IconGrip />
         </span>
       )}
-      {isParent && (
-        <button
-          className={'sb-chevron' + (collapsed ? '' : ' open')}
-          tabIndex={-1}
-          aria-label={collapsed ? 'Expand subpages' : 'Collapse subpages'}
-          onClick={(e) => {
-            e.stopPropagation()
-            void actions.setCollapsed(tab.id, !collapsed)
-          }}
-        >
-          <IconChevron />
-        </button>
-      )}
-      <Favicon url={faviconFor(tab)} />
+      {/* SigmaOS-style: a collapsed page shows ▸ in place of its icon; an open one shows its icon, and ▾ on hover. */}
+      <span className={'sb-icon-slot' + (isParent ? ' has-children' : '') + (isParent && collapsed ? ' is-collapsed' : '')}>
+        {!(isParent && collapsed) && <Favicon url={faviconFor(tab)} />}
+        {isParent && (
+          <button
+            className={'sb-chevron' + (collapsed ? '' : ' open')}
+            tabIndex={-1}
+            aria-label={collapsed ? 'Expand subpages' : 'Collapse subpages'}
+            onClick={(e) => {
+              e.stopPropagation()
+              void actions.setCollapsed(tab.id, !collapsed)
+            }}
+          >
+            <IconChevron />
+          </button>
+        )}
+      </span>
       {renaming ? (
         <RenameInput initial={label} label="Page name" onCommit={commitRename} onCancel={stopRename} />
       ) : (
-        display !== 'favicon-only' && <span className="sb-title">{label}</span>
+        display !== 'favicon-only' && (
+          <span className="sb-title">
+            {label}
+            {isParent && collapsed && <span className="sb-folder-count"> ({tabCountLabel(childCount)})</span>}
+          </span>
+        )
       )}
       {away && <span className="sb-away-dot" aria-label="Away from locked URL" />}
-      {isParent && collapsed && display !== 'favicon-only' && <span className="sb-count">{childCount}</span>}
       {inSplit && (
         <span className="sb-split" title="In split view" aria-label="In split view">
           <IconSplit />
@@ -371,23 +378,31 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
       }}
       onContextMenu={(e) => openMenu(e, menu())}
     >
-      <button
-        className={'sb-chevron' + (open ? ' open' : '')}
-        tabIndex={-1}
-        aria-label={open ? 'Collapse folder' : 'Expand folder'}
-        data-act="chevron"
-        onClick={(e) => {
-          e.stopPropagation()
-          toggle()
-        }}
-      >
-        <IconChevron />
-      </button>
+      <span className={'sb-icon-slot has-children' + (open ? '' : ' is-collapsed')}>
+        {open && (
+          <span className="sb-favicon">
+            <IconFolder />
+          </span>
+        )}
+        <button
+          className={'sb-chevron' + (open ? ' open' : '')}
+          tabIndex={-1}
+          aria-label={open ? 'Collapse folder' : 'Expand folder'}
+          data-act="chevron"
+          onClick={(e) => {
+            e.stopPropagation()
+            toggle()
+          }}
+        >
+          <IconChevron />
+        </button>
+      </span>
       {renaming ? (
         <RenameInput initial={folder.name} label="Folder name" onCommit={commit} onCancel={() => setEditing(null)} />
       ) : (
         <span className="sb-title" data-testid="folder-title">
-          {folder.name || DEFAULT_FOLDER_NAME} <span className="sb-folder-count">({tabCountLabel(node.tabCount)})</span>
+          {folder.name || DEFAULT_FOLDER_NAME}
+          {!open && <span className="sb-folder-count"> ({tabCountLabel(node.tabCount)})</span>}
         </span>
       )}
       <span className="sb-actions">
@@ -415,8 +430,8 @@ function Group({ node, view, index, folder, topId, topIndex, lockedBlock = false
 }
 
 /**
- * The one list: a small "Tabs" label in the Space colour, locked rows first (lock at the right edge, optional
- * subpages), then folders and loose tabs merged by order, then a muted "+ New Tab".
+ * The one list (SigmaOS layout): locked rows first (lock at the right edge, optional subpages), then folders and
+ * loose tabs merged by order, then a muted "+ New Page" with a New Folder button.
  */
 export function PageTree({ view }: { view: SpaceView }) {
   const { actions, drag, openMenu, newFolder } = useSidebar()
@@ -438,44 +453,14 @@ export function PageTree({ view }: { view: SpaceView }) {
 
   return (
     <div className="sb-scroll no-drag" data-dnd-list data-top-count={view.items.length} onKeyDown={onKeyDown}>
+      {/* One list like SigmaOS: locked pages first (lock at the right), then folders and pages, then "+ New Page". */}
       {view.lockedNodes.length > 0 && (
-        <>
-          {/* Locked tabs on top, a divider, then the regular tabs. */}
-          <div className="sb-section-head sb-section-locked" data-testid="locked-section">
-            <span className="sb-section-icon">
-              <IconLock />
-            </span>
-            <span className="sb-section-name">Locked</span>
-          </div>
-          <div role="tree" aria-orientation="vertical" aria-label="Locked tabs">
-            {view.lockedNodes.map((n, i) => (
-              <Group key={n.tab.id} node={n} view={view} index={i} topId={n.tab.id} topIndex={i} lockedBlock />
-            ))}
-          </div>
-          <div className="sb-section-divider" role="separator" />
-        </>
+        <div role="tree" aria-orientation="vertical" aria-label="Locked pages" data-testid="locked-section">
+          {view.lockedNodes.map((n, i) => (
+            <Group key={n.tab.id} node={n} view={view} index={i} topId={n.tab.id} topIndex={i} lockedBlock />
+          ))}
+        </div>
       )}
-      <div className="sb-section-head" data-testid="tabs-section">
-        <span className="sb-section-icon">
-          <IconLayers />
-        </span>
-        <span className="sb-section-name">Tabs</span>
-        <button
-          className="sb-act sb-section-add"
-          title="New tab or folder"
-          aria-label="New"
-          aria-haspopup="menu"
-          data-testid="header-plus"
-          onClick={(e) =>
-            openMenu(e, [
-              { label: 'New Tab', onSelect: () => actions.newTab() },
-              { label: 'New Folder', onSelect: () => newFolder() },
-            ])
-          }
-        >
-          <IconFolderPlus />
-        </button>
-      </div>
       <div role="tree" aria-orientation="vertical" aria-label="Tabs">
         {drag && !drag.isFolder && view.lockedNodes.length === 0 && (
           <div className={'sb-lock-drop' + (lockDrop ? ' over' : '')} data-dnd-lock-empty>
@@ -500,7 +485,10 @@ export function PageTree({ view }: { view: SpaceView }) {
           <span className="sb-favicon">
             <IconPlus />
           </span>
-          <span className="sb-title">New Tab</span>
+          <span className="sb-title">New Page</span>
+        </button>
+        <button className="sb-act sb-newfolder" title="New Folder" aria-label="New Folder" data-testid="header-plus" onClick={() => newFolder()}>
+          <IconFolderPlus />
         </button>
       </div>
     </div>

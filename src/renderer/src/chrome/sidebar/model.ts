@@ -104,7 +104,8 @@ export const folderOfTab = (view: SpaceView, tabId: string): Folder | undefined 
   view.items.find((it): it is Extract<TopItem, { kind: 'folder' }> => it.kind === 'folder' && it.node.nodes.some((n) => n.tab.id === tabId))?.node.folder
 
 /** "3 tabs" / "1 tab". */
-export const tabCountLabel = (n: number): string => `${n} ${n === 1 ? 'tab' : 'tabs'}`
+/** SigmaOS wording: "UARK (3 pages)". */
+export const tabCountLabel = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`
 
 /** Compact "5m" / "3h" / "2d" style age for the Archive list. */
 export function relativeTime(then: number, now: number): string {

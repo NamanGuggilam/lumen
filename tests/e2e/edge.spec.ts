@@ -18,7 +18,7 @@ test.beforeAll(async () => {
   // window beside the real cursor so only this test's events reach it.
   await app.evaluate(({ screen, BaseWindow }) => {
     const c = screen.getCursorScreenPoint()
-    for (const w of BaseWindow.getAllWindows()) w.setBounds({ ...w.getBounds(), x: c.x + 40, y: Math.max(0, c.y - 200) })
+    for (const w of BaseWindow.getAllWindows()) w.setBounds({ ...w.getBounds(), x: c.x + 200, y: Math.max(0, c.y - 200) })
   })
   await app.evaluate(({ app }) => app.focus({ steal: true }))
   await ev('w => { w.win.focus(); w.testCursor = undefined; w.testFocused = true }')

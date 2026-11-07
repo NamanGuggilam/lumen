@@ -68,21 +68,6 @@ export function TopBar() {
       </div>
       <span className="sb-spacer" />
       <div className="sb-nav no-drag">
-        <button className="icon-btn" title="Site info" aria-label="Site info" disabled={!tab} onClick={() => actions.openSiteInfo()}>
-          <IconShield />
-        </button>
-        <button
-          className="icon-btn"
-          title="Extensions"
-          aria-label="Extensions"
-          data-testid="ext-header-btn"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            void actions.openExtensionsMenu({ x: r.x, y: r.y, width: r.width, height: r.height })
-          }}
-        >
-          <IconBlocks />
-        </button>
         <button
           className={'icon-btn' + (quick && snapshot.activeSpaceId === quick.id ? ' active' : '')}
           title={`Quick Search  ${hint('space.quickSearch')}`}

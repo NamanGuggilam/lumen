@@ -216,8 +216,8 @@ body.sb-dragging * {
   background: color-mix(in srgb, var(--space-tint) calc(var(--space-tint-strength) + 6%), transparent);
 }
 .sb-row.indent {
-  width: calc(100% - var(--space-5));
-  margin-left: var(--space-5);
+  width: calc(100% - var(--space-6));
+  margin-left: var(--space-6);
 }
 /* Subpage drag handle: dotted grip on the left, only on hover / active. */
 .sb-grip {
@@ -334,8 +334,8 @@ body.sb-dragging * {
   display: grid;
 }
 .sb-row:hover .sb-act-hover,
-.sb-row.active .sb-act-hover,
-.sb-row:focus-within .sb-act-hover {
+.sb-row:focus-visible .sb-act-hover,
+.sb-row:has(:focus-visible) .sb-act-hover {
   display: grid;
 }
 /* Locked rows: the lock sits at the right edge all the time; hover / active swaps it for the open lock. */
@@ -1313,12 +1313,12 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   font-size: var(--font-size-sm);
 }
 .sb-row.in-folder {
-  width: calc(100% - var(--space-4));
-  margin-left: var(--space-4);
+  width: calc(100% - var(--space-6));
+  margin-left: var(--space-6);
 }
 .sb-row.in-folder.indent {
-  width: calc(100% - var(--space-4) - var(--space-5));
-  margin-left: calc(var(--space-4) + var(--space-5));
+  width: calc(100% - var(--space-6) * 2);
+  margin-left: calc(var(--space-6) * 2);
 }
 
 /* ── Done: strike the title, then fade the row ──────────────────────── */
@@ -1621,4 +1621,53 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   height: 1px;
   margin: var(--space-2) var(--space-3);
   background: var(--hairline);
+}
+
+/* ── SigmaOS layout: the icon spot doubles as the expand toggle; subpages show their grip ── */
+.sb-icon-slot {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--favicon);
+  height: var(--favicon);
+}
+.sb-icon-slot > .sb-favicon,
+.sb-icon-slot > .sb-chevron {
+  grid-area: 1 / 1;
+}
+.sb-icon-slot .sb-chevron {
+  width: var(--favicon);
+  height: var(--favicon);
+  margin-left: 0;
+}
+/* Open: the icon shows; hovering the row swaps it for the (rotated) chevron, like SigmaOS. */
+.sb-icon-slot.has-children:not(.is-collapsed) > .sb-chevron {
+  opacity: 0;
+}
+.sb-row:hover > .sb-icon-slot.has-children:not(.is-collapsed) > .sb-chevron,
+.sb-row:focus-within > .sb-icon-slot.has-children:not(.is-collapsed) > .sb-chevron {
+  opacity: 1;
+}
+.sb-row:hover > .sb-icon-slot.has-children:not(.is-collapsed) > .sb-favicon,
+.sb-row:focus-within > .sb-icon-slot.has-children:not(.is-collapsed) > .sb-favicon {
+  opacity: 0;
+}
+/* Pages inside a folder or under a page always show their grip dots (dim). */
+.sb-row.indent .sb-grip,
+.sb-row.in-folder .sb-grip {
+  opacity: 0.7;
+}
+.sb-row.in-folder.indent .sb-grip {
+  left: calc(var(--space-4) * -1);
+}
+.sb-tail .sb-newfolder {
+  opacity: 0;
+  margin-right: var(--space-2);
+  color: var(--text-tertiary);
+  transition: opacity var(--dur) var(--ease);
+}
+.sb-tail:hover .sb-newfolder,
+.sb-tail .sb-newfolder:focus-visible {
+  opacity: 1;
 }

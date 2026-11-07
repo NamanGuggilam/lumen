@@ -221,7 +221,12 @@ export function ExtensionsPopover({ anchor, onClose }: { anchor: Rect | null; on
   const margin = 8
   const left = Math.max(margin, Math.min(a.x, window.innerWidth - width - margin))
   return (
-    <div className="extmenu-pos" style={{ left, top: a.y + a.height + margin }} onMouseDown={(e) => e.stopPropagation()}>
+    <div
+      className="extmenu-pos"
+      // Under the button, or above it when the button sits in the lower half (the sidebar footer).
+      style={a.y > window.innerHeight / 2 ? { left, bottom: window.innerHeight - a.y + margin } : { left, top: a.y + a.height + margin }}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       <ExtensionsCard
         list={list}
         note={note}

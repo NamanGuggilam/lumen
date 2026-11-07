@@ -1,5 +1,11 @@
 # Changelog
 
+## SigmaOS sidebar layout, folders that collect new pages, sidebar opens on overshoot (2026-11-07)
+
+- **Layout matches the owner's SigmaOS screenshots:** one list with no "Locked"/"Tabs" headers (locked pages still first, dim lock on the right); a page with subpages shows ▸ in place of its icon when closed and reads "UARK (3 pages)", and its icon (▾ on hover) when open; subpages and pages in folders are indented with grip dots that are always visible; the list ends with "+ New Page" and a New Folder button; row actions appear on hover only. Top bar: sidebar toggle, Quick Search (whirlwind icon) and Search; Site info and Extensions moved to the footer (the Extensions popover opens upward there).
+- **Folders collect new pages:** a folder you just created or opened, or the folder holding the page you're on, is "current" in its Space: new pages (from "+ New Page", ⌘T, links opening new tabs) go into it. Clicking a loose page or closing the folder ends that. `BrowserModel.currentFolder`, `createTab({ intoFolder })`. Dragging a page onto a folder row puts it inside (`folderFlow.spec.ts`). Counts say "pages".
+- **Sidebar didn't open on a fast flick:** the owner's window sits 13pt from the screen edge, so a flick overshoots it with no pointer sample near the edge (found in the edge trace at 15:47:18). A cursor up to `EDGE_OVERSHOOT_PX` (24) past the window's side now reads as at that edge, and a leave reads the real cursor at once.
+
 ## Native context menus: "Move to Space" opens to the right, always visible; "Copied URL" (2026-11-07)
 
 - **Sidebar context menus are native macOS menus now** (`menu:popup` → `BrowserWindowController.popupMenu`). The HTML menus lived in the chrome view, which sits UNDER the page views when the sidebar is pinned (and in a view as narrow as the card when floating), so a submenu past the sidebar's edge was hidden behind the page: the owner saw "Move to Space" names go left, then not at all. Native menus draw above everything and open submenus to the right. Verified with a real right-click and a screen capture. The interim "widen the floating view" workaround is removed.

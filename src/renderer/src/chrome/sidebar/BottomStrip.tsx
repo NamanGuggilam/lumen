@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArchivedTab } from '../../../../shared/model'
 import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
-import { IconArchive, IconHelp, IconSettings, IconSnooze } from '../../icons'
+import { IconArchive, IconBlocks, IconHelp, IconSettings, IconShield, IconSnooze } from '../../icons'
 import { formatAcceleratorText } from '../../settings/shortcuts'
 import type { SnoozedItem } from './actions'
 import { wakeLabel } from './snooze'
@@ -170,6 +170,22 @@ export function SidebarFooter() {
       </button>
       <FooterDownloads />
       <span className="sb-spacer" />
+      {/* Moved here from the top bar so it matches SigmaOS (toggle · Quick Search · Search only). */}
+      <button className="icon-btn sb-foot-btn" title="Site info" aria-label="Site info" disabled={!snapshot.activeTabId} onClick={() => actions.openSiteInfo()}>
+        <IconShield />
+      </button>
+      <button
+        className="icon-btn sb-foot-btn"
+        title="Extensions"
+        aria-label="Extensions"
+        data-testid="ext-header-btn"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          void actions.openExtensionsMenu({ x: r.x, y: r.y, width: r.width, height: r.height })
+        }}
+      >
+        <IconBlocks />
+      </button>
       <button className="icon-btn sb-foot-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" data-testid="footer-help" onClick={() => void actions.openSettingsSection('shortcuts')}>
         <IconHelp />
       </button>

@@ -83,8 +83,8 @@ describe('sidebar model', () => {
     const base = MOCK_SNAPSHOT.tabs.find((t) => t.spaceId === 'space-2' && !t.pinned)!
     const v = buildSpaceView({ tabs: [{ ...base, id: 'x', spaceId: 's', folderId: 'gone', parentId: null }] }, 's')
     expect(v.tree.map((n) => n.tab.id)).toEqual(['x'])
-    expect(tabCountLabel(1)).toBe('1 tab')
-    expect(tabCountLabel(3)).toBe('3 tabs')
+    expect(tabCountLabel(1)).toBe('1 page')
+    expect(tabCountLabel(3)).toBe('3 pages')
   })
   it('relativeTime / inbox helpers', () => {
     expect(relativeTime(0, 30_000)).toBe('just now')

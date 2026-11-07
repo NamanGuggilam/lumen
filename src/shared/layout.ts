@@ -7,3 +7,9 @@
 /** Width of the Space rail (the narrow column of Space icons beside the tab column). */
 export const SPACE_RAIL_PX = 48
 
+/**
+ * The cursor this far past the window's left/right edge (on the desktop beside it) still counts as "at that edge":
+ * a quick flick toward the sidebar overshoots a window that doesn't touch the screen edge, often with no pointer
+ * sample inside the edge zone on the way out.
+ */
+export const EDGE_OVERSHOOT_PX = 24

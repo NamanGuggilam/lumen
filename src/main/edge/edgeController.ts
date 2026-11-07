@@ -107,7 +107,9 @@ export class EdgeController {
     const now = this.env.now()
     this.trace?.({ ev: 'ptr', p, leaving: opts.leaving })
     this.lastEventAt = now
-    this.eventCursor = p
+    // Left every view: read the real cursor now (it may sit just past the window's edge, which counts as the edge)
+    // instead of waiting for the stale-event poll.
+    this.eventCursor = p ?? this.env.cursor()
     // A leave keeps its position as a velocity sample: crossing from one view into another
     // (page → chrome gutter at the edge) must not reset a flick in progress.
     const sample = p ?? opts.leaving

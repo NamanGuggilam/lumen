@@ -433,8 +433,8 @@ describe('forgiving exits (settings.edges.leaveMarginPx, overshooting the edge)'
     c.pointer(L_EDGE)
     advance(100)
     c.pointer({ x: 1, y: 300 })
+    st.cursor = null // the real cursor is outside the window by the time the leave arrives
     c.pointer(null, { leaving: { x: 0, y: 300 } })
-    st.cursor = null
     advance(2000)
     expect(c.view('left').visible).toBe(true)
     st.cursor = { x: 700, y: 300 }
@@ -470,12 +470,22 @@ describe('approach zone (edges.approachZonePx)', () => {
     expect(c.view('left').visible).toBe(true)
   })
   it('a flick that crosses the strip between events and leaves the window still reveals', () => {
-    const { c, advance } = setup(32)
+    const { st, c, advance } = setup(32)
+    st.cursor = null // where the real cursor is when the leave arrives
     c.pointer({ x: 90, y: 300 })
     advance(8)
     c.pointer({ x: 40, y: 300 }) // outside the zone yet
     advance(8)
     c.pointer(null, { leaving: { x: -3, y: 300 } }) // next event: already out of the window
+    expect(c.view('left').visible).toBe(true)
+  })
+  it('a flick from far away that leaves the window just past the edge reveals (the real cursor reads as the edge)', () => {
+    const { st, c, advance } = setup(32)
+    c.pointer({ x: 160, y: 300 }) // resting well inside: no speed sample near the edge
+    advance(200)
+    st.cursor = { x: 0, y: 300 } // env clamps a cursor just past the window's edge to the edge
+    c.pointer(null, { leaving: { x: 150, y: 300 } })
+    advance(60)
     expect(c.view('left').visible).toBe(true)
   })
   it('sliding along the edge inside the zone does not reveal', () => {
