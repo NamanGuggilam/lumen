@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 19
+export const SETTINGS_VERSION = 20
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -80,7 +80,9 @@ export const SettingsSchema = z.object({
     .object({
       /** Moving toward the edge reveals at once; this is the wait when resting there (or after sliding along it). */
       revealDelayMs: z.number().min(0).max(1000).default(100),
-      hideDelayMs: z.number().min(0).max(3000).default(150),
+      hideDelayMs: z.number().min(0).max(3000).default(400),
+      /** A revealed sidebar stays open while the pointer is within this many px past its edge. */
+      leaveMarginPx: z.number().min(0).max(120).default(32),
       /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
       flickPxPerMs: z.number().min(0.01).max(10).default(0.05),
       /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
@@ -308,6 +310,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
     if (sidebar.spaceIconStyle === 'icon' || sidebar.spaceIconStyle === 'emoji') sidebar.spaceIconStyle = 'circle'
     return { ...s, sidebar, version: 19 }
+  },
+  // v19 → v20: the floating sidebar is more forgiving (owner: "closes way too easily"): the hide delay's old
+  // default 150ms becomes 400ms, and edges.leaveMarginPx (default 32) is new. Custom values are kept.
+  19: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.hideDelayMs === 150) edges.hideDelayMs = 400
+    return { ...s, edges, version: 20 }
   },
 }
 

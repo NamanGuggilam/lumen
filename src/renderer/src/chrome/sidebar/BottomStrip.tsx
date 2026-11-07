@@ -156,7 +156,7 @@ export function SidebarFooter() {
   const settingsHint = formatAcceleratorText(snapshot.settings.shortcuts?.['settings.open'] ?? DEFAULT_SHORTCUTS['settings.open'], snapshot.platform)
 
   return (
-    <footer className="sb-foot no-drag" data-testid="sidebar-footer">
+    <footer className="sb-foot" data-testid="sidebar-footer">
       <button
         className={'icon-btn sb-foot-btn' + (open ? ' active' : '')}
         title="Archive"

@@ -104,6 +104,8 @@ export interface InvokeMap {
   'space:update': [{ spaceId: ID; name?: string; color?: string; icon?: string | null }, void]
   'space:delete': [{ spaceId: ID }, void]
   'space:activate': [{ spaceId: ID }, void]
+  /** A swipe toward this Space started: give its active tab a live (hidden) view so it is ready on arrival. */
+  'space:prewarm': [{ spaceId: ID }, void]
   'space:reorder': [{ spaceIds: ID[] }, void]
   'archive:restore': [{ ids: ID[] }, void]
   'toast:dismiss': [{ id: string }, void]
@@ -301,6 +303,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'space:update',
   'space:delete',
   'space:activate',
+  'space:prewarm',
   'space:reorder',
   'tab:duplicate',
   'folder:create',

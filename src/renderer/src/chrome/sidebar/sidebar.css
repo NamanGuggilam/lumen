@@ -12,6 +12,19 @@
   height: 100%;
   -webkit-app-region: drag;
 }
+/* Blank parts of the sidebar move the window; anything you can click, type in or drag stays interactive. */
+.sb-root button,
+.sb-root input,
+.sb-root select,
+.sb-root textarea,
+.sb-root a,
+.sb-root [role='button'],
+.sb-root [draggable='true'],
+.sb-root [data-dnd-row],
+.sb-root .sb-fav-grid,
+.sb-root .sb-url-pill {
+  -webkit-app-region: no-drag;
+}
 .sb-root[data-side='right'] {
   flex-direction: row-reverse;
 }

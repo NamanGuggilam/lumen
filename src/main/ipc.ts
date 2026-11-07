@@ -78,6 +78,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'space:update': z.object({ spaceId: id, name: name.optional(), color: hex.optional(), icon: icon.nullable().optional() }),
   'space:delete': z.object({ spaceId: id }),
   'space:activate': z.object({ spaceId: id }),
+  'space:prewarm': z.object({ spaceId: id }),
   'space:reorder': z.object({ spaceIds: z.array(id).max(100) }),
   'archive:restore': z.object({ ids: z.array(id).max(10_000) }),
   'toast:dismiss': z.object({ id: z.string().max(200) }),
@@ -258,6 +259,12 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     core.deleteSpace(p.spaceId)
   },
   'space:activate': ({ core }, p) => core.model.activateSpace(p.spaceId),
+  'space:prewarm': ({ w, core }, p) => {
+    const space = core.model.getSpace(p.spaceId)
+    const tabId = core.model.activeTabOf(p.spaceId)
+    // Only normal persisted Spaces' tabs; never the Space being shown. Loading a hidden view is all it does.
+    if (space && tabId && p.spaceId !== core.model.activeSpaceId) w.ensureLiveTab(tabId)
+  },
   'space:reorder': ({ core }, p) => core.model.reorderSpaces(p.spaceIds),
   'archive:restore': ({ core }, p) => core.restoreArchived(p.ids),
   'toast:dismiss': ({ core }, p) => core.dismissToast(p.id),

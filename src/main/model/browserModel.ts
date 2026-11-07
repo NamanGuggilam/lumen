@@ -597,6 +597,12 @@ export class BrowserModel {
     this.reorderSpaces(list)
   }
 
+  /** The tab a Space shows when activated (its remembered active tab), or null. */
+  activeTabOf(spaceId: ID): ID | null {
+    const id = this._activeTabBySpace[spaceId]
+    return id && this._tabs.has(id) ? id : null
+  }
+
   activateSpace(id: ID): void {
     this.needSpace(id)
     this.doActivateSpace(id)

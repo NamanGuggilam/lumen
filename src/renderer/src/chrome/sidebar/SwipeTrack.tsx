@@ -106,13 +106,18 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       }
       root.dataset.swiping = '1'
       setLive(true)
+      // Ready both neighbours' pages now, while the fingers are still moving (their tabs may be suspended).
+      if (idx >= 0) for (const n of [list[idx - 1], list[idx + 1]]) if (n) void latest.current.actions.prewarmSpace?.(n.id)
     }
 
+    // The switch happens after the snap (switching mid-snap would re-render the track around the new Space and
+    // jump). It is fast because begin() prewarmed the neighbour's page: main only swaps a ready view (~15–30ms).
     const finish = (r: SwipeRelease) => {
       window.clearTimeout(settleTimer)
       if (r.target === 0) return cleanup()
       const { spaces, activeSpaceId, actions } = latest.current
-      const next = normalSpaces(spaces)[normalSpaces(spaces).findIndex((s) => s.id === activeSpaceId) + r.target]
+      const list = normalSpaces(spaces)
+      const next = list[list.findIndex((s) => s.id === activeSpaceId) + r.target]
       if (!next) return cleanup()
       swipedTo.current = next.id
       void actions.activateSpace(next.id)

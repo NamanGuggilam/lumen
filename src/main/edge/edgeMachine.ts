@@ -14,9 +14,12 @@ export interface EdgeTiming {
   hotZonePx: number
   /** Speed toward the edge (px/ms) that counts as "moving toward it": reveal with no delay. */
   flickPxPerMs: number
+  /** A revealed sidebar stays while the pointer is within this many px past its card (forgiving exits). */
+  leaveMarginPx?: number
 }
 
-export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 100, hideDelayMs: 150, hotZonePx: 6, flickPxPerMs: 0.05 }
+/** Fallback only (the app always passes settings.edges); kept minimal so unit tests read plainly. */
+export const DEFAULT_EDGE_TIMING: EdgeTiming = { revealDelayMs: 100, hideDelayMs: 150, hotZonePx: 6, flickPxPerMs: 0.05, leaveMarginPx: 0 }
 
 /** Below this speed along the edge (px/ms) the pointer is not "sliding" along it. */
 export const SLIDE_MIN_PX_PER_MS = 0.05
@@ -85,8 +88,11 @@ export class EdgeMachine {
 
   // ── inputs ────────────────────────────────────────────────────────────────
   setCursor(p: Point | null): void {
+    if (p) this.lastSeen = p
     this.cursor = p
   }
+  /** Last in-window pointer position (to tell "left through the sidebar's own edge" from "left elsewhere"). */
+  private lastSeen: Point | null = null
   setWindowSize(s: Size): void {
     this.size = s
   }
@@ -225,13 +231,21 @@ export class EdgeMachine {
     return d >= 0 && d <= depth
   }
   private occupied(p: Point | null): boolean {
+    const depth = this._width + this.lead() + (this.timing().leaveMarginPx ?? 0)
     return (
       this.pointerIn ||
       this.holds > 0 ||
       this.peeked ||
       this.keyHeld ||
-      this.inColumn(p, this._width + this.lead()) // over the floating panel (or its hot strip)
+      this.inColumn(p, depth) || // over the floating panel, or just past its edge
+      // Out of the window through the sidebar's own side (overshooting the screen edge): still using it.
+      (p === null && this.leftThroughEdge(depth))
     )
+  }
+  private leftThroughEdge(depth: number): boolean {
+    const q = this.lastSeen
+    if (!q) return false
+    return this.edgeDistance(q) <= depth && (this.edgeDistance(q) <= 8 || q.y <= 8 || q.y >= this.size.height - 8)
   }
 
   /** Advance time. Returns true if the view changed. */

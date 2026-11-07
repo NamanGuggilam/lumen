@@ -97,6 +97,8 @@ export interface SidebarActions {
   moveFolder(id: ID, target: { spaceId?: ID; index: number }): Maybe<void>
 
   activateSpace(id: ID): Maybe<void>
+  /** A swipe toward this Space started: main readies its active tab's page (optional; mocks may omit it). */
+  prewarmSpace?(id: ID): Maybe<void>
   createSpace(input: CreateSpaceInput): Maybe<void>
   updateSpace(id: ID, patch: SpacePatch): Maybe<void>
   /** Point a Space at another profile; its tabs reload in that profile's session. */

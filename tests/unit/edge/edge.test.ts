@@ -387,8 +387,59 @@ describe('event-driven pointer', () => {
     c.pointer(L_EDGE)
     advance(100)
     expect(c.view('left').visible).toBe(true)
+    c.pointer({ x: 150, y: 300 }) // last seen mid-column (not at the sidebar's own edge)
     st.cursor = null // OS says: outside the window; no more events arrive
     advance(300 + 100 + 150 + 100)
+    expect(c.view('left').visible).toBe(false)
+  })
+})
+
+describe('forgiving exits (settings.edges.leaveMarginPx, overshooting the edge)', () => {
+  afterEach(() => vi.useRealTimers())
+  function setup(leaveMarginPx: number) {
+    vi.useFakeTimers()
+    const st = { t: 1000, cursor: MID as { x: number; y: number } | null }
+    const env: EdgeEnv = { now: () => st.t, cursor: () => st.cursor, contentSize: () => ({ width: 1200, height: 800 }), windowFocused: () => true }
+    const c = new EdgeController({ env, timing: () => ({ revealDelayMs: 100, hideDelayMs: 400, hotZonePx: 6, flickPxPerMs: 0.05, leaveMarginPx }) })
+    c.start()
+    const advance = (ms: number) => {
+      for (let i = 0; i < ms; i++) {
+        st.t += 1
+        vi.advanceTimersByTime(1)
+      }
+    }
+    return { st, c, advance }
+  }
+  it('a pointer just past the card edge keeps it open; far away hides after the hide delay', () => {
+    const { st, c, advance } = setup(32)
+    st.cursor = L_EDGE
+    c.pointer(L_EDGE)
+    advance(100)
+    expect(c.view('left').visible).toBe(true)
+    const w = c.view('left').width
+    st.cursor = { x: w + 20, y: 300 }
+    c.pointer(st.cursor) // 20px past the column: inside the margin
+    advance(1000)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = { x: w + 200, y: 300 }
+    c.pointer(st.cursor)
+    advance(399)
+    expect(c.view('left').visible).toBe(true)
+    advance(1)
+    expect(c.view('left').visible).toBe(false)
+  })
+  it('leaving the window through the sidebar edge (overshoot) keeps it open until the pointer comes back elsewhere', () => {
+    const { st, c, advance } = setup(32)
+    c.pointer(L_EDGE)
+    advance(100)
+    c.pointer({ x: 1, y: 300 })
+    c.pointer(null, { leaving: { x: 0, y: 300 } })
+    st.cursor = null
+    advance(2000)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = { x: 700, y: 300 }
+    c.pointer(st.cursor)
+    advance(400)
     expect(c.view('left').visible).toBe(false)
   })
 })

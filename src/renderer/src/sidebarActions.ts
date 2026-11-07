@@ -52,6 +52,7 @@ export function useSidebarActions(): SidebarActions {
       deleteFolder: (folderId, closeTabs) => api.invoke('folder:delete', { folderId, closeTabs }),
       moveFolder: (folderId, t) => api.invoke('folder:move', { folderId, ...t }),
       activateSpace: (spaceId) => api.invoke('space:activate', { spaceId }),
+      prewarmSpace: (spaceId) => api.invoke('space:prewarm', { spaceId }),
       createSpace: (input) => api.invoke('space:create', input),
       updateSpace: (spaceId, patch) => {
         const { private: _ignored, ...rest } = patch // privacy is chosen at creation only

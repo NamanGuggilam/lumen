@@ -1,5 +1,12 @@
 # Changelog
 
+## Swipe readiness, forgiving sidebar, drag the window anywhere (2026-11-07)
+
+- **Swipe between Spaces no longer "pops in" late:** when a swipe starts, the neighbouring Spaces' active tabs get a live (hidden) page (`space:prewarm`), so after the snap main only swaps a ready view (measured switch 12–30 ms).
+- **The floating sidebar doesn't close so easily (settings v20):** hide delay 150 → 400 ms (old default only), new `edges.leaveMarginPx` (32 px past the card still counts as over it, in Settings → Sidebars), and leaving the window through the sidebar's own edge (overshooting the screen edge) keeps it open until the pointer comes back elsewhere.
+- **Drag the window from any blank glass:** the gutters around the page card, the top strip, the rail and footer blank space; buttons, lists, the favorites grid and the page itself stay interactive.
+- Checked: Microsoft sign-in (login.microsoftonline.com, Outlook) loads normally in Lumen.
+
 ## Arc-style two-finger Space swipe (2026-11-07)
 
 - **Swipe between Spaces** on the sidebar, docked (chrome view) and floating (overlay): the tab column (Space header row + list) follows the fingers 1:1 through a compositor-only `transform` written straight to the DOM (no React state, layout or IPC per frame). The neighbouring Spaces' real header + list are mounted beside it for the length of the gesture only (`SwipeTrack.tsx`, `SpaceSlide`). The rail's active square is a separate `.sb-rail-ind` that moves between the rail items by progress (colour mixed between the two Spaces). Only after the snap animation does it call `space:activate` once; the neighbour stays on screen until the snapshot confirms (no flash, no replay of the slide-in nudge).
