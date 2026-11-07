@@ -207,7 +207,7 @@ async function relaunch() {
 
 // ── shortcuts (all 42 commands) ──────────────────────────────────────────────
 
-const KEYS = [...'ABCDEFGHIJKLMOPQRSTUVWXYZ'.split('') /* no N: ⌥⇧⌘N is New Folder */, ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12']
+const KEYS = [...'ABCDEFGIJKLMOPQRSTUVWXYZ'.split('') /* no H/N: ⌥⇧⌘H Snooze, ⌥⇧⌘N New Folder */, ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F14', 'F15']
 const codeOf = (k: string) => (/^[A-Z]$/.test(k) ? `Key${k}` : /^[0-9]$/.test(k) ? `Digit${k}` : k)
 const newAccel = (i: number) => `Alt+Shift+CmdOrCtrl+${KEYS[i]}`
 const HOLD = new Set<CommandId>(['sidebar.toggle', 'rightPanel.toggle'])

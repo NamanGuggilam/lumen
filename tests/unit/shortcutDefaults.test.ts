@@ -9,10 +9,13 @@ const key = (acc: string) => parts(acc).filter((p) => !MODS.has(p))
 const canon = (acc: string) => [...mods(acc)].sort().join('+') + '+' + key(acc).join('')
 
 /** macOS (and common OS) shortcuts a browser must never claim. */
-const SYSTEM = ['CmdOrCtrl+Q', 'CmdOrCtrl+H', 'CmdOrCtrl+M', 'Ctrl+Tab'.replace('Ctrl', 'Cmd') /* ⌘Tab */, 'CmdOrCtrl+Space', 'Alt+CmdOrCtrl+Escape', 'CmdOrCtrl+`']
+const SYSTEM = [
+  'CmdOrCtrl+Q', 'CmdOrCtrl+H', 'Alt+CmdOrCtrl+H' /* Hide Others */, 'CmdOrCtrl+M', 'Alt+CmdOrCtrl+M', 'Ctrl+Tab'.replace('Ctrl', 'Cmd') /* ⌘Tab */,
+  'CmdOrCtrl+Space', 'Alt+CmdOrCtrl+Space', 'Ctrl+CmdOrCtrl+Space' /* emoji */, 'Ctrl+CmdOrCtrl+Q' /* lock screen */, 'Ctrl+CmdOrCtrl+F' /* full screen */,
+  'Alt+CmdOrCtrl+Escape', 'CmdOrCtrl+`', 'Shift+CmdOrCtrl+3', 'Shift+CmdOrCtrl+4', 'Shift+CmdOrCtrl+5', 'Shift+CmdOrCtrl+/' /* Help */, 'Alt+CmdOrCtrl+D' /* Dock */,
+]
 const sys = new Set(SYSTEM.map(canon))
-/** Known pre-existing overlap: Snooze (⌥⌘H) shares its key with the macOS "Hide Others" menu role. */
-const KNOWN_EXISTING = new Set(['tab.snooze'])
+const KNOWN_EXISTING = new Set<string>()
 
 describe('shortcut defaults', () => {
   it('every default has ⌘/Ctrl or ⌥ plus another key (never a bare or Shift-only key)', () => {
@@ -46,5 +49,13 @@ describe('shortcut defaults', () => {
     expect(COMMANDS['extensions.passwordManager'].accelerator).toBe('Shift+CmdOrCtrl+L')
     expect(COMMANDS['space.new'].accelerator).toBe('Alt+CmdOrCtrl+N')
     expect(COMMANDS['folder.new'].accelerator).toBe('Alt+Shift+CmdOrCtrl+N')
+  })
+})
+
+describe('v17 migration', () => {
+  it('moves the old Snooze default off ⌥⌘H, keeps custom bindings', async () => {
+    const { loadSettings } = await import('../../src/shared/settings')
+    expect(loadSettings({ version: 16, shortcuts: { 'tab.snooze': 'Alt+CmdOrCtrl+H' } }).shortcuts['tab.snooze']).toBe('Alt+Shift+CmdOrCtrl+H')
+    expect(loadSettings({ version: 16, shortcuts: { 'tab.snooze': 'Alt+CmdOrCtrl+J' } }).shortcuts['tab.snooze']).toBe('Alt+CmdOrCtrl+J')
   })
 })

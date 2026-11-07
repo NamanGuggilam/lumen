@@ -708,7 +708,7 @@ export class BrowserWindowController {
     this.tryModel(() => this.core.snoozeTab(tabId, until))
   }
 
-  /** ⌥⌘H: native menu of snooze presets for the active tab (the sidebar menu also offers a date picker). */
+  /** ⌥⇧⌘H: native menu of snooze presets for the active tab (the sidebar menu also offers a date picker). */
   private snoozeActiveMenu(): void {
     const tab = this.activeTab()
     if (!tab || tab.pinned) return

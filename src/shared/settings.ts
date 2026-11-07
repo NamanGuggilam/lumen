@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 16
+export const SETTINGS_VERSION = 17
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -287,6 +287,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const rest = { ...s }
     delete rest.advanced
     return { ...rest, version: 16 }
+  },
+  // v16 → v17: Snooze's default ⌥⌘H collided with macOS "Hide Others"; it moves to ⌥⇧⌘H. A custom binding is kept.
+  16: (s) => {
+    const shortcuts = { ...((s.shortcuts as Record<string, unknown>) ?? {}) }
+    if (shortcuts['tab.snooze'] === 'Alt+CmdOrCtrl+H') shortcuts['tab.snooze'] = 'Alt+Shift+CmdOrCtrl+H'
+    return { ...s, shortcuts, version: 17 }
   },
 }
 
