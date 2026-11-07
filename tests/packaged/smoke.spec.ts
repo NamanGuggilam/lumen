@@ -115,3 +115,12 @@ test('default browser: offered in the packaged app (onboarding step + Settings â
     .poll(() => inSettings(`(document.querySelector('[data-testid=default-browser-set]')?.textContent || document.querySelector('[data-testid=default-browser-status]')?.textContent || '')`), { timeout: 15_000 })
     .toMatch(/Set as default browser|Lumen is your default browser/)
 })
+
+test('app icon: default Serif L applied from the bundle, and a change switches the Dock icon live', async () => {
+  await expect.poll(() => ev<string>(`(w, core, L) => L.appIcon()`)).toBe('serif')
+  await ev(`(w, core) => core.setSettings({ appearance: { appIcon: 'glow' } })`)
+  await expect.poll(() => ev<string>(`(w, core, L) => L.appIcon()`)).toBe('glow')
+  const dir = await app.evaluate(() => process.resourcesPath)
+  expect(existsSync(join(dir, 'app-icons', 'glow.png'))).toBe(true)
+  await ev(`(w, core) => core.setSettings({ appearance: { appIcon: 'serif' } })`)
+})
