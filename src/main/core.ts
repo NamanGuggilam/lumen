@@ -75,6 +75,7 @@ export class AppCore {
       {
         spaces: this.db.spaces.all(),
         tabs: this.db.tabs.all(),
+        folders: this.db.folders.all(),
         closedStack: this.db.kv.getClosedStack(),
         activeSpaceId: this.session.activeSpaceId ?? undefined,
         activeTabBySpace: this.session.activeTabBySpace,

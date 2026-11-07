@@ -1685,7 +1685,7 @@ export class BrowserWindowController {
     const model = this.core.model
     const live = this.activeLive()
     const wc = live?.wc
-    if (id.startsWith('space.')) {
+    if (/^space\.[1-9]$/.test(id)) {
       model.activateSpaceByIndex(Number(id.slice(6)) - 1)
       return
     }
