@@ -634,19 +634,20 @@ body.sb-dragging * {
   color: var(--text-disabled);
 }
 
-/* ── resize handle (invisible; col-resize cursor on the edge) ───────── */
+/* ── resize handle (invisible; col-resize cursor on the column's edge) ─ */
+/* Fully inside the column: the page card (docked) or the overlay's bounds (floating) would clip anything outside. */
 .sb-resize {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: -3px;
-  width: 6px;
+  right: 0;
+  width: var(--space-2);
   cursor: col-resize;
   z-index: 5;
 }
 .sb-resize[data-side='right'] {
   right: auto;
-  left: -3px;
+  left: 0;
 }
 
 /* ── toasts (rendered in the overlay layer, bottom-centre of the page) ─ */
