@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 8 — macOS packaging (2026-11-06)
+
+- **`npm run dist:mac` builds `Lumen-0.1.0-arm64.dmg`** (about 130 MB, drag to Applications) for this Mac (Apple M4). It uses the castLabs Electron, so Widevine ships. Only the .dmg is kept afterwards.
+- **Signing:**
+  - The app is ad-hoc signed.
+  - The castLabs VMP signing hook runs first, as castLabs requires on macOS.
+  - Developer ID and notarization are configured but switched off; enabling them is one line (`mac.identity`) plus `notarize: true`.
+  - **EVS isn't set up yet**, so this build has the development Widevine signature (see docs/DRM-SETUP.md).
+- **Default browser:**
+  - The app registers http/https and .html/.webloc.
+  - Links and files from other apps open in the Inbox.
+  - "Set as default browser" is in Settings → General, and the onboarding step is enabled in packaged builds.
+- **Data:** the same data folder as dev, so nothing moves. It was verified on a copy of the real data: the Profiles migration ran as approved, and history and settings came through.
+- **Packaged smoke test** (`npm run test:packaged`): every preload, SQLite, Widevine, outside links and files, the default-browser offer.
+- **Icon:** provisional "Glow" option (warm ivory tile, terracotta sun) until the owner picks.
+- **Not included:** auto-update (needs a signed app) and a universal build (estimated about 245 MB .dmg).
+
 ## Phase 7 — Profiles and Chrome extensions (7a + 7b) (2026-11-06)
 Built with four agents in parallel worktrees (each deleted after merging), on contracts committed to main first. 7c (1Password desktop-app link) was skipped by the owner.
 

@@ -23,11 +23,11 @@ ECS binaries come **VMP-signed for development**. That's enough for many service
 
 EVS login tokens expire monthly. If signing asks for your password again, that's expected, or run `~/.lumen-evs/bin/python -m castlabs_evs.account reauth`.
 
-## Distribution (Phase 8)
-electron-builder will run `castlabs_evs.vmp sign-pkg` on the packaged app:
-- **macOS:** VMP-sign **before** Apple code signing.
-- **Windows:** VMP-sign **after** Authenticode.
-- **Linux:** no VMP signing.
+## Distribution (Phase 8: wired up)
+`npm run dist:mac` runs `build/afterPack.cjs`, which VMP-signs the packaged app with `castlabs_evs.vmp sign-pkg` and verifies it, **before** any Apple code signing (castLabs: "On macOS the VMP-signing needs to take place BEFORE the code-signing"). It uses the EVS client in `~/.lumen-evs` (override with `LUMEN_EVS_VENV`).
+- If the client isn't there, the build still succeeds but prints `⚠ VMP signing SKIPPED`, and the app keeps the development signature (Spotify may refuse full tracks).
+- After the one-time setup above (steps 1 and 2), just rebuild: `npm run dist:mac`. The build log then shows the VMP sign + verify output.
+- Windows (later): VMP-sign **after** Authenticode. Linux: no VMP signing.
 
 ## Reverting
 The switch is a single commit ("Switch to castLabs Electron…"). Revert it and run `npm install` to return to stock Electron.
