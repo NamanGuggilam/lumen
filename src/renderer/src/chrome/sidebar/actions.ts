@@ -103,5 +103,7 @@ export interface SidebarActions {
   /** Edge-hold: the floating sidebar must not auto-hide while any `reason` is on. */
   /** ⌘, / gear: open (or focus) lumen://settings. */
   openSettings(): Maybe<void>
+  /** Click on the downloads indicator: open (or focus) lumen://downloads. */
+  openDownloads(): Maybe<void>
   holdOpen(reason: string, on: boolean): void
 }

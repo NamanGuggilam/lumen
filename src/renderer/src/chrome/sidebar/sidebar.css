@@ -932,3 +932,49 @@ button.sb-space-name:not(:disabled):hover {
 .sb-snoozed .sb-archive-row:focus-within .sb-wake {
   display: none;
 }
+
+/* ── downloads indicator (only while something downloads) ───────────── */
+.sb-dl {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+  animation: sb-dl-in var(--dur) var(--ease);
+}
+.sb-dl.on {
+  opacity: 1;
+}
+.sb-dl + .sb-gear {
+  margin-left: 0;
+}
+@keyframes sb-dl-in {
+  from {
+    opacity: 0;
+  }
+}
+.sb-dl-ring {
+  width: var(--icon);
+  height: var(--icon);
+}
+.sb-dl-track,
+.sb-dl-arc {
+  fill: none;
+  stroke-width: var(--icon-stroke);
+}
+.sb-dl-track {
+  stroke: var(--hairline-strong);
+}
+.sb-dl-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--dur) var(--ease);
+}
+.sb-dl-ring.indeterminate {
+  animation: sb-dl-spin calc(var(--dur) * 6) linear infinite;
+}
+@keyframes sb-dl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

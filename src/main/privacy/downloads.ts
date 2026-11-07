@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
-import { dialog, type BaseWindow, type Session } from 'electron'
+import { dialog, type BaseWindow, type DownloadItem, type Session } from 'electron'
 import type { Settings } from '../../shared/settings'
 
 /** Strip path separators / control chars so a server-supplied name can't escape the folder. */
@@ -32,6 +32,10 @@ export interface DownloadDeps {
   /** app.getPath('downloads') */
   defaultDirectory: () => string
   exists?: (path: string) => boolean
+  /** Every download, after its save path is decided (the download manager tracks it). */
+  onItem?: (item: DownloadItem, partition: string) => void
+  /** Partition of the session being configured. */
+  partition?: string
 }
 
 const configured = new WeakSet<Session>()
@@ -57,11 +61,13 @@ export function configureDownloads(session: Session, getSettings: () => Settings
     const path = join(dir, name)
     if (s.downloads.askWhereToSave) {
       item.setSaveDialogOptions({ defaultPath: path })
+      deps.onItem?.(item, deps.partition ?? '')
       return
     }
     reserved.add(path)
     item.once('done', () => reserved.delete(path))
     item.setSavePath(path)
+    deps.onItem?.(item, deps.partition ?? '')
   })
 }
 

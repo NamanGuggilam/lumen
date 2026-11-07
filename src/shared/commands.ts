@@ -36,6 +36,8 @@ export const COMMANDS = {
   'zoom.reset': { label: 'Actual Size', menu: 'View', accelerator: 'CmdOrCtrl+0' },
   'page.print': { label: 'Print…', menu: 'File', accelerator: 'CmdOrCtrl+P' },
   'page.devtools': { label: 'Developer Tools', menu: 'View', accelerator: 'Alt+CmdOrCtrl+I' },
+  /** Chrome uses Cmd+Shift+J; Alt+CmdOrCtrl+L is already Lock / Unlock Tab. */
+  'downloads.open': { label: 'Downloads', menu: 'View', accelerator: 'Shift+CmdOrCtrl+J' },
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
 } as const satisfies Record<string, CommandDef>
 

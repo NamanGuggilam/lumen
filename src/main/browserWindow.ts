@@ -23,7 +23,7 @@ import { OverlayHost } from './overlayHost'
 import { attachGoogleSignInCompat } from './compat/googleSignIn'
 import { getSession, getUaPolicy } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
-import { isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
+import { DOWNLOADS_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
 import { PeekHost } from './peek/peekHost'
 import { createPeekViewFactory } from './peek/peekView'
@@ -1198,7 +1198,7 @@ export class BrowserWindowController {
   executePalette(action: PaletteAction): void {
     const m = this.core.model
     const openNew = (url: string) => {
-      if (isInternalUrl(url)) return this.openSettings()
+      if (isInternalUrl(url)) return this.openInternal(internalPageUrl(url))
       const tab = m.createTab({ url })
       this.typedNav.add(tab.id) // chosen in the palette = typed (frecency bonus)
     }
@@ -1240,15 +1240,31 @@ export class BrowserWindowController {
 
   /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
   openSettings(): void {
+    this.openInternal(SETTINGS_URL)
+  }
+
+  /** Focus the open lumen:// page tab with this exact URL (any Space), else open it in the current Space. */
+  openInternal(url: string): void {
     const m = this.core.model
-    const existing = m.tabs.find((t) => isInternalUrl(t.url))
+    const existing = m.tabs.find((t) => t.url === url)
     if (existing) return m.activateTab(existing.id)
-    m.createTab({ url: SETTINGS_URL })
+    m.createTab({ url })
+  }
+
+  /** Download list push: chrome (sidebar indicator) and any open internal page (lumen://downloads). */
+  pushDownloads(payload: import('../shared/downloads').DownloadsPayload): void {
+    if (this.win.isDestroyed()) return
+    this.send(this.chrome, 'downloads:update', payload)
+    this.send(this.overlay, 'downloads:update', payload) // the floating sidebar lives in the overlay
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      if (lt?.internal && !lt.wc.isDestroyed()) lt.wc.send('downloads:update', payload)
+    }
   }
 
   navigate(input: string, opts: { newTab?: boolean; tabId?: ID } = {}): void {
     // lumen:// pages only ever open in their own privileged view, never inside a web tab.
-    if (isInternalUrl(input.trim())) return this.openSettings()
+    if (isInternalUrl(input.trim())) return this.openInternal(internalPageUrl(input))
     const r = resolveInput(input, searchTemplate(this.core.settings))
     const model = this.core.model
     if (opts.newTab || !model.activeTabId) {
@@ -1378,6 +1394,8 @@ export class BrowserWindowController {
         return
       case 'settings.open':
         return this.openSettings()
+      case 'downloads.open':
+        return this.openInternal(DOWNLOADS_URL)
       case 'page.devtools':
         wc?.openDevTools({ mode: 'detach' })
         return

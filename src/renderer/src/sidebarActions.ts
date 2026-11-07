@@ -56,6 +56,7 @@ export function useSidebarActions(): SidebarActions {
       setSidebarWidth: (width) => api.invoke('layout:setSidebar', { width }),
       windowControl: (action) => api.invoke('window:control', { action }),
       openSettings: () => api.invoke('settings:open'),
+      openDownloads: () => api.invoke('command:run', { id: 'downloads.open' }),
       holdOpen: (reason, on) => void api.invoke('edge:hold', { side: tabsSide(), reason, on }),
     }),
     [],

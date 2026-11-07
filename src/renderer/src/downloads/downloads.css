@@ -1,0 +1,116 @@
+/* Downloads page (lumen://downloads) and its rows. Tokens only. */
+.dl-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+.dl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-10) var(--space-4);
+}
+.dl-title {
+  margin: 0;
+  font-size: calc(var(--font-size-greeting) * 0.8);
+  font-weight: var(--weight-regular);
+}
+.dl-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-10) var(--space-8);
+}
+.dl-empty {
+  margin: var(--space-8) 0;
+  color: var(--text-tertiary);
+}
+.dl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.dl-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.dl-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+.dl-cancelled .dl-name,
+.dl-interrupted .dl-name {
+  color: var(--text-secondary);
+}
+.dl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.dl-flag {
+  color: var(--danger);
+}
+.dl-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.dl-bar {
+  position: relative;
+  height: var(--space-1);
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--hairline-strong);
+  overflow: hidden;
+}
+.dl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease);
+}
+.dl-bar.indeterminate > span {
+  width: 100%;
+  opacity: 0.5;
+  animation: dl-pulse calc(var(--dur) * 6) var(--ease) infinite alternate;
+}
+@keyframes dl-pulse {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+.dl-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.dl-confirm-text {
+  color: var(--text-secondary);
+}
+.dl-danger {
+  color: var(--danger);
+}

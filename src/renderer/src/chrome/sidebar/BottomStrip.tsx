@@ -7,6 +7,7 @@ import { useSidebar } from './context'
 import { useDismiss, useHold } from './menu'
 import { ARCHIVE_FILTER_MS, faviconFor, inboxSpace, relativeTime, tabLabel } from './model'
 import { Favicon } from './parts'
+import { DownloadsIndicator } from './DownloadsIndicator'
 
 /** Presentational Archive popover: filter input + recent archived tabs with one-click Restore. */
 export function ArchivePanel({
@@ -177,6 +178,7 @@ export function BottomStrip() {
         </span>
         <span className="sb-title">Archive</span>
       </button>
+      <DownloadsIndicator />
       <button className="icon-btn sb-gear" title="Settings (⌘,)" aria-label="Settings" onClick={() => actions.openSettings()}>
         <IconSettings />
       </button>

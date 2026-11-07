@@ -126,6 +126,26 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Phase 6: download list (persistent partitions only; private Spaces stay in memory).
+    version: 6,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE downloads (
+          id TEXT PRIMARY KEY,
+          url TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          path TEXT NOT NULL,
+          state TEXT NOT NULL,
+          received_bytes INTEGER NOT NULL DEFAULT 0,
+          total_bytes INTEGER NOT NULL DEFAULT 0,
+          started_at INTEGER NOT NULL,
+          partition TEXT NOT NULL
+        );
+        CREATE INDEX idx_downloads_started ON downloads(started_at DESC);
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

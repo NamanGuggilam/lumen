@@ -64,6 +64,7 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
   cmd('tab.new')
   out.push({ key: 'space:new', title: 'New Space', keywords: ['create space', 'workspace'], action: { kind: 'createSpace' } })
   cmd('settings.open', 'Open settings', ['preferences', 'options', 'config'])
+  cmd('downloads.open', 'Open downloads', ['files', 'saved', 'download list'])
   const theme = s.appearance.theme
   out.push(
     {
@@ -84,7 +85,7 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
         action: { kind: 'activateSpace', spaceId: sp.id },
       })
   for (const id of Object.keys(COMMANDS) as CommandId[]) {
-    if (id === 'tab.new' || id === 'settings.open' || /^space\.[1-9]$/.test(id)) continue
+    if (id === 'tab.new' || id === 'settings.open' || id === 'downloads.open' || /^space\.[1-9]$/.test(id)) continue
     cmd(id)
   }
   return out

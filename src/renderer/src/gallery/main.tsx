@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Toast } from '../../../shared/model'
 import { Greeting } from '../chrome/Greeting'
+import { DownloadsSection } from './sections/DownloadsSection'
 import { EdgeSection } from './sections/EdgeSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
@@ -152,6 +153,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Peek (link preview)">
         <PeekSection />
+      </Section>
+
+      <Section title="Downloads">
+        <DownloadsSection />
       </Section>
 
       <Section title="Snooze">

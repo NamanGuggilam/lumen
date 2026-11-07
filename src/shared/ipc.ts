@@ -1,6 +1,7 @@
 import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
+import type { DownloadEntry, DownloadsPayload } from './downloads'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -92,6 +93,15 @@ export interface InvokeMap {
   'theme:reset': [void, void]
   'data:clear': [{ history: boolean; cookies: boolean; cache: boolean; archive: boolean; range: 'hour' | 'day' | 'week' | 'all' }, void]
   'downloads:chooseDirectory': [void, string | null]
+  // ── Downloads list (Phase 6) ──
+  'downloads:list': [void, DownloadEntry[]]
+  /** Open the file. Risky types (shared/downloads isRiskyFile) answer 'needs-confirm' until `confirmed` is true. */
+  'downloads:open': [{ id: string; confirmed?: boolean }, 'opened' | 'needs-confirm' | 'missing' | 'failed']
+  'downloads:show': [{ id: string }, void]
+  'downloads:cancel': [{ id: string }, void]
+  'downloads:retry': [{ id: string }, void]
+  'downloads:remove': [{ id: string }, void]
+  'downloads:clear': [void, void]
   'panels:list': [void, PanelDef[]]
   'panels:add': [{ url: string; title?: string }, void]
   'panels:rename': [{ id: ID; title: string }, void]
@@ -142,6 +152,8 @@ export interface EventMap {
   'overlay:enter': { seq: number }
   /** Palette index changed (pushed to the overlay; the palette ranks locally). */
   'palette:index': PaletteIndex
+  /** Download list changed (progress pushes are throttled in main). */
+  'downloads:update': DownloadsPayload
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -196,6 +208,13 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'theme:reset',
   'data:clear',
   'downloads:chooseDirectory',
+  'downloads:list',
+  'downloads:open',
+  'downloads:show',
+  'downloads:cancel',
+  'downloads:retry',
+  'downloads:remove',
+  'downloads:clear',
   'panels:list',
   'panels:add',
   'panels:rename',
@@ -225,7 +244,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'window:control',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update']
 
 export interface BrowserAPI {
   platform: string
