@@ -80,10 +80,15 @@ export function App() {
       style={{ ['--space-tint' as string]: space?.color, ['--reserve-left' as string]: reserve('left'), ['--reserve-right' as string]: reserve('right') } as CSSProperties}
     >
       <div className="window-glass" aria-hidden />
+      {!tabsDocked && state.rail?.keptVisible && (
+        <div className={`rail-strip rail-strip-${side}`}>
+          <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} railOnly />
+        </div>
+      )}
       {dock !== 'out' && (
         <div
           className={['dock', `dock-${side}`, dock === 'in' ? 'is-open' : '', dock !== 'in' ? 'is-moving' : ''].join(' ')}
-          style={{ width: tabsEdge.width }}
+          style={{ width: tabsEdge.width + (state.rail?.width ?? 0) }}
           onTransitionEnd={(e) => {
             if (e.target === e.currentTarget && (e.propertyName === 'transform' || e.propertyName === 'opacity')) onDockEnd()
           }}

@@ -216,6 +216,17 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Sigma-style sidebar: per-Space extension use. `spaces` is NULL ('all Spaces') or a JSON array of
+    // Space ids; `pinned_space_ids` is a JSON array of Space ids whose header row shows the icon.
+    version: 9,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE extension_installs ADD COLUMN spaces TEXT;
+        ALTER TABLE extension_installs ADD COLUMN pinned_space_ids TEXT NOT NULL DEFAULT '[]';
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

@@ -73,6 +73,11 @@ export class EdgeMachine {
     readonly side: EdgeSide,
     init: { mode: EdgeMode; width: number },
     private timing: () => EdgeTiming = () => DEFAULT_EDGE_TIMING,
+    /**
+     * Extra depth from the window edge that still counts as "over the sidebar": the Space rail sits
+     * between the edge and the tab column, so the revealed tab column covers lead + width.
+     */
+    private lead: () => number = () => 0,
   ) {
     this._mode = init.mode
     this._width = clampEdgeWidth(side, init.width)
@@ -225,7 +230,7 @@ export class EdgeMachine {
       this.holds > 0 ||
       this.peeked ||
       this.keyHeld ||
-      this.inColumn(p, this._width) // over the floating panel (or its hot strip)
+      this.inColumn(p, this._width + this.lead()) // over the floating panel (or its hot strip)
     )
   }
 
@@ -255,7 +260,7 @@ export class EdgeMachine {
     } else {
       this.dwellSince = null
       // Cursor taking over from a keyboard peek: from now on it hides like a hover reveal.
-      if (this.peeked && (this.pointerIn || this.inColumn(this.cursor, this._width))) this.peeked = false
+      if (this.peeked && (this.pointerIn || this.inColumn(this.cursor, this._width + this.lead()))) this.peeked = false
       if (this.occupied(this.cursor)) this.leftAt = null
       else {
         this.leftAt ??= now

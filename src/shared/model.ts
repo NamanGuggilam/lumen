@@ -33,7 +33,11 @@ export interface Space {
   private?: boolean
 }
 
-/** @deprecated Phase 2.75: folders are migrated to subpages (Tab.parentId). Kept for migration only. */
+/**
+ * Folder in a Space's Tabs section (Sigma-style sidebar, settings v15). Folders share the Space's
+ * top-level order with its loose tabs (`order` is dense across both); the tabs inside a folder
+ * (`Tab.folderId`) have their own dense order. The member count is derivable from the snapshot.
+ */
 export interface Folder {
   id: ID
   spaceId: ID
@@ -41,6 +45,12 @@ export interface Folder {
   collapsed: boolean
   order: number
 }
+
+/** Name of the temporary Quick Search Space. */
+export const QUICK_SEARCH_NAME = 'Quick Search'
+
+/** Name of a folder created without one (the sidebar then starts renaming it). */
+export const DEFAULT_FOLDER_NAME = 'New Folder'
 
 /** Persisted tab. */
 export interface Tab {
@@ -202,14 +212,18 @@ export interface NowPlaying {
 
 export interface Toast {
   id: string
-  /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId); 'spaceDeleted' → "· Undo" (spaceId); 'info' → no action. */
+  /**
+   * 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId);
+   * 'spaceDeleted' → "· Undo" (space:restore {spaceId}); 'info' → no action.
+   * Dismissing a 'spaceDeleted' toast (toast:dismiss) purges the deleted Space for good.
+   */
   kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'info'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
   /** 'locked': the tab that "Unlock" unlocks. */
   tabId?: ID
-  /** 'spaceDeleted': the Space that "Undo" restores (space:restore). */
+  /** 'spaceDeleted': the Space that "Undo" restores. */
   spaceId?: ID
 }
 
@@ -224,6 +238,14 @@ export interface BrowserSnapshot {
   folders: Folder[] // all spaces
   tabs: TabView[] // all spaces
   activeSpaceId: ID
+  /**
+   * Space rail geometry. `width` is SPACE_RAIL_PX. The docked sidebar is rail + tab column
+   * (edges[side].width is the tab column only). `keptVisible`: auto-hide mode with
+   * settings.sidebar.keepRailVisible: the chrome renderer draws the rail in the strip beside the page
+   * card while the tab column is hidden (the floating tab column then opens next to it).
+   * Not kept and not docked: the floating sidebar contains the rail itself.
+   */
+  rail?: { width: number; keptVisible: boolean }
   /** Active tab of the active Space, or null if the Space is empty. */
   activeTabId: ID | null
   toasts: Toast[]

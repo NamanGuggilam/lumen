@@ -70,7 +70,7 @@ export function migrateToProfiles(raw: Database, userDataDir: string, newId: () 
     name: r.name,
     partition: r.partition,
     private: r.private === 1,
-    kind: r.kind === 'inbox' ? 'inbox' : 'normal',
+    kind: r.kind === 'inbox' ? 'inbox' : r.kind === 'quick' ? 'quick' : 'normal',
   }))
   const plan = planProfiles({ spaces, hasData: (p) => partitionHasData(userDataDir, p), newId })
   raw.transaction(() => {

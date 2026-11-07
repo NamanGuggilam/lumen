@@ -213,7 +213,7 @@ const FloatingSidebar = memo(function FloatingSidebar() {
   const space = state.spaces.find((x) => x.id === state.activeSpaceId)
   return (
     <div ref={root} className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
-      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} focused />
+      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} focused hideRail={!!state.rail?.keptVisible} />
     </div>
   )
 })

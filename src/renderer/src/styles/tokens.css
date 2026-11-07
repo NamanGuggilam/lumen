@@ -119,6 +119,9 @@
   --space-12: 48px;
   --space-16: 64px;
 
+  /* ── layout ────────────────────────────────────────────────────── */
+  --rail-width: 48px; /* Space rail; mirrors SPACE_RAIL_PX in src/shared/layout.ts (unit-tested) */
+
   /* ── shape ─────────────────────────────────────────────────────── */
   --radius-card: var(--user-radius, 10px); /* page card */
   --radius-row: calc(var(--radius-card) - 2px); /* rows, buttons: 8 */
@@ -130,8 +133,6 @@
   /* ── layout ────────────────────────────────────────────────────── */
   --sidebar-pad: var(--space-3);
   --sidebar-top: 52px;
-  /* Space rail (far-left column of Space circles). main mirrors the width as SPACE_RAIL_PX. */
-  --rail-width: 48px;
   --rail-dot: 22px; /* filled Space circle */
   --rail-btn: 32px; /* hit area of a rail button */
   --row-height: 32px;

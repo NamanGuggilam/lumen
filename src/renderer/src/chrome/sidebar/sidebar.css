@@ -1250,3 +1250,27 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-dialog-wrap .sb-pop {
   position: static;
 }
+
+/* Kept rail: the strip beside the page while the tab column is hidden. */
+.sb-root[data-rail='only'] {
+  flex: none;
+  width: var(--rail-width);
+}
+.sb-root[data-rail='hidden'] .sb-dialog-wrap {
+  left: 0;
+  right: 0;
+}
+.rail-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: var(--rail-width);
+  display: flex;
+}
+.rail-strip-left {
+  left: 0;
+}
+.rail-strip-right {
+  right: 0;
+}

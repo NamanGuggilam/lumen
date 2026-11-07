@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconGlobe } from '../../icons'
+import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
 import type { BrowserSnapshot, TabView } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { useSidebar, type MenuItem } from './context'
@@ -30,7 +31,8 @@ export function ResizeHandle() {
       el.setPointerCapture(e.pointerId)
       const move = (ev: PointerEvent) => {
         // The handle sits on the tab column's inner edge; the rail is not part of `sidebar.width`.
-        const rail = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-width')) || 0
+        const kept = (el.closest('.sb-root') as HTMLElement | null)?.dataset.rail === 'hidden' // column-only view: coordinates start at the column
+        const rail = kept ? 0 : Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rail-width')) || 0
         const width = (side === 'left' ? ev.clientX : window.innerWidth - ev.clientX) - rail
         cancelAnimationFrame(frame.current)
         frame.current = requestAnimationFrame(() => void actionsRef.current.setSidebarWidth(width))
@@ -140,7 +142,7 @@ export function moveToFolderItem(
     ...folders
       .filter((f) => f.id !== current)
       .map((f) => ({
-        label: f.name || 'Untitled folder',
+        label: f.name || DEFAULT_FOLDER_NAME,
         onSelect: () => actions.moveTab(tab.id, { parentId: null, folderId: f.id, index: 0 }),
       })),
   ]

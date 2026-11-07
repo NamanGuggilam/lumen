@@ -65,7 +65,11 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
       ],
     },
     { label: 'History', submenu: inMenu('History') },
-    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(isMac ? [{ role: 'front' } as const] : [])] },
+    {
+      label: 'Window',
+      // The Window-menu commands (tab/Space switching) must be in the Menu too, or their rebound accelerators never reach it.
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, ...inMenu('Window'), { type: 'separator' }, ...(isMac ? [{ role: 'front' } as const] : [])],
+    },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }

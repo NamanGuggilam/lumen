@@ -26,6 +26,10 @@ export interface SidebarProps {
   extensions?: ExtensionInfo[]
   /** Window focus. Defaults to tracking the chrome renderer's own focus/blur. */
   focused?: boolean
+  /** Only the Space rail (the kept strip beside the page while the tab column is hidden). */
+  railOnly?: boolean
+  /** The tab column only: the rail is already on screen beside it (kept rail + floating column). */
+  hideRail?: boolean
 }
 
 function useWindowFocus(override?: boolean): boolean {
@@ -48,7 +52,7 @@ function useWindowFocus(override?: boolean): boolean {
 
 const NO_EXTENSIONS: ExtensionInfo[] = []
 
-export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused }: SidebarProps) {
+export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused, railOnly, hideRail }: SidebarProps) {
   const { settings, sidebar, spaces, activeSpaceId } = snapshot
   const rootRef = useRef<HTMLElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
@@ -141,11 +145,13 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
         ref={rootRef}
         className={`sb-root glass-surface${isFocused ? '' : ' unfocused'}`}
         data-side={settings.sidebar.side}
+        data-rail={hideRail ? 'hidden' : railOnly ? 'only' : undefined}
         style={{ '--space-tint': space.color } as CSSProperties}
         aria-label="Sidebar"
         data-edge-hold={drag ? 'drag' : undefined}
       >
-        <SpaceRail />
+        {!hideRail && <SpaceRail />}
+        {!railOnly && (
         <div className="sb-col">
           <TabHeader />
           <div
@@ -174,6 +180,7 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
           <BottomStrip />
           <ResizeHandle />
         </div>
+        )}
         {drag && (
           <div className="sb-ghost" ref={ghostRef}>
             <Favicon url={drag.faviconUrl} />

@@ -1,5 +1,15 @@
 # Changelog
 
+## Sigma-style sidebar, main/model side (2026-11-06)
+
+- **Folders** in the Tabs section (existing `folders` table / `tabs.folder_id`, no schema change): loose top-level tabs only, sharing the Space's top-level order with loose tabs. `folder:*` IPC, `tab:move {folderId}`, `tab:duplicate`.
+- **⌘-click** opens a link as a subpage (setting `sidebar.subpagesOnCmdClick`). **Locked** tabs refuse ⌘W / Done with "Locked: unlock to close".
+- **Space delete is soft**: "Space deleted · Undo" toast (`Toast.kind 'spaceDeleted'`), `space:restore`, purge when the toast is dismissed; ⌘Z restores only for keys typed in Lumen's own UI and never while a text field has focus.
+- **Quick Search** (`Space.kind 'quick'`, ⌥⌘K / `space:toggleQuick`): temporary Space, cleared (closed, not archived) when left.
+- **Commands** `space.new`, `folder.new` (`sidebar:intent`), `space.quickSearch`, `extensions.passwordManager`. Fix: `space.next/prev/moveUp/moveDown` were swallowed by the ⌘1–9 handler.
+- **Space rail geometry** (`SPACE_RAIL_PX` = `--rail-width` = 48): docked sidebar = rail + tab column; `sidebar.keepRailVisible` keeps the rail on screen in auto-hide mode.
+- **Extensions per Space**: DB migration 9; `pinnedSpaceIds` fully works, `setSpaces` for specific Spaces is stored but reported unsupported (one session per profile).
+
 ## Phase 8 follow-up — VMP-signed build, app icon choice (2026-11-06)
 
 - **The .dmg is now production VMP-signed** through the owner's castLabs EVS account ("Signature is valid: streaming, 1349 days left"). The signature is applied before ad-hoc code signing and verified again inside the final .dmg.

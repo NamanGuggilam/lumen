@@ -14,6 +14,8 @@ export interface EdgeControllerOptions {
   initial?: Partial<Record<EdgeSide, Partial<EdgeSideState>>>
   /** Read on every tick, so settings changes apply live. Per side (the hot zone covers that side's gutter). */
   timing?: (side: EdgeSide) => EdgeTiming
+  /** Read on every tick: depth of the Space rail beside a side's column (0 for sides without one). */
+  lead?: (side: EdgeSide) => number
   /**
    * Fallback poll interval (ms). Pointer events (`pointer()`) are the trigger; the poll only reads
    * `env.cursor()` when no event arrived for `staleAfterMs` (cursor left the window, app switch).
@@ -57,6 +59,7 @@ export class EdgeController {
         side,
         { mode: opts.initial?.[side]?.mode ?? 'auto', width: opts.initial?.[side]?.width ?? (side === 'left' ? 248 : 360) },
         () => timing(side),
+        () => opts.lead?.(side) ?? 0,
       )
     this.machines = { left: mk('left'), right: mk('right') }
     for (const s of SIDES) this.last[s] = JSON.stringify(this.machines[s].view())

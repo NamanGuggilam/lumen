@@ -6,12 +6,17 @@
  *   - locked grid   (tab.pinned)                         -> per Space
  *   - top level     (!pinned && parentId === null)       -> per Space (loose tabs and parents)
  *   - subpages      (parentId === parent.id)             -> per parent
- * Subpages replace folders: max depth 2 (a child's parent has no parent), locked tabs are never
- * parents or children. Display (`visualOrder`): locked grid, then the top level depth-first,
- * skipping the children of collapsed parents. Legacy folders no longer exist in the model.
+ * Subpages: max depth 2 (a child's parent has no parent), locked tabs are never parents or
+ * children. Folders (Sigma-style sidebar) hold loose top-level tabs; a folder is a top-level item
+ * itself, so a Space's top level is a mixed sequence of loose tabs and folders sharing one dense
+ * `order`, and the tabs of a folder (`tab.folderId`) have their own dense order:
+ *   - folder        (!pinned && !parentId && folderId === f.id)
+ * A parent's subpages always follow it (they never carry a folderId). Display (`visualOrder`):
+ * locked grid, then the top level depth-first, skipping the children of collapsed parents and the
+ * tabs of collapsed folders.
  */
 import type { Folder, ID, Space, Tab } from '../../shared/model'
-import { SEED_SPACES } from '../../shared/model'
+import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES } from '../../shared/model'
 import type { Settings } from '../../shared/settings'
 import { ModelError } from './errors'
 
@@ -31,7 +36,6 @@ export interface ModelDeps {
 
 export interface ModelInit {
   spaces?: Space[]
-  /** @deprecated Folders were migrated to subpages; ignored. */
   folders?: Folder[]
   tabs?: Tab[]
   activeSpaceId?: ID | null
@@ -41,7 +45,6 @@ export interface ModelInit {
 }
 
 export interface ChangeBatch {
-  /** `folders` is always empty (kept so storage code keeps its shape). */
   upsert: { spaces: Space[]; folders: Folder[]; tabs: Tab[] }
   delete: { spaces: ID[]; folders: ID[]; tabs: ID[] }
 }
@@ -58,30 +61,61 @@ export interface MoveTabOptions {
   parentId?: ID | null
   /** true = locked grid, false = unlock, undefined = keep. */
   pinned?: boolean
-  /** Final position among the destination siblings, or in the locked grid (clamped). */
+  /**
+   * ID = move into that folder (loose tabs only), null = out of any folder, undefined = keep the
+   * current folder (when staying in the Space as a top-level tab), else none.
+   */
+  folderId?: ID | null
+  /** Final position among the destination siblings (folders count as siblings at the top level), or in the locked grid (clamped). */
   index: number
+}
+
+/** Everything needed to bring a deleted Space back with its tabs, folders and place in the order. */
+export interface SpaceBackup {
+  space: Space
+  /** Position among the normal Spaces when it was deleted. */
+  index: number
+  tabs: Tab[]
+  folders: Folder[]
+  activeTabId: ID | null
+  closed: Tab[]
 }
 
 type Container =
   | { kind: 'pinned'; spaceId: ID }
   | { kind: 'top'; spaceId: ID }
+  | { kind: 'folder'; folderId: ID }
   | { kind: 'children'; parentId: ID }
+
+/** A Space's top level mixes loose tabs and folders. */
+type TopItem = Tab | Folder
+const isFolder = (x: TopItem): x is Folder => !('url' in x)
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 const clone = <T>(v: T): T => structuredClone(v)
 
 const isInbox = (s: Space) => s.kind === 'inbox'
+const isQuick = (s: Space) => s.kind === 'quick'
+/** Inbox and Quick Search: built-in Spaces outside the user's Space list and ⌘1–9. */
+const isBuiltIn = (s: Space) => isInbox(s) || isQuick(s)
+/** Normal Spaces first, then the Inbox, then Quick Search. */
+const rank = (s: Space) => (isQuick(s) ? 2 : isInbox(s) ? 1 : 0)
 
 export class BrowserModel {
   private readonly _spaces = new Map<ID, Space>()
   private readonly _tabs = new Map<ID, Tab>()
+  private readonly _folders = new Map<ID, Folder>()
   private _activeSpaceId: ID | null = null
   private _activeTabBySpace: Record<ID, ID> = {}
   private closed: Tab[] = []
 
   private upS = new Set<ID>()
   private upT = new Set<ID>()
+  private upF = new Set<ID>()
+  private delF = new Set<ID>()
+  /** Space to return to when Quick Search is left with its toggle. Not persisted. */
+  private quickReturn: ID | null = null
   private delS = new Set<ID>()
   private delT = new Set<ID>()
   private listeners = new Set<() => void>()
@@ -92,9 +126,11 @@ export class BrowserModel {
     this.deps = deps
     for (const s of init.spaces ?? []) this._spaces.set(s.id, clone(s))
     for (const t of init.tabs ?? []) this._tabs.set(t.id, clone(t))
+    for (const f of init.folders ?? []) this._folders.set(f.id, clone(f))
     const first = this.normalSpaces()[0] ?? this.sortedSpaces()[0]
-    this._activeSpaceId =
-      init.activeSpaceId && this._spaces.has(init.activeSpaceId) ? init.activeSpaceId : (first?.id ?? null)
+    // Quick Search is temporary: never start in it.
+    const startSpace = init.activeSpaceId ? this._spaces.get(init.activeSpaceId) : undefined
+    this._activeSpaceId = startSpace && !isQuick(startSpace) ? startSpace.id : (first?.id ?? null)
     for (const [sid, tid] of Object.entries(init.activeTabBySpace ?? {})) {
       const t = this._tabs.get(tid)
       if (t && t.spaceId === sid && this._spaces.has(sid)) this._activeTabBySpace[sid] = tid
@@ -104,13 +140,16 @@ export class BrowserModel {
 
   // ---------------------------------------------------------------- reads
 
-  /** All Spaces: normal ones by order, the Inbox last. Objects are live: treat as read-only. */
+  /** All Spaces: normal ones by order, then the Inbox, then Quick Search (when it exists). Objects are live: treat as read-only. */
   get spaces(): readonly Space[] {
     return this.sortedSpaces()
   }
-  /** @deprecated Folders were replaced by subpages; always empty. */
+  /** All folders (live objects: read-only), by Space then order. */
   get folders(): readonly Folder[] {
-    return []
+    return [...this._folders.values()].sort((a, b) => (a.spaceId < b.spaceId ? -1 : a.spaceId > b.spaceId ? 1 : a.order - b.order))
+  }
+  getFolder(id: ID): Folder | undefined {
+    return this._folders.get(id)
   }
   get tabs(): readonly Tab[] {
     return [...this._tabs.values()]
@@ -164,11 +203,15 @@ export class BrowserModel {
   visualOrder(spaceId: ID, opts: { includeCollapsed?: boolean } = {}): ID[] {
     this.needSpace(spaceId)
     const out: ID[] = []
-    for (const t of this.tabItems({ kind: 'pinned', spaceId })) out.push(t.id)
-    for (const t of this.tabItems({ kind: 'top', spaceId })) {
+    const withKids = (t: Tab) => {
       out.push(t.id)
-      if (t.collapsed && !opts.includeCollapsed) continue
+      if (t.collapsed && !opts.includeCollapsed) return
       for (const c of this.tabItems({ kind: 'children', parentId: t.id })) out.push(c.id)
+    }
+    for (const t of this.tabItems({ kind: 'pinned', spaceId })) out.push(t.id)
+    for (const item of this.topSequence(spaceId)) {
+      if (!isFolder(item)) withKids(item)
+      else if (!item.collapsed || opts.includeCollapsed) for (const t of this.tabItems({ kind: 'folder', folderId: item.id })) withKids(t)
     }
     return out
   }
@@ -181,7 +224,7 @@ export class BrowserModel {
   }
 
   hasPendingChanges(): boolean {
-    return this.upS.size + this.upT.size + this.delS.size + this.delT.size > 0
+    return this.upS.size + this.upT.size + this.upF.size + this.delS.size + this.delT.size + this.delF.size > 0
   }
 
   /** Return and clear everything mutated since the last drain (for one storage transaction). */
@@ -192,13 +235,15 @@ export class BrowserModel {
         return v ? [clone(v)] : []
       })
     const batch: ChangeBatch = {
-      upsert: { spaces: pick(this.upS, this._spaces), folders: [], tabs: pick(this.upT, this._tabs) },
-      delete: { spaces: [...this.delS], folders: [], tabs: [...this.delT] },
+      upsert: { spaces: pick(this.upS, this._spaces), folders: pick(this.upF, this._folders), tabs: pick(this.upT, this._tabs) },
+      delete: { spaces: [...this.delS], folders: [...this.delF], tabs: [...this.delT] },
     }
     this.upS.clear()
     this.upT.clear()
+    this.upF.clear()
     this.delS.clear()
     this.delT.clear()
+    this.delF.clear()
     return batch
   }
 
@@ -212,6 +257,10 @@ export class BrowserModel {
   private markT(t: Tab) {
     this.delT.delete(t.id)
     this.upT.add(t.id)
+  }
+  private markF(f: Folder) {
+    this.delF.delete(f.id)
+    this.upF.add(f.id)
   }
 
   // ---------------------------------------------------------------- seed
@@ -253,6 +302,83 @@ export class BrowserModel {
     this.markS(s)
     this.emit()
     return clone(s)
+  }
+
+  /** Creates the temporary Quick Search Space if missing (idempotent). Never changes the active Space. */
+  ensureQuick(): Space {
+    const existing = [...this._spaces.values()].find(isQuick)
+    if (existing) return clone(existing)
+    const id = this.deps.newId()
+    const s: Space = {
+      id,
+      name: QUICK_SEARCH_NAME,
+      color: '#3f4756',
+      order: INBOX_ORDER + 1,
+      createdAt: this.deps.now(),
+      partition: this.deps.profiles?.partitionOf(this.deps.profiles.defaultId) ?? 'persist:space-quick',
+      kind: 'quick',
+    }
+    if (this.deps.profiles) s.profileId = this.deps.profiles.defaultId
+    this._spaces.set(id, s)
+    this.markS(s)
+    this.emit()
+    return clone(s)
+  }
+
+  /** The Quick Search Space, if it has been created. */
+  quickSpace(): Space | undefined {
+    const q = [...this._spaces.values()].find(isQuick)
+    return q ? clone(q) : undefined
+  }
+
+  /**
+   * Quick Search on/off. Entering remembers the current Space and activates Quick Search (created
+   * lazily); leaving returns to the remembered Space (or the first normal Space) and clears Quick
+   * Search's tabs. `clearedTabIds` are the tabs that were closed (not archived) by leaving.
+   */
+  toggleQuick(): { entered: boolean; spaceId: ID; clearedTabIds: ID[] } {
+    const cur = this._activeSpaceId ? this._spaces.get(this._activeSpaceId) : undefined
+    if (cur && isQuick(cur)) {
+      const back = this.quickReturn ? this._spaces.get(this.quickReturn) : undefined
+      const target = back && !isQuick(back) ? back : this.normalSpaces()[0]
+      this.quickReturn = null
+      if (!target) throw new ModelError('no_spaces', 'No Space to return to')
+      const before = [...this._tabs.values()].filter((t) => t.spaceId === cur.id).map((t) => t.id)
+      this.doActivateSpace(target.id)
+      this.emit()
+      return { entered: false, spaceId: target.id, clearedTabIds: before }
+    }
+    const q = this.ensureQuick()
+    this.quickReturn = cur?.id ?? null
+    this.doActivateSpace(q.id)
+    this.emit()
+    return { entered: true, spaceId: q.id, clearedTabIds: [] }
+  }
+
+  /** Close every Quick Search tab (not archived, not on the reopen stack). Returns the closed ids. */
+  clearQuick(): ID[] {
+    const q = [...this._spaces.values()].find(isQuick)
+    if (!q) return []
+    const ids = this.clearSpaceTabs(q.id)
+    if (ids.length) this.emit()
+    return ids
+  }
+
+  private clearSpaceTabs(spaceId: ID): ID[] {
+    const ids = [...this._tabs.values()].filter((t) => t.spaceId === spaceId).map((t) => t.id)
+    for (const id of ids) {
+      this._tabs.delete(id)
+      this.upT.delete(id)
+      this.delT.add(id)
+    }
+    delete this._activeTabBySpace[spaceId]
+    return ids
+  }
+
+  /** Leaving Quick Search by any route clears it. */
+  private leaveQuickFor(nextSpaceId: ID) {
+    const cur = this._activeSpaceId ? this._spaces.get(this._activeSpaceId) : undefined
+    if (cur && isQuick(cur) && cur.id !== nextSpaceId) this.clearSpaceTabs(cur.id)
   }
 
   private addSpace(input: { name: string; color: string; icon?: string; private?: boolean; profileId?: string }, order: number): Space {
@@ -319,10 +445,13 @@ export class BrowserModel {
     return [...this._spaces.values()].filter((s) => !s.private && s.profileId === profileId).length
   }
 
-  /** Deletes the Space with its tabs. Returns the removed tab ids (so views can be destroyed). The Inbox can't be deleted. */
-  deleteSpace(id: ID): { tabIds: ID[] } {
+  /**
+   * Deletes the Space with its tabs and folders. Returns the removed tab ids (so views can be
+   * destroyed) and a `backup` that `restoreSpace` can bring back. The Inbox and Quick Search can't be deleted.
+   */
+  deleteSpace(id: ID): { tabIds: ID[]; backup: SpaceBackup } {
     const s = this.needSpace(id)
-    if (isInbox(s)) throw new ModelError('invalid_argument', 'The Inbox cannot be deleted')
+    if (isBuiltIn(s)) throw new ModelError('invalid_argument', 'This Space cannot be deleted')
     if (this.normalSpaces().length <= 1) throw new ModelError('last_space', 'Cannot delete the last Space')
     if (this._activeSpaceId === id) {
       const list = this.normalSpaces()
@@ -330,11 +459,24 @@ export class BrowserModel {
       const neighbor = list[i + 1] ?? list[i - 1]
       if (neighbor) this.doActivateSpace(neighbor.id)
     }
-    const tabIds = [...this._tabs.values()].filter((t) => t.spaceId === id).map((t) => t.id)
+    const backup: SpaceBackup = {
+      space: clone(s),
+      index: this.normalSpaces().findIndex((x) => x.id === id),
+      tabs: [...this._tabs.values()].filter((t) => t.spaceId === id).map((t) => clone(t)),
+      folders: [...this._folders.values()].filter((f) => f.spaceId === id).map((f) => clone(f)),
+      activeTabId: this._activeTabBySpace[id] ?? null,
+      closed: this.closed.filter((t) => t.spaceId === id).map((t) => clone(t)),
+    }
+    const tabIds = backup.tabs.map((t) => t.id)
     for (const tid of tabIds) {
       this._tabs.delete(tid)
       this.upT.delete(tid)
       this.delT.add(tid)
+    }
+    for (const f of backup.folders) {
+      this._folders.delete(f.id)
+      this.upF.delete(f.id)
+      this.delF.add(f.id)
     }
     this._spaces.delete(s.id)
     this.upS.delete(s.id)
@@ -348,7 +490,46 @@ export class BrowserModel {
       }
     })
     this.emit()
-    return { tabIds }
+    return { tabIds, backup }
+  }
+
+  /** Undo of `deleteSpace`: same ids, tabs, folders and place in the Space order. Activates it by default. */
+  restoreSpace(backup: SpaceBackup, opts: { activate?: boolean } = {}): Space {
+    const sp = clone(backup.space)
+    if (this._spaces.has(sp.id)) throw new ModelError('invalid_argument', 'Space already exists')
+    // A profile deleted in the meantime: fall back to the default one.
+    const prof = this.deps.profiles
+    if (prof && !sp.private && sp.profileId) {
+      const part = prof.partitionOf(sp.profileId)
+      if (part) sp.partition = part
+      else {
+        sp.profileId = prof.defaultId
+        sp.partition = prof.partitionOf(prof.defaultId) ?? sp.partition
+      }
+    }
+    this._spaces.set(sp.id, sp)
+    const list = this.normalSpaces().filter((x) => x.id !== sp.id)
+    list.splice(Math.max(0, Math.min(backup.index, list.length)), 0, sp)
+    list.forEach((x, i) => {
+      if (x.order !== i || x.id === sp.id) {
+        x.order = i
+        this.markS(x)
+      }
+    })
+    for (const f of backup.folders) {
+      this._folders.set(f.id, clone(f))
+      this.markF(this._folders.get(f.id)!)
+    }
+    for (const t of backup.tabs) {
+      this._tabs.set(t.id, clone(t))
+      this.markT(this._tabs.get(t.id)!)
+    }
+    if (backup.activeTabId && this._tabs.has(backup.activeTabId)) this._activeTabBySpace[sp.id] = backup.activeTabId
+    this.closed.push(...backup.closed.map((t) => clone(t)))
+    if (this.closed.length > CLOSED_STACK_LIMIT) this.closed.splice(0, this.closed.length - CLOSED_STACK_LIMIT)
+    if (opts.activate ?? true) this.doActivateSpace(sp.id)
+    this.emit()
+    return clone(sp)
   }
 
   /** `ids` must be a permutation of all normal Space ids (the Inbox is not reorderable). */
@@ -370,7 +551,7 @@ export class BrowserModel {
   /** Swap a normal Space with its neighbour (dir -1 = up/left, 1 = down/right). No-op at the ends. */
   moveSpace(id: ID, dir: 1 | -1): void {
     const s = this.needSpace(id)
-    if (isInbox(s)) throw new ModelError('invalid_argument', 'The Inbox cannot be reordered')
+    if (isBuiltIn(s)) throw new ModelError('invalid_argument', 'This Space cannot be reordered')
     const list = this.normalSpaces().map((x) => x.id)
     const i = list.indexOf(id)
     const j = i + (dir === 1 ? 1 : -1)
@@ -408,6 +589,7 @@ export class BrowserModel {
   }
 
   private doActivateSpace(id: ID) {
+    this.leaveQuickFor(id)
     const now = this.deps.now()
     const losing = this.activeTabId ? this._tabs.get(this.activeTabId) : undefined
     if (losing) this.stamp(losing, now)
@@ -474,6 +656,7 @@ export class BrowserModel {
 
   private doActivateTab(id: ID) {
     const tab = this._tabs.get(id)!
+    this.leaveQuickFor(tab.spaceId)
     const now = this.deps.now()
     const losing = this.activeTabId ? this._tabs.get(this.activeTabId) : undefined
     if (losing && losing.id !== id) this.stamp(losing, now)
@@ -527,6 +710,7 @@ export class BrowserModel {
     const source = this.containerOf(tab)
     tab.snoozedUntil = until
     tab.parentId = null
+    tab.folderId = null
     delete tab.collapsed
     this.markT(tab)
     this.renumberContainer(source)
@@ -568,7 +752,9 @@ export class BrowserModel {
     const sameSpace = spaceId === t.spaceId
     const parent = t.parentId ? this._tabs.get(t.parentId) : undefined
     const parentOk = sameSpace && !t.pinned && !!parent && !parent.pinned && !parent.parentId && parent.spaceId === spaceId
-    const tab: Tab = { ...t, spaceId, folderId: null, parentId: parentOk ? t.parentId : null }
+    const folder = t.folderId ? this._folders.get(t.folderId) : undefined
+    const folderOk = sameSpace && !t.pinned && !parentOk && !!folder && folder.spaceId === spaceId
+    const tab: Tab = { ...t, spaceId, folderId: folderOk ? t.folderId : null, parentId: parentOk ? t.parentId : null }
     delete tab.collapsed // its children were promoted when it closed
     if (!sameSpace) {
       tab.pinned = false
@@ -579,8 +765,10 @@ export class BrowserModel {
       ? { kind: 'pinned', spaceId }
       : tab.parentId
         ? { kind: 'children', parentId: tab.parentId }
-        : { kind: 'top', spaceId }
-    const sameContainer = sameSpace && (parentOk || !t.parentId)
+        : tab.folderId
+          ? { kind: 'folder', folderId: tab.folderId }
+          : { kind: 'top', spaceId }
+    const sameContainer = sameSpace && (parentOk || !t.parentId) && (folderOk || !t.folderId)
     this.placeTab(tab, target, sameContainer ? t.order : 0)
     this.doActivateTab(tab.id)
     this.emit()
@@ -637,6 +825,16 @@ export class BrowserModel {
       parentId = null
     } else if (opts.parentId !== undefined) parentId = opts.parentId
     else parentId = sameSpace && !tab.pinned ? tab.parentId : null
+    let folderId: ID | null
+    if (pinned || parentId) {
+      if (opts.folderId) throw new ModelError('invalid_argument', 'Only loose tabs can go in a folder')
+      folderId = null
+    } else if (opts.folderId !== undefined) folderId = opts.folderId
+    else folderId = sameSpace && !tab.pinned && !tab.parentId ? tab.folderId : null
+    if (folderId) {
+      const f = this.needFolder(folderId)
+      if (f.spaceId !== targetSpaceId) throw new ModelError('invalid_argument', 'Folder is in a different Space')
+    }
     if (parentId) {
       if (parentId === tab.id) throw new ModelError('invalid_argument', 'A tab cannot be its own parent')
       const p = this.needTab(parentId)
@@ -658,6 +856,7 @@ export class BrowserModel {
 
     tab.spaceId = targetSpaceId
     tab.parentId = parentId
+    tab.folderId = folderId
     if (pinned && !tab.pinned) tab.pinnedUrl = tab.url
     if (!pinned) delete tab.pinnedUrl
     if (pinned) delete tab.collapsed
@@ -674,9 +873,10 @@ export class BrowserModel {
     if (tab.pinned) throw new ModelError('locked', 'Locked tabs cannot be subpages')
     if (tab.parentId) throw new ModelError('invalid_argument', 'Already a subpage')
     if (this.hasChildren(id)) throw new ModelError('invalid_argument', 'A tab with subpages cannot become a subpage')
-    const top = this.tabItems({ kind: 'top', spaceId: tab.spaceId })
-    const prev = top[top.findIndex((t) => t.id === id) - 1]
-    if (!prev) throw new ModelError('invalid_argument', 'No previous tab to nest under')
+    // The previous sibling in its own container (the top level also holds folders, which can't be parents).
+    const siblings = this.containerItems(this.containerOf(tab))
+    const prev = siblings[siblings.findIndex((t) => t.id === id) - 1]
+    if (!prev || isFolder(prev)) throw new ModelError('invalid_argument', 'No previous tab to nest under')
     this.moveTab(id, { parentId: prev.id, index: Number.MAX_SAFE_INTEGER })
   }
 
@@ -685,7 +885,7 @@ export class BrowserModel {
     const tab = this.needTab(id)
     if (!tab.parentId) throw new ModelError('invalid_argument', 'Not a subpage')
     const parent = this.needTab(tab.parentId)
-    this.moveTab(id, { parentId: null, index: parent.order + 1 })
+    this.moveTab(id, { parentId: null, folderId: parent.folderId, index: parent.order + 1 })
   }
 
   setCollapsed(id: ID, collapsed: boolean): void {
@@ -743,6 +943,144 @@ export class BrowserModel {
   /** True when a locked tab's origin+path differ from its pinnedUrl. */
   isAwayFromHome(tab: Pick<Tab, 'pinned' | 'pinnedUrl' | 'url'>): boolean {
     return isAwayFromHome(tab)
+  }
+
+  /** Same URL, right below the original in the same folder / parent (a locked original: top of the Space). Activated. */
+  duplicateTab(id: ID): Tab {
+    const src = this.needTab(id)
+    const now = this.deps.now()
+    const inPlace = !src.pinned && src.snoozedUntil === undefined
+    const tab: Tab = {
+      id: this.deps.newId(),
+      spaceId: src.spaceId,
+      folderId: inPlace ? src.folderId : null,
+      parentId: inPlace ? src.parentId : null,
+      url: src.url,
+      title: src.title,
+      pinned: false,
+      order: 0,
+      createdAt: now,
+      lastFocusedAt: now,
+    }
+    if (src.faviconUrl !== undefined) tab.faviconUrl = src.faviconUrl
+    if (src.customTitle !== undefined) tab.customTitle = src.customTitle
+    if (src.zoom !== undefined) tab.zoom = src.zoom
+    const c = this.containerOf(tab)
+    this.placeTab(tab, c, inPlace ? src.order + 1 : 0)
+    this.doActivateTab(tab.id)
+    this.emit()
+    return clone(this._tabs.get(tab.id)!)
+  }
+
+  // ------------------------------------------------------------- folders
+
+  /**
+   * New folder in a Space (default: the first tab's Space, else the active one). `tabIds` are moved
+   * in, in the given order: only loose top-level, unlocked, unsnoozed tabs of that Space qualify
+   * (locked tabs and subpages are skipped; a parent's subpages follow it). The folder takes `index`
+   * among the top-level items, else the slot of the first tab it swallowed, else the top.
+   */
+  createFolder(input: { spaceId?: ID; name?: string; tabIds?: ID[]; index?: number } = {}): Folder {
+    const first = input.tabIds?.map((id) => this._tabs.get(id)).find((t): t is Tab => !!t)
+    const spaceId = input.spaceId ?? first?.spaceId ?? this._activeSpaceId
+    if (!spaceId) throw new ModelError('no_spaces', 'No Space to create a folder in')
+    this.needSpace(spaceId)
+    const members: Tab[] = []
+    for (const id of new Set(input.tabIds ?? [])) {
+      const t = this._tabs.get(id)
+      if (t && t.spaceId === spaceId && !t.pinned && !t.parentId && t.snoozedUntil === undefined) members.push(t)
+    }
+    const seq = this.topSequence(spaceId)
+    let at = input.index
+    if (at === undefined) {
+      const slots = members.map((t) => seq.findIndex((x) => (t.folderId ? x.id === t.folderId : x.id === t.id))).filter((i) => i >= 0)
+      at = slots.length ? Math.min(...slots) : 0
+    }
+    const f: Folder = { id: this.deps.newId(), spaceId, name: input.name?.trim() || DEFAULT_FOLDER_NAME, collapsed: false, order: 0 }
+    const sources = new Set<string>()
+    for (const t of members) {
+      sources.add(t.folderId ?? '')
+      t.folderId = f.id
+      this.markT(t)
+    }
+    // Tabs left their old containers: close the gaps, then drop the folder into the top level.
+    for (const src of sources) if (src) this.renumberContainer({ kind: 'folder', folderId: src })
+    this._folders.set(f.id, f)
+    const list = this.topSequence(spaceId).filter((x) => x.id !== f.id)
+    list.splice(Math.max(0, Math.min(Math.floor(at), list.length)), 0, f)
+    this.markF(f)
+    this.setOrders(list)
+    this.setOrders(members) // given order inside the folder
+    this.emit()
+    return clone(f)
+  }
+
+  renameFolder(id: ID, name: string): Folder {
+    const f = this.needFolder(id)
+    f.name = this.cleanName(name, 'Folder name')
+    this.markF(f)
+    this.emit()
+    return clone(f)
+  }
+
+  setFolderCollapsed(id: ID, collapsed: boolean): void {
+    const f = this.needFolder(id)
+    if (f.collapsed === collapsed) return
+    f.collapsed = collapsed
+    this.markF(f)
+    this.emit()
+  }
+
+  /** Ids of the tabs a folder holds including their subpages (what "delete and close its tabs" archives). */
+  folderTabIds(id: ID): ID[] {
+    this.needFolder(id)
+    return this.tabItems({ kind: 'folder', folderId: id }).flatMap((t) => [t.id, ...this.childrenOf(t.id)])
+  }
+
+  /** Deletes a folder; its tabs take its place in the top level, in order. */
+  deleteFolder(id: ID): void {
+    const f = this.needFolder(id)
+    const members = this.tabItems({ kind: 'folder', folderId: id })
+    const seq = this.topSequence(f.spaceId)
+    const at = seq.findIndex((x) => x.id === id)
+    this._folders.delete(id)
+    this.upF.delete(id)
+    this.delF.add(id)
+    for (const t of members) {
+      t.folderId = null
+      this.markT(t)
+    }
+    seq.splice(at, 1, ...members)
+    this.setOrders(seq)
+    this.emit()
+  }
+
+  /** Reposition a folder in its Space's top level (or move it, with its tabs, to another Space). */
+  moveFolder(id: ID, opts: { spaceId?: ID; index: number }): void {
+    const f = this.needFolder(id)
+    const target = opts.spaceId ?? f.spaceId
+    this.needSpace(target)
+    if (target !== f.spaceId) {
+      const old = f.spaceId
+      const moved = this.tabItems({ kind: 'folder', folderId: id }).flatMap((t) => [t, ...this.tabItems({ kind: 'children', parentId: t.id })])
+      const movedIds = new Set(moved.map((t) => t.id))
+      if (this._activeTabBySpace[old] && movedIds.has(this._activeTabBySpace[old]!)) delete this._activeTabBySpace[old]
+      f.spaceId = target
+      for (const t of moved) {
+        t.spaceId = target
+        this.markT(t)
+      }
+      this.renumberContainer({ kind: 'top', spaceId: old })
+      if (!this._activeTabBySpace[old]) {
+        const next = this.visualOrder(old)[0]
+        if (next) this._activeTabBySpace[old] = next
+      }
+    }
+    const list = this.topSequence(target).filter((x) => x.id !== id)
+    list.splice(Math.max(0, Math.min(Math.floor(opts.index), list.length)), 0, f)
+    this.markF(f)
+    this.setOrders(list)
+    this.emit()
   }
 
   // ------------------------------------------- archive / restore support
@@ -824,17 +1162,23 @@ export class BrowserModel {
 
   private sortedSpaces(): Space[] {
     return [...this._spaces.values()].sort(
-      (a, b) => Number(isInbox(a)) - Number(isInbox(b)) || a.order - b.order || a.createdAt - b.createdAt,
+      (a, b) => rank(a) - rank(b) || a.order - b.order || a.createdAt - b.createdAt,
     )
   }
+  /** User Spaces in order: what ⌘1–9, Space order and the Space lists show. */
   private normalSpaces(): Space[] {
-    return this.sortedSpaces().filter((s) => !isInbox(s))
+    return this.sortedSpaces().filter((s) => !isBuiltIn(s))
   }
 
   private needSpace(id: ID): Space {
     const s = this._spaces.get(id)
     if (!s) throw new ModelError('space_not_found', `Unknown Space: ${id}`)
     return s
+  }
+  private needFolder(id: ID): Folder {
+    const f = this._folders.get(id)
+    if (!f) throw new ModelError('folder_not_found', `Unknown folder: ${id}`)
+    return f
   }
   private needTab(id: ID): Tab {
     const t = this._tabs.get(id)
@@ -861,6 +1205,7 @@ export class BrowserModel {
   private containerOf(tab: Tab): Container {
     if (tab.pinned) return { kind: 'pinned', spaceId: tab.spaceId }
     if (tab.parentId) return { kind: 'children', parentId: tab.parentId }
+    if (tab.folderId) return { kind: 'folder', folderId: tab.folderId }
     return { kind: 'top', spaceId: tab.spaceId }
   }
 
@@ -874,29 +1219,44 @@ export class BrowserModel {
           ? t.pinned && t.spaceId === c.spaceId
           : c.kind === 'children'
             ? !t.pinned && t.parentId === c.parentId
-            : !t.pinned && !t.parentId && t.spaceId === c.spaceId
+            : c.kind === 'folder'
+              ? !t.pinned && !t.parentId && t.folderId === c.folderId
+              : !t.pinned && !t.parentId && !t.folderId && t.spaceId === c.spaceId // loose tabs only
       if (inC) out.push(t)
     }
     return out.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
   }
 
-  private setOrders(list: Tab[]) {
-    list.forEach((t, i) => {
-      if (t.order !== i) {
-        t.order = i
-        this.markT(t)
-      }
+  /** A Space's top level: loose tabs and folders in one sequence (folders first on equal order). */
+  private topSequence(spaceId: ID): TopItem[] {
+    const folders = [...this._folders.values()].filter((f) => f.spaceId === spaceId)
+    return [...this.tabItems({ kind: 'top', spaceId }), ...folders].sort(
+      (a, b) => a.order - b.order || Number(isFolder(b)) - Number(isFolder(a)) || (a.id < b.id ? -1 : 1),
+    )
+  }
+
+  /** Items of a container in display order; the top level includes folders. */
+  private containerItems(c: Container): TopItem[] {
+    return c.kind === 'top' ? this.topSequence(c.spaceId) : this.tabItems(c)
+  }
+
+  private setOrders(list: TopItem[]) {
+    list.forEach((x, i) => {
+      if (x.order === i) return
+      x.order = i
+      if (isFolder(x)) this.markF(x)
+      else this.markT(x)
     })
   }
 
   private renumberContainer(c: Container) {
-    this.setOrders(this.tabItems(c))
+    this.setOrders(this.containerItems(c))
   }
 
   /** Insert `tab` (fields already set) at `index` in `c`, keeping orders dense. Adds to the map if new. */
   private placeTab(tab: Tab, c: Container, index: number) {
     this._tabs.set(tab.id, tab)
-    const list = this.tabItems(c).filter((t) => t.id !== tab.id)
+    const list = this.containerItems(c).filter((t) => t.id !== tab.id)
     const at = Math.max(0, Math.min(Math.floor(index), list.length))
     list.splice(at, 0, tab)
     this.markT(tab)
@@ -907,10 +1267,12 @@ export class BrowserModel {
   private promoteChildren(parent: Tab) {
     const kids = this.tabItems({ kind: 'children', parentId: parent.id })
     if (!kids.length) return
-    const top = this.tabItems({ kind: 'top', spaceId: parent.spaceId })
+    // They stay where the parent is: in its folder, or at the top level.
+    const top = this.containerItems(parent.folderId ? { kind: 'folder', folderId: parent.folderId } : { kind: 'top', spaceId: parent.spaceId })
     const at = top.findIndex((t) => t.id === parent.id)
     for (const k of kids) {
       k.parentId = null
+      k.folderId = parent.folderId
       this.markT(k)
     }
     if (at >= 0) top.splice(at, 1, ...kids)
@@ -929,9 +1291,13 @@ export class BrowserModel {
 
   /** Next below in the visual list, else above, else null. Children hidden under collapsed parents are skipped. */
   private neighborOf(tab: Tab): ID | null {
+    const folderOf = (t: Tab) => (t.parentId ? this._tabs.get(t.parentId)?.folderId : t.folderId) ?? null
+    const myFolder = folderOf(tab)
     const list = this.visualOrder(tab.spaceId, { includeCollapsed: true }).filter((id) => {
       if (id === tab.id) return true
       const t = this._tabs.get(id)!
+      const f = folderOf(t)
+      if (f && f !== myFolder && this._folders.get(f)?.collapsed) return false
       if (!t.parentId || t.parentId === tab.parentId || t.parentId === tab.id) return true
       return !this._tabs.get(t.parentId)?.collapsed
     })

@@ -4,6 +4,7 @@ import { IconChevron, IconDone, IconFolder, IconLock, IconMore, IconPlus, IconSp
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
+import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
 import { Favicon, RenameInput, moveToFolderItem, moveToSpaceItem, snoozeItem } from './parts'
 
 interface RowProps {
@@ -305,7 +306,7 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
         <RenameInput initial={folder.name} label="Folder name" onCommit={commit} onCancel={() => setEditing(null)} />
       ) : (
         <span className="sb-title" data-testid="folder-title">
-          {folder.name || 'Untitled folder'} <span className="sb-folder-count">({tabCountLabel(node.tabCount)})</span>
+          {folder.name || DEFAULT_FOLDER_NAME} <span className="sb-folder-count">({tabCountLabel(node.tabCount)})</span>
         </span>
       )}
       <span className="sb-actions">

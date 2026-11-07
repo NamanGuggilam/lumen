@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_FOLDER_NAME } from '../../../src/shared/model'
+import { assertDense, makeModel, prng } from './helpers'
+
+/** A Space with tabs a..e at the top level, in order. */
+function setup(n = 5) {
+  const ctx = makeModel()
+  const { model } = ctx
+  const space = model.spaces[0]!.id
+  for (const t of model.tabs) model.removeTabs([t.id])
+  const ids = 'abcde'
+    .slice(0, n)
+    .split('')
+    .map((c) => {
+      const tab = model.createTab({ spaceId: space, url: `https://${c}.test/`, activate: false })
+      return tab.id
+    })
+  // newTabPosition defaults to the top: reorder so ids are in a..e order
+  ids.forEach((id, i) => model.moveTab(id, { index: i }))
+  return { ...ctx, space, ids }
+}
+
+const topSeq = (model: ReturnType<typeof setup>['model'], space: string) =>
+  [...model.openTabs.filter((t) => t.spaceId === space && !t.pinned && !t.parentId && !t.folderId), ...model.folders.filter((f) => f.spaceId === space)]
+    .sort((a, b) => a.order - b.order)
+    .map((x) => x.id)
+
+describe('folders: create', () => {
+  it('takes the slot of the first swallowed tab and keeps the given order inside', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[3]!, ids[1]!] })
+    expect(f.name).toBe(DEFAULT_FOLDER_NAME)
+    expect(topSeq(model, space)).toEqual([ids[0], f.id, ids[2], ids[4]])
+    expect(model.tabs.filter((t) => t.folderId === f.id).sort((a, b) => a.order - b.order).map((t) => t.id)).toEqual([ids[3], ids[1]])
+    assertDense(model)
+  })
+  it('an empty folder goes to the top, or to the requested index', () => {
+    const { model, space, ids } = setup(3)
+    const top = model.createFolder({ spaceId: space, name: ' Reading ' })
+    expect(top.name).toBe('Reading')
+    expect(topSeq(model, space)[0]).toBe(top.id)
+    const mid = model.createFolder({ spaceId: space, index: 2 })
+    expect(topSeq(model, space)).toEqual([top.id, ids[0], mid.id, ids[1], ids[2]])
+    assertDense(model)
+  })
+  it('skips locked tabs and subpages; a parent brings its subpages along', () => {
+    const { model, space, ids } = setup()
+    model.lockTab(ids[0]!)
+    model.moveTab(ids[2]!, { parentId: ids[1]!, index: 0 })
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!, ids[1]!, ids[2]!] })
+    const inside = model.tabs.filter((t) => t.folderId === f.id).map((t) => t.id)
+    expect(inside).toEqual([ids[1]]) // locked skipped, subpage skipped (it follows its parent)
+    expect(model.getTab(ids[2]!)!.parentId).toBe(ids[1])
+    expect(model.getTab(ids[2]!)!.folderId).toBeNull()
+    expect(model.childrenOf(ids[1]!)).toEqual([ids[2]])
+    assertDense(model)
+  })
+  it('moving tabs out of another folder closes its gap', () => {
+    const { model, space, ids } = setup()
+    const a = model.createFolder({ spaceId: space, tabIds: [ids[0]!, ids[1]!, ids[2]!] })
+    const b = model.createFolder({ spaceId: space, tabIds: [ids[1]!] })
+    expect(model.tabs.filter((t) => t.folderId === a.id).map((t) => t.id).sort()).toEqual([ids[0], ids[2]].sort())
+    expect(model.getTab(ids[1]!)!.folderId).toBe(b.id)
+    assertDense(model)
+  })
+})
+
+describe('folders: tab moves', () => {
+  it('into a folder, reorder within, and out at a position', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, index: 1 })
+    model.moveTab(ids[3]!, { folderId: f.id, index: 0 })
+    model.moveTab(ids[0]!, { folderId: f.id, index: 0 })
+    expect(model.visualOrder(space)).toEqual([ids[0], ids[3], ids[1], ids[2], ids[4]])
+    model.moveTab(ids[3]!, { folderId: f.id, index: 0 }) // reorder inside
+    expect(model.tabs.filter((t) => t.folderId === f.id).sort((a, b) => a.order - b.order).map((t) => t.id)).toEqual([ids[3], ids[0]])
+    model.moveTab(ids[3]!, { folderId: null, index: 0 }) // out, to the very top
+    expect(topSeq(model, space)[0]).toBe(ids[3])
+    expect(model.getTab(ids[3]!)!.folderId).toBeNull()
+    assertDense(model)
+  })
+  it('rejects locked tabs, subpages and foreign folders', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space })
+    expect(() => model.moveTab(ids[0]!, { pinned: true, folderId: f.id, index: 0 })).toThrow()
+    expect(() => model.moveTab(ids[1]!, { parentId: ids[2]!, folderId: f.id, index: 0 })).toThrow()
+    const other = model.spaces[1]!.id
+    expect(() => model.moveTab(ids[0]!, { spaceId: other, folderId: f.id, index: 0 })).toThrow()
+    assertDense(model)
+  })
+  it('a tab in a folder keeps its folder on a plain reorder, loses it when locked or moved to another Space', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!, ids[1]!] })
+    model.moveTab(ids[1]!, { index: 0 })
+    expect(model.getTab(ids[1]!)!.folderId).toBe(f.id)
+    model.moveTab(ids[1]!, { spaceId: model.spaces[1]!.id, index: 0 })
+    expect(model.getTab(ids[1]!)!.folderId).toBeNull()
+    model.lockTab(ids[0]!)
+    expect(model.getTab(ids[0]!)!.folderId).toBeNull()
+    assertDense(model)
+  })
+  it("a parent's subpages move with it into a folder; indent/outdent stay inside the folder", () => {
+    const { model, space, ids } = setup()
+    model.moveTab(ids[1]!, { parentId: ids[0]!, index: 0 })
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!, ids[2]!] })
+    expect(model.childrenOf(ids[0]!)).toEqual([ids[1]])
+    expect(model.visualOrder(space)).toEqual([ids[0], ids[1], ids[2], ids[3], ids[4]])
+    model.indent(ids[2]!) // under the previous tab of the folder
+    expect(model.getTab(ids[2]!)!.parentId).toBe(ids[0])
+    expect(model.getTab(ids[2]!)!.folderId).toBeNull()
+    model.outdent(ids[2]!)
+    expect(model.getTab(ids[2]!)!.folderId).toBe(f.id)
+    expect(model.getTab(ids[2]!)!.parentId).toBeNull()
+    assertDense(model)
+  })
+  it('a tab right after a folder cannot be indented under it', () => {
+    const { model, space, ids } = setup(3)
+    model.createFolder({ spaceId: space, index: 0 })
+    expect(() => model.indent(ids[0]!)).toThrow()
+  })
+})
+
+describe('folders: collapse, rename, delete, move', () => {
+  it('collapsed folders hide their tabs from the visual order (and tab navigation)', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!] })
+    expect(model.visualOrder(space)).toEqual(ids)
+    model.setFolderCollapsed(f.id, true)
+    expect(model.visualOrder(space)).toEqual([ids[0], ids[3], ids[4]])
+    expect(model.visualOrder(space, { includeCollapsed: true })).toEqual(ids)
+    model.renameFolder(f.id, ' Papers ')
+    expect(model.getFolder(f.id)!.name).toBe('Papers')
+    expect(() => model.renameFolder(f.id, '  ')).toThrow()
+  })
+  it('closing the active tab picks a neighbour outside a collapsed folder', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!] })
+    model.setFolderCollapsed(f.id, true)
+    model.activateTab(ids[3]!)
+    expect(model.closeTab(ids[3]!)).toBe(ids[4])
+    model.activateTab(ids[4]!)
+    expect(model.closeTab(ids[4]!)).toBe(ids[0]) // not a hidden tab inside the folder
+  })
+  it('deleting a folder puts its tabs back in place, in order', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!, ids[3]!] })
+    expect(model.folderTabIds(f.id)).toEqual([ids[1], ids[2], ids[3]])
+    model.deleteFolder(f.id)
+    expect(model.folders).toHaveLength(0)
+    expect(topSeq(model, space)).toEqual(ids)
+    assertDense(model)
+    const batch = model.drainChanges()
+    expect(batch.delete.folders).toEqual([f.id])
+  })
+  it('folderTabIds includes subpages (what closing the folder archives)', () => {
+    const { model, space, ids } = setup()
+    model.moveTab(ids[2]!, { parentId: ids[1]!, index: 0 })
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!] })
+    expect(model.folderTabIds(f.id)).toEqual([ids[1], ids[2]])
+  })
+  it('moveFolder reorders among tabs and can carry the folder to another Space', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[0]!, ids[1]!] })
+    model.moveFolder(f.id, { index: 3 })
+    expect(topSeq(model, space)).toEqual([ids[2], ids[3], ids[4], f.id])
+    const other = model.spaces[1]!.id
+    model.moveFolder(f.id, { spaceId: other, index: 0 })
+    expect(model.getFolder(f.id)!.spaceId).toBe(other)
+    expect(model.getTab(ids[0]!)!.spaceId).toBe(other)
+    expect(model.getTab(ids[0]!)!.folderId).toBe(f.id)
+    expect(topSeq(model, space)).toEqual([ids[2], ids[3], ids[4]])
+    assertDense(model)
+  })
+})
+
+describe('folders: persistence and lifecycle', () => {
+  it('changes drain as folder upserts/deletes and a new model loads them back', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, name: 'Keep', tabIds: [ids[1]!] })
+    model.setFolderCollapsed(f.id, true)
+    const batch = model.drainChanges()
+    expect(batch.upsert.folders.map((x) => x.id)).toEqual([f.id])
+    expect(batch.upsert.folders[0]).toMatchObject({ name: 'Keep', collapsed: true })
+    const again = makeModel({ init: { spaces: [...model.spaces], tabs: [...model.tabs], folders: batch.upsert.folders } }).model
+    expect(again.getFolder(f.id)).toMatchObject({ name: 'Keep', collapsed: true, spaceId: space })
+    assertDense(again)
+  })
+  it('snoozing a foldered tab removes it from the folder; waking puts it at the top', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!] })
+    model.snoozeTab(ids[1]!, 2_000_000_000)
+    expect(model.getTab(ids[1]!)!.folderId).toBeNull()
+    model.unsnoozeTab(ids[1]!)
+    expect(topSeq(model, space)[0]).toBe(ids[1])
+    expect(model.tabs.filter((t) => t.folderId === f.id).map((t) => t.id)).toEqual([ids[2]])
+    assertDense(model)
+  })
+  it('reopening a closed foldered tab puts it back in its folder', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!] })
+    model.closeTab(ids[1]!)
+    model.reopenClosedTab()
+    expect(model.getTab(ids[1]!)!.folderId).toBe(f.id)
+    expect(model.tabs.filter((t) => t.folderId === f.id).sort((a, b) => a.order - b.order).map((t) => t.id)).toEqual([ids[1], ids[2]])
+    assertDense(model)
+  })
+  it('closing a parent inside a folder promotes its subpages into the folder', () => {
+    const { model, space, ids } = setup()
+    model.moveTab(ids[2]!, { parentId: ids[1]!, index: 0 })
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!] })
+    model.closeTab(ids[1]!)
+    expect(model.getTab(ids[2]!)!.folderId).toBe(f.id)
+    expect(model.getTab(ids[2]!)!.parentId).toBeNull()
+    assertDense(model)
+  })
+  it('deleting a Space takes its folders; restoring brings folders and order back', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, name: 'F', tabIds: [ids[1]!, ids[2]!] })
+    const before = model.tabs.map((t) => ({ id: t.id, order: t.order, folderId: t.folderId }))
+    const { backup } = model.deleteSpace(space)
+    expect(model.folders).toHaveLength(0)
+    expect(model.drainChanges().delete.folders).toEqual([f.id])
+    model.restoreSpace(backup)
+    expect(model.getFolder(f.id)).toMatchObject({ name: 'F', spaceId: space })
+    expect(model.tabs.filter((t) => t.spaceId === space).map((t) => ({ id: t.id, order: t.order, folderId: t.folderId }))).toEqual(before)
+    assertDense(model)
+  })
+})
+
+describe('duplicate', () => {
+  it('lands right below the original in the same folder', () => {
+    const { model, space, ids } = setup()
+    const f = model.createFolder({ spaceId: space, tabIds: [ids[1]!, ids[2]!] })
+    const d = model.duplicateTab(ids[1]!)
+    expect(d.url).toBe(model.getTab(ids[1]!)!.url)
+    expect(d.id).not.toBe(ids[1])
+    expect(d.folderId).toBe(f.id)
+    expect(model.tabs.filter((t) => t.folderId === f.id).sort((a, b) => a.order - b.order).map((t) => t.id)).toEqual([ids[1], d.id, ids[2]])
+    expect(model.activeTabId).toBe(d.id)
+    assertDense(model)
+  })
+  it('a subpage duplicates under the same parent; a top-level tab right below itself', () => {
+    const { model, space, ids } = setup()
+    model.moveTab(ids[1]!, { parentId: ids[0]!, index: 0 })
+    const d = model.duplicateTab(ids[1]!)
+    expect(d.parentId).toBe(ids[0])
+    expect(model.childrenOf(ids[0]!)).toEqual([ids[1], d.id])
+    const d2 = model.duplicateTab(ids[2]!)
+    expect(topSeq(model, space).slice(0, 3)).toEqual([ids[0], ids[2], d2.id])
+    assertDense(model)
+  })
+  it('a locked tab duplicates as a normal tab at the top', () => {
+    const { model, space, ids } = setup()
+    model.lockTab(ids[0]!)
+    const d = model.duplicateTab(ids[0]!)
+    expect(d.pinned).toBe(false)
+    expect(topSeq(model, space)[0]).toBe(d.id)
+    assertDense(model)
+  })
+})
+
+describe('folders: random operations keep every invariant', () => {
+  it('survives 400 random folder/tab operations', () => {
+    for (const seed of [1, 2, 3]) {
+      const { model, space } = setup(6)
+      const rnd = prng(seed)
+      const pick = <T,>(xs: readonly T[]): T | undefined => xs[Math.floor(rnd() * xs.length)]
+      for (let i = 0; i < 400; i++) {
+        const tabs = model.openTabs.filter((t) => t.spaceId === space)
+        const folders = model.folders.filter((f) => f.spaceId === space)
+        const op = Math.floor(rnd() * 11)
+        try {
+          if (op === 0) model.createFolder({ spaceId: space, tabIds: [pick(tabs)?.id, pick(tabs)?.id].filter((x): x is string => !!x), index: Math.floor(rnd() * 5) })
+          else if (op === 1 && folders.length) model.deleteFolder(pick(folders)!.id)
+          else if (op === 2 && folders.length) model.moveFolder(pick(folders)!.id, { index: Math.floor(rnd() * 6) })
+          else if (op === 3 && folders.length) model.setFolderCollapsed(pick(folders)!.id, rnd() < 0.5)
+          else if (op === 4 && tabs.length) model.moveTab(pick(tabs)!.id, { folderId: pick([null, ...folders.map((f) => f.id)]), index: Math.floor(rnd() * 5) })
+          else if (op === 5 && tabs.length) model.moveTab(pick(tabs)!.id, { parentId: pick([null, ...tabs.map((t) => t.id)]), index: Math.floor(rnd() * 3) })
+          else if (op === 6 && tabs.length) model.closeTab(pick(tabs)!.id)
+          else if (op === 7 && tabs.length) model.duplicateTab(pick(tabs)!.id)
+          else if (op === 8 && tabs.length) (rnd() < 0.5 ? model.lockTab : model.unlockTab).call(model, pick(tabs)!.id)
+          else if (op === 9) model.reopenClosedTab()
+          else if (op === 10 && tabs.length) model.createTab({ spaceId: space, url: 'https://n.test/', parentId: rnd() < 0.3 ? pick(tabs)!.id : undefined })
+        } catch (e) {
+          if (!(e instanceof Error) || e.name !== 'ModelError') throw e
+        }
+        assertDense(model)
+      }
+    }
+  })
+})

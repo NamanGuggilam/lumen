@@ -93,6 +93,7 @@ export function ScopeControl({
           ))}
         </div>
       )}
+      {ext.spacesNote && !error && <p className="extmenu-note-inline">{ext.spacesNote}</p>}
       {error && (
         <p className="extmenu-error" role="alert" data-testid="ext-scope-error">
           {error}
@@ -203,7 +204,7 @@ export function ExtensionsPopover({ anchor, onClose }: { anchor: Rect | null; on
       const pinned = !!ext.pinnedSpaceIds?.includes(activeSpaceId)
       if (!pinned && list.filter((e) => e.pinnedSpaceIds?.includes(activeSpaceId)).length >= MAX_PINNED_EXTENSIONS) return setNote(PIN_LIMIT_MESSAGE)
       void Promise.resolve(api.invoke('extensions:pinToSpace', { id: ext.id, spaceId: activeSpaceId, pinned: !pinned })).catch((e: Error) =>
-        setNote(/not implemented/.test(e.message) ? 'Pinning to a Space is not available yet.' : e.message),
+        setNote(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/^IPC [^:]+: /, '')),
       )
     },
     [api, list, activeSpaceId],

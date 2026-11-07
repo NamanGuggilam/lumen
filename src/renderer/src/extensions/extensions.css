@@ -298,3 +298,7 @@
   margin: 0;
   padding-left: calc(var(--icon) + var(--space-3));
 }
+.extmenu-note-inline {
+  margin: 0;
+  color: var(--text-tertiary);
+}

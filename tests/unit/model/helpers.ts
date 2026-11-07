@@ -27,12 +27,20 @@ export function assertDense(model: BrowserModel) {
   for (const s of model.spaces) {
     const mine = model.openTabs.filter((t) => t.spaceId === s.id)
     dense(`pinned ${s.id}`, mine.filter((t) => t.pinned).map((t) => t.order))
-    dense(`top ${s.id}`, mine.filter((t) => !t.pinned && !t.parentId).map((t) => t.order))
+    const folders = model.folders.filter((f) => f.spaceId === s.id)
+    // The top level mixes loose tabs and folders in one dense sequence.
+    dense(`top ${s.id}`, [...mine.filter((t) => !t.pinned && !t.parentId && !t.folderId).map((t) => t.order), ...folders.map((f) => f.order)])
+    for (const f of folders) dense(`folder ${f.id}`, mine.filter((t) => t.folderId === f.id).map((t) => t.order))
   }
   const parents = new Set(model.openTabs.filter((t) => t.parentId).map((t) => t.parentId!))
   for (const pid of parents) dense(`children of ${pid}`, model.openTabs.filter((t) => t.parentId === pid).map((t) => t.order))
   for (const t of model.openTabs) {
-    if (t.folderId) errs.push(`tab ${t.id} has folderId`)
+    if (t.folderId) {
+      const f = model.getFolder(t.folderId)
+      if (!f) errs.push(`tab ${t.id} in missing folder ${t.folderId}`)
+      else if (f.spaceId !== t.spaceId) errs.push(`tab ${t.id} in a folder of another Space`)
+      if (t.pinned || t.parentId) errs.push(`tab ${t.id} in a folder but locked or a subpage`)
+    }
     if (t.pinned !== (t.pinnedUrl !== undefined)) errs.push(`tab ${t.id} pinnedUrl mismatch`)
     if (t.pinned && t.parentId) errs.push(`locked tab ${t.id} has a parent`)
     if (t.pinned && parents.has(t.id)) errs.push(`locked tab ${t.id} has children`)
