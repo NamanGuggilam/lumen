@@ -371,6 +371,9 @@ export class BrowserWindowController {
         }
         if (next.sidebar.mode !== prev.sidebar.mode) this.edges.setMode(this.tabsSide, next.sidebar.mode)
         if (next.sidebar.width !== prev.sidebar.width) this.edges.setWidth(this.tabsSide, next.sidebar.width)
+        // The right panel's mode/width live in the edge controller (seeded from the saved session): push Settings changes in.
+        if (next.rightPanel.mode !== prev.rightPanel.mode) this.edges.setMode(this.panelSide, next.rightPanel.mode)
+        if (next.rightPanel.width !== prev.rightPanel.width) this.edges.setWidth(this.panelSide, next.rightPanel.width)
         this.layout()
         this.broadcastState()
       }),
@@ -413,11 +416,13 @@ export class BrowserWindowController {
     this.unsubs.push(this.edges.onPrime((side, on) => this.onEdgePrimed(side, on)))
     this.unsubs.push(
       this.edges.onPersist((side) => {
-        // ⌘S / drag-resize: Settings shows the same mode and width (one source of truth for the UI).
+        // ⌘S / ⌥⌘S / drag-resize: Settings shows the same mode and width (one source of truth for the UI).
+        const v = this.edges.view(side)
         if (side === this.tabsSide) {
-          const v = this.edges.view(side)
           const s = core.settings.sidebar
           if (s.mode !== v.mode || s.width !== v.width) core.setSettings({ sidebar: { mode: v.mode, width: v.width } })
+        } else if (core.settings.rightPanel.mode !== v.mode || core.settings.rightPanel.width !== v.width) {
+          core.setSettings({ rightPanel: { mode: v.mode, width: v.width } })
         }
         core.updateSession({
           edges: {
