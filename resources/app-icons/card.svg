@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9784f"/><stop offset="1" stop-color="#b8522f"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#3a2a1e" flood-opacity="0.25"/></filter>
+    <filter id="card" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#5a2a14" flood-opacity="0.30"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#sh)"/>
+  <rect x="252" y="236" width="520" height="552" rx="64" fill="#fbf8f1" filter="url(#card)"/>
+  <rect x="300" y="300" width="58" height="424" rx="29" fill="#e9dccb"/>
+  <rect x="398" y="300" width="326" height="40" rx="20" fill="#e9dccb"/>
+  <rect x="398" y="372" width="250" height="40" rx="20" fill="#efe5d7"/>
+  <circle cx="561" cy="584" r="78" fill="#c96442" opacity="0.9"/>
+</svg>

@@ -21,6 +21,10 @@ asarUnpack:
   - node_modules/better-sqlite3/**
   - node_modules/bindings/**
   - node_modules/file-uri-to-path/**
+extraResources:
+  - from: resources/app-icons
+    to: app-icons
+    filter: ['*.png'] # Dock icon choices (Settings → Appearance → App icon)
 afterPack: build/afterPack.cjs # castLabs VMP signing, then (no Developer ID) ad-hoc code signing
 
 mac:

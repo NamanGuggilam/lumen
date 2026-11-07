@@ -63,6 +63,8 @@ export type Control =
   | { kind: 'color' }
   | { kind: 'folder' }
   | { kind: 'list'; placeholder: string; maxItems?: number }
+  /** Dock icon: previews of each choice. */
+  | { kind: 'appIcon'; options: Option[] }
   /** Several of a fixed set (an array of enum values). */
   | { kind: 'multi'; options: Option[] }
   | { kind: 'shortcut'; command: CommandId }
@@ -171,6 +173,7 @@ toggle('downloads.askWhereToSave', 'general', { label: 'Ask where to save each f
 add('startup.onboardingDone', 'general', { label: 'Welcome tour', description: 'Replay the first-run welcome the next time Lumen starts.', keywords: ['onboarding', 'intro', 'first run', 'show again'] }, { kind: 'onboarding' })
 
 // ── Appearance ──────────────────────────────────────────────────────────────
+add('appearance.appIcon', 'appearance', { label: 'App icon', description: 'The icon in the Dock while Lumen is open. Finder always shows Serif L.', keywords: ['icon', 'dock', 'logo', 'glow', 'page card', 'serif'] }, { kind: 'appIcon', options: optionsFor('appearance.appIcon', { serif: 'Serif L', glow: 'Glow', card: 'Page card' }) })
 segmented('appearance.theme', 'appearance', { label: 'Theme', description: 'Follow the system, or always use light or dark.', keywords: ['dark mode', 'light mode', 'colour scheme'] }, { system: 'System', light: 'Light', dark: 'Dark' })
 add('appearance.accent', 'appearance', { label: 'Accent colour', description: 'Used for focus rings, markers and progress. Default follows the theme.', keywords: ['color', 'highlight', 'terracotta'] }, { kind: 'accent' })
 slider('appearance.glass.blur', 'appearance', { label: 'Glass blur', description: 'How frosted the window and overlays look.', keywords: ['frosted', 'vibrancy', 'transparency'] }, { step: 1, format: px })

@@ -323,3 +323,37 @@
   flex-wrap: wrap;
   gap: calc(var(--space-1) / 2);
 }
+
+/* App icon picker: three small previews; the chosen one gets the accent ring. */
+.st-appicons {
+  display: flex;
+  gap: var(--space-2);
+}
+.st-appicon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-radius: var(--radius-row);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  transition:
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.st-appicon img {
+  width: var(--space-12);
+  height: var(--space-12);
+}
+.st-appicon:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.st-appicon[aria-checked='true'] {
+  color: var(--text);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}

@@ -46,7 +46,7 @@ describe('settings registry coverage', () => {
 
   it('option controls offer exactly the schema enum values, all labelled', () => {
     for (const e of REGISTRY) {
-      if (e.control.kind !== 'segmented' && e.control.kind !== 'select') continue
+      if (e.control.kind !== 'segmented' && e.control.kind !== 'select' && e.control.kind !== 'appIcon') continue
       const info = describeLeaf(e.id)!
       expect(e.control.options.map((o) => o.value), e.id).toEqual(info.options)
       for (const o of e.control.options) expect(o.label, `${e.id}:${o.value}`).not.toBe(o.value)

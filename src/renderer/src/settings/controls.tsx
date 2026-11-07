@@ -9,6 +9,9 @@ import { useDraft } from './hooks'
 import { eventToAccelerator, formatAccelerator, type RecordResult } from './shortcuts'
 import type { CommandId } from '../../../shared/commands'
 import { COMMANDS } from '../../../shared/commands'
+import glowIcon from '../../../../resources/app-icons/glow.png'
+import cardIcon from '../../../../resources/app-icons/card.png'
+import serifIcon from '../../../../resources/app-icons/serif.png'
 
 export interface Opt {
   value: string
@@ -54,6 +57,40 @@ export function Segmented({ value, options, onChange, label }: { value: string; 
           onClick={() => onChange(o.value)}
         >
           {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Dock icon choice: small previews (the same PNGs main hands to app.dock.setIcon). */
+
+export const APP_ICON_PREVIEWS: Record<string, string> = { serif: serifIcon, glow: glowIcon, card: cardIcon }
+
+export function AppIconPicker({ value, options, onChange, label }: { value: string; options: Opt[]; onChange: (v: string) => void; label: string }) {
+  const onKey = (e: KeyboardEvent) => {
+    const i = options.findIndex((o) => o.value === value)
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const next = options[(i + step + options.length) % options.length]
+    if (next) onChange(next.value)
+  }
+  return (
+    <div className="st-appicons" role="radiogroup" aria-label={label} onKeyDown={onKey}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          tabIndex={o.value === value ? 0 : -1}
+          className="st-appicon"
+          data-icon={o.value}
+          onClick={() => onChange(o.value)}
+        >
+          <img src={APP_ICON_PREVIEWS[o.value]} alt="" draggable={false} />
+          <span>{o.label}</span>
         </button>
       ))}
     </div>

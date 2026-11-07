@@ -24,8 +24,8 @@ exports.default = async function afterPack(context) {
     console.warn('    Spotify may refuse full tracks. Set up EVS (docs/DRM-SETUP.md) and rebuild.')
   } else {
     console.log('  • VMP signing (castLabs EVS) …')
-    execFileSync(py, ['-m', 'castlabs_evs.vmp', 'sign-pkg', context.appOutDir], { stdio: 'inherit' })
-    execFileSync(py, ['-m', 'castlabs_evs.vmp', 'verify-pkg', context.appOutDir], { stdio: 'inherit' })
+    execFileSync(py, ['-m', 'castlabs_evs.vmp', '-n', 'sign-pkg', context.appOutDir], { stdio: 'inherit' })
+    execFileSync(py, ['-m', 'castlabs_evs.vmp', '-n', 'verify-pkg', context.appOutDir], { stdio: 'inherit' })
   }
 
   const identity = context.packager.platformSpecificBuildOptions.identity

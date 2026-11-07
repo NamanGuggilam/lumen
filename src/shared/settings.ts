@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 11
+export const SETTINGS_VERSION = 12
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -52,6 +52,8 @@ export const SettingsSchema = z.object({
       /** Animation speed multiplier for every duration (0.5 = twice as fast, 2 = half speed). */
       motionScale: z.number().min(0.5).max(2).default(1),
       customCSS: z.string().default(''),
+      /** Dock icon while Lumen runs (macOS): 'serif' = C (also the bundle icon), 'glow' = A, 'card' = B. */
+      appIcon: z.enum(['serif', 'glow', 'card']).default('serif'),
     })
     .prefault({}),
   sidebar: z
@@ -257,6 +259,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     delete panels.musicPreset
     return { ...s, panels, version: 11 }
   },
+  // v11 → v12: adds appearance.appIcon (defaults fill it in).
+  11: (s) => ({ ...s, version: 12 }),
 }
 
 /**

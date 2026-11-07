@@ -64,7 +64,7 @@ describe('v9 → v10', () => {
 describe('v10 → v11', () => {
   it('turns the single music preset into a one-item service list', () => {
     const s = loadSettings({ version: 10, panels: { musicPreset: 'youtube-music', musicCustomUrl: 'x.example' } })
-    expect(s.version).toBe(11)
+    expect(s.version).toBe(SETTINGS_VERSION)
     expect(s.panels.musicServices).toEqual(['youtube-music'])
     expect(s.panels.musicCustomUrl).toBe('x.example')
     expect((s.panels as Record<string, unknown>).musicPreset).toBeUndefined()

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2723"/><stop offset="1" stop-color="#1c1b19"/></linearGradient>
+    <radialGradient id="warm" cx="0.5" cy="0.38" r="0.62"><stop offset="0" stop-color="#d97757" stop-opacity="0.38"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></radialGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.3"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#sh)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#warm)"/>
+  <text x="512" y="664" text-anchor="middle" font-family="Newsreader, 'Newsreader Variable', Georgia, serif" font-size="520" font-weight="400" fill="#f3ede2">L</text>
+  <circle cx="676" cy="608" r="34" fill="#e08a6c"/>
+</svg>

@@ -5,6 +5,7 @@ import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
 import { urlForOpenedFile } from './externalFiles'
+import { applyAppIcon, appIconDir, currentAppIcon } from './appIcon'
 import { applyChromeIdentity } from './compat/uaOverride'
 import { profileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
@@ -223,7 +224,12 @@ void app.whenReady().then(async () => {
     })
   }
   applyShortcuts()
+  // Dock icon (Settings → Appearance → App icon): on launch and on change.
+  const iconDir = appIconDir(app.isPackaged, process.resourcesPath, app.getAppPath())
+  const applyIcon = () => applyAppIcon(core.settings.appearance.appIcon, { platform: process.platform, dock: app.dock, dir: iconDir })
+  applyIcon()
   core.onSettings((next, prev) => {
+    if (next.appearance.appIcon !== prev.appearance.appIcon) applyIcon()
     if (JSON.stringify(next.shortcuts) !== JSON.stringify(prev.shortcuts) || next.developer.slowMotion !== prev.developer.slowMotion)
       applyShortcuts()
     blocker?.setEnabled(next.privacy.adblock)
@@ -287,7 +293,7 @@ void app.whenReady().then(async () => {
     windows: () => windows,
   })
   setExtensionsApi(extensions)
-  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker, downloads, extensions }
+  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { appIcon: currentAppIcon, windows, focused, core, blocker, downloads, extensions }
   createWindow()
   extensions.start({ updates: !process.env.LUMEN_TEST })
   // First run (or "Show again"): a calm welcome page in its own tab. Tests skip it unless LUMEN_ONBOARDING=1.
