@@ -157,3 +157,28 @@ button {
 .no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* ── Enter motion (Phase 6 animation sweep) ───────────────────────────
+   Shared fade + nudge for UI that appears in response to something (an error, a crash,
+   a confirm, a status line). Reduced motion zeroes --nudge, leaving a fade. Rows that
+   re-render per keystroke (palette) deliberately don't animate. */
+@keyframes lumen-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--nudge) * var(--slide)));
+  }
+}
+.card-message,
+.error-advanced,
+.st-confirm,
+.st-contrast,
+.st-note,
+.st-ie textarea[readonly],
+.dl-confirm,
+.ob-status,
+.perm-sources,
+.perm-waiting,
+.siteinfo-note,
+.sb-pinned-hint {
+  animation: lumen-enter var(--dur) var(--ease) both;
+}

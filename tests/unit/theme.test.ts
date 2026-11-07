@@ -13,23 +13,23 @@ const custom = mergeSettings(DEFAULT_SETTINGS, {
   },
 })
 
-describe('settings v8', () => {
-  it('is version 8 with theme defaults', () => {
-    expect(SETTINGS_VERSION).toBe(8)
+describe('settings v8+', () => {
+  it('is at least version 8 with theme defaults', () => {
+    expect(SETTINGS_VERSION).toBeGreaterThanOrEqual(8)
     expect(DEFAULT_SETTINGS.appearance.colors).toEqual({ light: { background: '', surface: '' }, dark: { background: '', surface: '' } })
     expect(DEFAULT_SETTINGS.appearance.font.serif).toBe('Newsreader Variable')
     expect(DEFAULT_SETTINGS.privacy.doNotTrack).toBe(false)
   })
   it('migrates v7 and keeps existing values', () => {
     const s = loadSettings({ version: 7, appearance: { accent: '#112233', radius: 6 }, edges: { revealDelayMs: 0 } })
-    expect(s.version).toBe(8)
+    expect(s.version).toBe(SETTINGS_VERSION)
     expect(s.appearance.accent).toBe('#112233')
     expect(s.appearance.radius).toBe(6)
     expect(s.edges.revealDelayMs).toBe(0)
     expect(s.appearance.colors.dark.surface).toBe('')
   })
   it('rejects a bad colour without losing the rest of appearance', () => {
-    const s = loadSettings({ version: 8, appearance: { radius: 4, colors: { light: { background: 'red' } } } })
+    const s = loadSettings({ version: SETTINGS_VERSION, appearance: { radius: 4, colors: { light: { background: 'red' } } } })
     // The repair is per section, so a bad colour resets appearance; radius comes back as default.
     expect(s.appearance.colors.light.background).toBe('')
   })

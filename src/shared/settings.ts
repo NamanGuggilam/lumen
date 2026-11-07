@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 8
+export const SETTINGS_VERSION = 9
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -236,6 +236,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v7 → v8 (Phase 5): adds appearance.colors, appearance.font.serif, privacy.doNotTrack (defaults fill them in).
   7: (s) => ({ ...s, version: 8 }),
+  // v8 → v9 (Phase 6): adds `network` (offline auto-retry; defaults fill it in).
+  8: (s) => ({ ...s, version: 9 }),
 }
 
 /**

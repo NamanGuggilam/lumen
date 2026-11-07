@@ -142,3 +142,15 @@ test('permissions:list / set / remove / clear manage remembered decisions', asyn
   await call('permissions:clear')
   expect((await call('permissions:list')) as unknown[]).toEqual([])
 })
+
+test('a prompt raised while the overlay page is (re)loading is shown, not silently blocked', async () => {
+  await request('n9', NOTIFY)
+  await expectPrompt()
+  // Reload the overlay renderer mid-prompt (what crash recovery does, and what launch looks like).
+  await ev('w => w.overlay.webContents.reload()')
+  await new Promise((r) => setTimeout(r, 300))
+  await expectPrompt()
+  expect(await result('n9')).toBeUndefined() // still waiting for the user, not auto-blocked
+  await click('.btn-secondary')
+  await expect.poll(() => result('n9')).toBe('denied')
+})

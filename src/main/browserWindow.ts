@@ -314,6 +314,10 @@ export class BrowserWindowController {
       if (this.overlayHost.kind === 'toast') {
         this.overlayHost.close({ refocus: false })
         this.syncToast()
+      } else if (this.overlayHost.kind === 'permission') {
+        // Re-show the pending prompt; closeOverlay() here would Block a request the user never saw.
+        this.overlayHost.close({ refocus: false })
+        this.syncPermission()
       } else if (this.overlayHost.isOpen) this.closeOverlay()
     })
 

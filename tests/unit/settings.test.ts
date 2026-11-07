@@ -40,3 +40,13 @@ describe('settings schema', () => {
     expect(() => mergeSettings(DEFAULT_SETTINGS, { appearance: { glass: { blur: 500 } } })).toThrow()
   })
 })
+
+describe('v8 → v9', () => {
+  it('adds network defaults and keeps existing values', () => {
+    const s = loadSettings({ version: 8, appearance: { radius: 6 }, privacy: { doNotTrack: true } })
+    expect(s.version).toBe(9)
+    expect(s.appearance.radius).toBe(6)
+    expect(s.privacy.doNotTrack).toBe(true)
+    expect(s.network).toEqual({ autoRetryOffline: true, offlinePollSeconds: 3 })
+  })
+})
