@@ -115,12 +115,8 @@ describe('time budget', () => {
 describe('describePermissions', () => {
   it('writes plain language, sites first, unknowns named', () => {
     const l = describePermissions({ origins: ['<all_urls>', 'https://*.x.com/*'], permissions: ['nativeMessaging', 'mystery'] })
-    expect(l).toEqual([
-      'Read and change all your data on all websites',
-      'Read and change your data on x.com',
-      'Talk to other apps on this Mac',
-      'Use the "mystery" permission',
-    ])
+    // Same wording as the install card (all sites subsumes x.com); unknown permissions are still named.
+    expect(l).toEqual(['Read and change all your data on all websites', 'Talk to apps on this Mac', 'Use the "mystery" permission'])
   })
   it('dedupes', () => expect(describePermissions({ origins: ['<all_urls>', '*://*/*'] })).toHaveLength(1))
 })

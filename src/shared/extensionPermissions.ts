@@ -134,5 +134,9 @@ export function normalizeBadgeColor(c: unknown): string | null {
 
 /** A runtime chrome.permissions.request ({ permissions, origins }), in the same plain language as the install card. */
 export function describePermissionRequest(req: { permissions?: readonly string[]; origins?: readonly string[] }, opts: DescribeOptions = {}): string[] {
-  return describePermissions({ permissions: [...(req.permissions ?? [])], host_permissions: [...(req.origins ?? [])] }, opts)
+  const lines = describePermissions({ permissions: [...(req.permissions ?? [])], host_permissions: [...(req.origins ?? [])] }, opts)
+  // A runtime grant must never include something the card didn't mention: name anything without a line.
+  const described = new Set(LINES.flatMap(([names]) => names))
+  for (const p of req.permissions ?? []) if (!described.has(p) && !looksLikeHost(p)) lines.push(`Use the "${p}" permission`)
+  return lines
 }

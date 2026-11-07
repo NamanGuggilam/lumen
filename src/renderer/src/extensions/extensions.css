@@ -260,3 +260,13 @@
 .st-ext-private .st-desc {
   display: block;
 }
+
+/* Settings: a blocked extension's reason sits under its row, aligned with the name (not the controls). */
+.st-item .st-note.st-ext-blocked {
+  align-self: stretch;
+  justify-content: flex-start;
+  text-align: start;
+  max-width: none;
+  margin: 0;
+  padding-left: calc(var(--icon) + var(--space-3));
+}

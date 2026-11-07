@@ -1,5 +1,36 @@
 # Changelog
 
+## Phase 7 — Profiles and Chrome extensions (7a + 7b) (2026-11-06)
+Built with four agents in parallel worktrees (each deleted after merging), on contracts committed to main first. 7c (1Password desktop-app link) was skipped by the owner.
+
+- **Profiles (Arc-style).** Logins, cookies and extensions belong to a profile; every Space shares "Personal" by default, and any Space can use another profile (Space editor picker, Settings → Profiles).
+  - Lossless migration: Inbox's partition becomes Personal; a Space with data keeps it as its own profile (same-name Spaces share it); empty Spaces and the web panels join Personal. The DB is backed up first; no partition data is moved or deleted.
+  - Moving a tab to a Space on another profile reopens it in that profile's session.
+- **Extensions core.**
+  - Install from a Chrome Web Store link or ID, with a plain-language permission card before anything installs.
+  - Per-profile: enable, pin (max 3), remove, daily updates.
+  - **VPN / `chrome.proxy` extensions are refused** with "VPN extensions can't protect traffic in Lumen yet. Use the VPN's desktop app instead; it covers Lumen automatically." There is never a fake "connected" state. Manifest V2 is refused too.
+- **Security wall (each with a test):**
+  - Extensions only ever load into profile sessions, never Lumen's UI sessions, and only web tabs are visible to them.
+  - The library's cross-session channel is removed, and Lumen UI IPC rejects web and extension senders.
+  - There is no `chrome.debugger`.
+  - Web pages in an extension-enabled profile still see exactly the globals of a bare page.
+- **Compatibility (7b):**
+  - Lumen forwards `webRequest` events to extensions. Extensions act first, the ad blocker coexists, and Lumen's identity headers are applied last, so no extension can break Google sign-in.
+  - `chrome.identity.launchWebAuthFlow` works.
+  - **1Password's startup crash is fixed** (the real Web Store build now starts and its popup renders). The cause was the `browser.*` alias missing.
+  - Runtime `chrome.permissions` requests show a card and are never silent.
+  - `sidePanel` opens in the right panel.
+  - `fontSettings.getFontList` works.
+  - Native messaging reports missing hosts.
+  - **Gap: `declarativeNetRequest` isn't implemented** (MV3 blockers can't block yet).
+- **UI:**
+  - One quiet extensions icon by the shield, with a popover that has pin toggles.
+  - Up to three pinned icons on a slim row under the header (nothing when none are pinned).
+  - Popups as floating cards, the permission card, and Settings → Extensions.
+- **Also:** music supports several services (settings v11). The smoke spec pins its test cursor, because a real mouse near the edge primed the overlay and made it flaky.
+- Tests: unit 735; new e2e `profiles`, `extensions`, `extensions-ui`, `extensions-compat` (plus `security` additions); targeted runs green.
+
 ## Fixes — Chrome identity everywhere, Vivaldi Trash, test hygiene (2026-11-06)
 
 - **Every site now sees Google Chrome 156 on this OS, consistently.**

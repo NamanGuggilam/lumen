@@ -81,7 +81,7 @@ function ExtensionItem({
         <RemoveButton name={ext.name} onConfirm={onRemove} />
       </div>
       {ext.blockedReason && (
-        <p className="st-note" data-testid="ext-item-blocked">
+        <p className="st-note st-ext-blocked" data-testid="ext-item-blocked">
           {ext.blockedReason}
         </p>
       )}
