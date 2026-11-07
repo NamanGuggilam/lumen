@@ -20,19 +20,22 @@ const FALLBACK_URL = 'https://www.google.com/'
 export async function runGoogleImport(
   core: AppCore,
   w: TabReloader,
-  p: { browser: GoogleImportBrowser; sourceProfile: string; lumenProfileId: string },
+  p: { browser: GoogleImportBrowser; sourceProfile: string; lumenProfileId: string; scope?: 'google' | 'all' },
   skipTab?: ID,
 ): Promise<GoogleImportResult> {
   const profile = profileRegistry().get(p.lumenProfileId)
   if (!profile) return { ok: false, imported: 0, error: 'That profile no longer exists.' }
-  const result = await importGoogleSignIn({ browser: p.browser, sourceProfile: p.sourceProfile, target: getSession(profile.partition) })
+  const all = p.scope === 'all'
+  const result = await importGoogleSignIn({ browser: p.browser, sourceProfile: p.sourceProfile, target: getSession(profile.partition), scope: p.scope })
   if (result.ok) {
     for (const tab of core.model.tabs) {
       if (tab.id === skipTab) continue
       const space = core.model.getSpace(tab.spaceId)
       if (!space || space.private || space.partition !== profile.partition) continue
       try {
-        if (isGoogleSignInHost(new URL(tab.url).hostname)) w.liveOrActive(tab.id)?.reload(false, tab.url)
+        // Reload what the new sign-ins affect: every web tab of the profile for "all sites", Google tabs otherwise.
+        const u = new URL(tab.url)
+        if (all ? u.protocol === 'https:' || u.protocol === 'http:' : isGoogleSignInHost(u.hostname)) w.liveOrActive(tab.id)?.reload(false, tab.url)
       } catch {
         /* not a URL */
       }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Import all sign-ins (not only Google) (2026-11-07)
+
+- Settings → Profiles → "Import sign-ins": **All sites** copies every site's sign-in cookies from the chosen Vivaldi/Chrome profile (GitHub, Outlook, school sites…), **Google only** keeps the old behaviour. Same Keychain prompt and decryption; open web tabs of that profile reload. (`googleImport:run` `scope: 'all' | 'google'`.)
+- Why: sites using "Sign in with Google" (GitHub for the owner) hit Google's embedded-browser block; importing the existing sessions skips sign-in entirely.
+
 ## Arc-style pinning; more friction on Space swipes (2026-11-07)
 
 - **Pin = the logo grid at the top (Arc):** "Pin Tab (to the top)" in the tab menu, a pin button on each row's hover actions, and ⌘D (Arc's shortcut; settings v26 moves the old ⇧⌘D default) put the site into the top grid of logo-only squares, shared by the profile's Spaces. The grid's menu says "Unpin". (This grid was already there as "Favorites".)

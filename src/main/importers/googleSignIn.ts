@@ -102,6 +102,8 @@ export interface GoogleImportOptions {
   dir?: string | null
   password?: () => Promise<string>
   now?: () => number
+  /** 'google' (default): Google/YouTube sign-in only. 'all': every site's cookies (all your sign-ins). */
+  scope?: 'google' | 'all'
 }
 
 export async function importGoogleSignIn(o: GoogleImportOptions): Promise<GoogleImportResult> {
@@ -121,7 +123,7 @@ export async function importGoogleSignIn(o: GoogleImportOptions): Promise<Google
 
   let key = deriveKey(password)
   try {
-    const { rows, metaVersion } = readGoogleCookieRows(dbPath)
+    const { rows, metaVersion } = readGoogleCookieRows(dbPath, o.scope ?? 'google')
     const now = (o.now ?? Date.now)() / 1000
     let imported = 0
     for (const row of rows) {
@@ -135,7 +137,8 @@ export async function importGoogleSignIn(o: GoogleImportOptions): Promise<Google
       }
     }
     await o.target.cookies.flushStore()
-    if (imported === 0) return { ok: false, imported: 0, error: `No Google sign-in found in that ${name} profile. Sign in there first, then try again.` }
+    if (imported === 0)
+      return { ok: false, imported: 0, error: o.scope === 'all' ? `No sign-ins found in that ${name} profile.` : `No Google sign-in found in that ${name} profile. Sign in there first, then try again.` }
     return { ok: true, imported, ...(profile.email ? { email: profile.email } : {}) }
   } catch (e) {
     return { ok: false, imported: 0, error: `Could not read ${name}'s cookies (${e instanceof Error ? e.message : 'unknown error'}).` }

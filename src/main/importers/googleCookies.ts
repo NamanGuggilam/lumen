@@ -137,7 +137,7 @@ export function cookieDbPath(profileDir: string): string | null {
  * Read the Google cookie rows from a (possibly locked, in-use) cookie DB: copy it (+ -wal/-journal) to a
  * temp dir, open the copy read-only, query, and delete the copy.
  */
-export function readGoogleCookieRows(dbPath: string): ReadCookies {
+export function readGoogleCookieRows(dbPath: string, scope: 'google' | 'all' = 'google'): ReadCookies {
   const dir = mkdtempSync(join(tmpdir(), 'lumen-cookies-'))
   try {
     const copy = join(dir, 'Cookies')
@@ -155,7 +155,7 @@ export function readGoogleCookieRows(dbPath: string): ReadCookies {
       const rows = db
         .prepare('SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite, has_expires FROM cookies')
         .all() as CookieRow[]
-      return { rows: googleRows(rows), metaVersion }
+      return { rows: scope === 'all' ? rows : googleRows(rows), metaVersion }
     } finally {
       db.close()
     }

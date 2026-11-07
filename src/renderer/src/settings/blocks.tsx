@@ -137,7 +137,7 @@ export interface ProfilesViewProps {
   onUpdate(id: string, patch: { name?: string; color?: string }): void
   onDelete(id: string, eraseData: boolean): void
   /** Import Google sign-in from Vivaldi / Chrome (omit to hide the row). */
-  googleImport?: { sources: GoogleImportSource[]; onImport(profileId: string, browser: GoogleImportBrowser, sourceProfile: string): Promise<GoogleImportResult>; initial?: GoogleImportResult }
+  googleImport?: { sources: GoogleImportSource[]; onImport(profileId: string, browser: GoogleImportBrowser, sourceProfile: string, scope: 'google' | 'all'): Promise<GoogleImportResult>; initial?: GoogleImportResult }
 }
 
 /** Presentational list of profiles (Settings > Spaces and the gallery). */
@@ -170,7 +170,7 @@ export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete, g
                 <IconTrash />
               </button>
             </div>
-            {googleImport && <GoogleImportRow profileName={p.name} sources={googleImport.sources} initialResult={googleImport.initial} onImport={(b, sp) => googleImport.onImport(p.id, b, sp)} />}
+            {googleImport && <GoogleImportRow profileName={p.name} sources={googleImport.sources} initialResult={googleImport.initial} onImport={(b, sp, scope) => googleImport.onImport(p.id, b, sp, scope)} />}
             {colorOpen === p.id && <ColorSwatches value={p.color} colors={[...PROFILE_COLORS]} label={`Colour of ${p.name}`} onChange={(c) => onUpdate(p.id, { color: c })} />}
             {deleting === p.id && (
               <div className="st-confirm" role="group" aria-label={`Delete ${p.name}`}>
@@ -212,7 +212,7 @@ export function ProfilesBlock({ profiles, spaces }: { profiles: Profile[]; space
       onCreate={(name, color) => void api().invoke('profiles:create', { name, color })}
       onUpdate={(id, patch) => void api().invoke('profiles:update', { id, ...patch })}
       onDelete={(id, eraseData) => void api().invoke('profiles:delete', { id, eraseData })}
-      googleImport={{ sources, onImport: (lumenProfileId, browser, sourceProfile) => api().invoke('googleImport:run', { browser, sourceProfile, lumenProfileId }) }}
+      googleImport={{ sources, onImport: (lumenProfileId, browser, sourceProfile, scope) => api().invoke('googleImport:run', { browser, sourceProfile, lumenProfileId, scope }) }}
     />
   )
 }

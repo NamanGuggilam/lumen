@@ -83,6 +83,15 @@ test('lists the fixture Vivaldi profile with its account email', async () => {
   expect(sources[0]!.profiles).toEqual([{ id: 'Default', name: 'Fixture', email: 'owner@example.test' }])
 })
 
+test("'All sites' imports every site's sign-in (e.g. GitHub) into the chosen profile", async () => {
+  const work = await ev<{ id: string }>(`(w, core) => core.profiles.create({ name: 'Work' })`)
+  const r = await invoke<{ ok: boolean; imported: number }>('googleImport:run', { browser: 'vivaldi', sourceProfile: 'Default', lumenProfileId: work.id, scope: 'all' })
+  expect(r.ok).toBe(true)
+  const got = await cookiesOf(work.id)
+  expect(got.some((c) => /github/.test(c.domain))).toBe(true)
+  expect(got.some((c) => c.name === 'SID')).toBe(true)
+})
+
 test('imports only Google sign-in cookies into the chosen profile, with correct flags', async () => {
   const school = await ev<{ id: string }>(`(w, core) => core.profiles.create({ name: 'School' })`)
   const r = await invoke<{ ok: boolean; imported: number; email?: string }>('googleImport:run', { browser: 'vivaldi', sourceProfile: 'Default', lumenProfileId: school.id })

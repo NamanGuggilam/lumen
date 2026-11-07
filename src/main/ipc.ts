@@ -179,7 +179,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'onboarding:setDefaultBrowser': z.undefined(),
   'onboarding:finish': z.undefined(),
   'googleImport:sources': z.undefined(),
-  'googleImport:run': z.object({ browser: z.enum(GOOGLE_IMPORT_BROWSERS), sourceProfile: z.string().regex(/^(Default|Profile \d+)$/), lumenProfileId: id }),
+  'googleImport:run': z.object({ browser: z.enum(GOOGLE_IMPORT_BROWSERS), sourceProfile: z.string().regex(/^(Default|Profile \d+)$/), lumenProfileId: id, scope: z.enum(['google', 'all']).optional() }),
   'googleImport:forTab': z.object({ tabId: id, browser: z.enum(GOOGLE_IMPORT_BROWSERS), toastId: z.string().max(200).optional() }),
 }
 

@@ -149,6 +149,22 @@ describe('reading a cookie DB and importing', () => {
     expect(readdirSync(tmpdir()).filter((f) => f.startsWith('lumen-cookies-')).length).toBe(before)
   })
 
+  it("scope 'all' keeps every site's cookies (GitHub etc.)", () => {
+    const dir = makeBrowserDir(join(root, 'v'), cookies, { email: 'a@b.test' })
+    const r = readGoogleCookieRows(join(dir, 'Default', 'Network', 'Cookies'), 'all')
+    expect(r.rows.map((x) => x.host_key)).toContain('.github.com')
+    expect(r.rows.length).toBe(cookies.length)
+  })
+
+  it('imports every site with scope all (GitHub sign-in included)', async () => {
+    const dir = makeBrowserDir(join(root, 'v'), cookies, { email: 'a@b.test' })
+    const set: Record<string, unknown>[] = []
+    const target = { cookies: { set: async (d: Record<string, unknown>) => void set.push(d), flushStore: async () => undefined } }
+    const r = await importGoogleSignIn({ browser: 'vivaldi', sourceProfile: 'Default', target: target as never, dir, password: async () => FIXTURE_PASSWORD, now: () => Date.now(), scope: 'all' })
+    expect(r.ok).toBe(true)
+    expect(set.some((d) => d.name === 'user_session' && String(d.url).includes('github.com'))).toBe(true)
+  })
+
   it('lists sources with profile name and account email', () => {
     const dir = makeBrowserDir(join(root, 'v'), cookies, { email: 'a@b.test' })
     const s = googleImportSources((id) => (id === 'vivaldi' ? dir : null))

@@ -237,7 +237,8 @@ export interface InvokeMap {
   'onboarding:finish': [void, void]
   // ── Import Google sign-in from Vivaldi / Chrome (per Lumen profile) ──
   'googleImport:sources': [void, GoogleImportSource[]]
-  'googleImport:run': [{ browser: GoogleImportBrowser; sourceProfile: string; lumenProfileId: ID }, GoogleImportResult]
+  /** scope 'all': every site's sign-in cookies (GitHub, Outlook, school sites…), not only Google's. */
+  'googleImport:run': [{ browser: GoogleImportBrowser; sourceProfile: string; lumenProfileId: ID; scope?: 'google' | 'all' }, GoogleImportResult]
   /** The block-page card's Import button: into the tab's Space's profile, then load the tab's destination. */
   'googleImport:forTab': [{ tabId: ID; browser: GoogleImportBrowser; toastId?: string }, GoogleImportResult]
 }
