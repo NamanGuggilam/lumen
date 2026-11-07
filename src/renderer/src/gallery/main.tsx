@@ -35,6 +35,8 @@ const noop = () => {}
 const actions = new Proxy({}, { get: () => noop }) as SidebarActions
 const snapshot = { ...MOCK_SNAPSHOT, toasts: [], sidebar: { width: 260, collapsed: false } }
 const toast: Toast = { id: 't', kind: 'archived', text: '3 tabs archived', archivedIds: [] }
+const googleToast: Toast = { id: 'g', kind: 'googleImport', text: "Google doesn't allow sign-in here. Import your sign-in from Vivaldi?", archivedIds: [], tabId: 'x', googleImport: { browser: 'vivaldi', name: 'Vivaldi' } }
+const privateGoogleToast: Toast = { id: 'p', kind: 'info', text: "Google doesn't allow sign-in here, and sign-in can't be imported into a private Space.", archivedIds: [] }
 const fav = (hue: number) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="hsl(${hue} 35% 52%)"/></svg>`)}`
 
@@ -231,6 +233,8 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
       <Section title="Toast">
         <div className="g-toast">
           <ToastCard toast={toast} actions={actions} />
+          <ToastCard toast={googleToast} actions={actions} />
+          <ToastCard toast={privateGoogleToast} actions={actions} />
         </div>
       </Section>
 

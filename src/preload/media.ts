@@ -8,25 +8,10 @@
  * - Accepts ONE message (lumen:media-control: play | pause | next) and acts ONLY on
  *   DOM media elements (the DOM is shared with the page; no main-world script runs).
  * - Exposes no API to the page (no exposeInMainWorld, nothing on `window`).
- * - ONE exception, only when location.origin is exactly https://accounts.google.com AND main says so
- *   over `lumen:identity`: contextBridge.executeInMainWorld runs the identity-only script in
- *   src/shared/googleIdentity.ts before page scripts (see CLAUDE.md). On every other origin
- *   nothing is asked and nothing is injected.
  */
 import { contextBridge, ipcRenderer } from 'electron'
-import { applyGoogleIdentity, GOOGLE_IDENTITY_CHANNEL, GOOGLE_IDENTITY_ORIGIN, type IdentityResponse } from '../shared/googleIdentity'
 import { MEDIA_ACTIONS, MEDIA_CONTROL_CHANNEL, MEDIA_DEBOUNCE_MS, MEDIA_POLL_MS, MEDIA_STATE_CHANNEL } from '../shared/mediaConstants'
 import { EMPTY_STATE, sameMediaState, shapeMediaState, type MediaState } from '../main/media/shape'
-
-if (location.origin === GOOGLE_IDENTITY_ORIGIN) {
-  try {
-    const r = ipcRenderer.sendSync(GOOGLE_IDENTITY_CHANNEL) as IdentityResponse | null
-    if (r && r.payload) contextBridge.executeInMainWorld({ func: applyGoogleIdentity, args: [r.payload] })
-  } catch (e) {
-    // never block page load on identity
-    console.warn('[lumen-identity] not applied:', String(e))
-  }
-}
 
 type Media = HTMLMediaElement
 

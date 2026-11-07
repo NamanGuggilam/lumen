@@ -11,7 +11,7 @@
  * navigator.webdriver (that comes only from --enable-automation / Emulation.setAutomationOverride).
  */
 import type { WebContents } from 'electron'
-import type { UaDataPayload } from '../../shared/googleIdentity'
+import type { UaDataPayload } from '../../shared/uaData'
 
 /** CDP Emulation.UserAgentMetadata built from the same hints the rest of the app uses (pure). */
 export function cdpUserAgentMetadata(h: UaDataPayload): Record<string, unknown> {

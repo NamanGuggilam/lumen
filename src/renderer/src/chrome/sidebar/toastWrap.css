@@ -1,0 +1,8 @@
+/* Longer toasts (Google sign-in import card, private-Space note) wrap instead of clipping at 40px. */
+.toast.toast-wrap {
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--space-2);
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}

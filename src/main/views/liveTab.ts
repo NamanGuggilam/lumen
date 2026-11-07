@@ -50,8 +50,6 @@ export interface LiveTabCallbacks {
    * `modifierDown`: a ⌘⇧ mouse-down was tracked just before a 'foreground-tab' window-open.
    */
   onPeekIntent?: (openerId: ID, intent: { kind: 'navigate' | 'window'; url: string; disposition?: string; modifierDown: boolean }) => boolean
-  /** A main-frame navigation/redirect is heading to Google sign-in: return true to take it over (clean sign-in). */
-  onGoogleSignIn?: (id: ID, url: string) => boolean
 }
 
 const MAX_NAV_ENTRIES = 50
@@ -124,9 +122,6 @@ export class LiveTab {
     if (nav && nav.entries.length > 0) {
       const index = Math.min(Math.max(0, nav.index), nav.entries.length - 1)
       void this.wc.navigationHistory.restore({ entries: nav.entries, index }).catch(() => {})
-    } else if (this.cb.onGoogleSignIn?.(id, tab.url)) {
-      // A new tab opened straight to Google sign-in: the clean sign-in view covers it; the tab
-      // itself loads the destination once sign-in finishes (it never loads accounts.google.com).
     } else {
       void this.wc.loadURL(tab.url).catch(() => {})
     }
@@ -244,12 +239,7 @@ export class LiveTab {
     wc.on('before-mouse-event', (_e, m) => this.mods.onMouse(m))
     wc.on('will-navigate', (e) => {
       if (!e.isMainFrame || e.isSameDocument) return
-      if (this.cb.onGoogleSignIn?.(id, e.url)) return e.preventDefault()
       if (this.cb.onPeekIntent?.(id, { kind: 'navigate', url: e.url, modifierDown: false })) e.preventDefault()
-    })
-    // Server redirects into Google sign-in (e.g. signed-out Gmail) are taken over too, before the request is made.
-    wc.on('will-redirect', (e) => {
-      if (e.isMainFrame && this.cb.onGoogleSignIn?.(id, e.url)) e.preventDefault()
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const modifierDown = disposition === 'foreground-tab' ? this.mods.consume() : false

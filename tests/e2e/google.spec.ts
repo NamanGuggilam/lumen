@@ -56,7 +56,6 @@ async function arrives(re: RegExp): Promise<void> {
   expect(await href()).toMatch(re)
 }
 const tabCount = () => ui.ev<number>(`window.browserAPI.invoke('state:get').then((s) => s.tabs.length)`)
-const setSettings = (patch: object) => ui.ev(`window.browserAPI.invoke('settings:set', { patch: ${JSON.stringify(patch)} }).then(() => 1)`)
 async function goto(url: string): Promise<void> {
   await tab.send('Page.navigate', { url })
   await expect.poll(async () => (await tab.ev<string>('document.readyState').catch(() => '')) === 'complete' && (await href()).startsWith('https://'), { timeout: 20_000 }).toBe(true)
@@ -76,28 +75,20 @@ test('google.com loads, and the page does not see an automated browser', async (
   expect(await tab.ev('navigator.webdriver')).toBe(false)
 })
 
-for (const mode of ['chrome', 'firefox'] as const) {
-  test(`compat on (${mode}): a link that redirects through accounts.google.com is not aborted`, async () => {
-    await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: mode } })
-    const aborted: string[] = []
-    tab.on((d) => {
-      if (d.method === 'Network.loadingFailed' && d.params.type === 'Document') aborted.push(d.params.errorText)
-    })
-    // Signed out, each of these redirects through accounts.google.com before landing. A redirect into the
-    // sign-in pages is handed to the clean sign-in view (its own target, a bare session); the tab stays put
-    // and loads the destination after sign-in. Anything else must arrive without an abort.
-    for (const url of ['https://mail.google.com/', 'https://classroom.google.com/', 'https://docs.google.com/']) {
-      aborted.length = 0
-      await clickLinkTo(url)
-      const signIn = async () => (await app.targets()).some((t) => t.type === 'page' && t.url.startsWith('https://accounts.google.com/'))
-      await expect.poll(async () => (await signIn()) || /^https:\/\/[a-z.]*google\.com\//.test(await href()), { timeout: 20_000 }).toBe(true)
-      if (!(await signIn())) {
-        await arrives(/^https:\/\/[a-z.]*google\.com\//)
-        expect(aborted, url).not.toContain('net::ERR_ABORTED')
-      }
-    }
+test('a link that redirects through accounts.google.com is not aborted', async () => {
+  const aborted: string[] = []
+  tab.on((d) => {
+    if (d.method === 'Network.loadingFailed' && d.params.type === 'Document') aborted.push(d.params.errorText)
   })
-}
+  // Signed out, each of these redirects through accounts.google.com before landing; none may be aborted.
+  for (const url of ['https://mail.google.com/', 'https://classroom.google.com/', 'https://docs.google.com/']) {
+    aborted.length = 0
+    await clickLinkTo(url)
+    await expect.poll(href, { timeout: 20_000 }).toMatch(/^https:\/\/[a-z.]*google\.com\//)
+    await arrives(/^https:\/\/[a-z.]*google\.com\//)
+    expect(aborted, url).not.toContain('net::ERR_ABORTED')
+  }
+})
 
 // Live Google SEARCHES only run with LUMEN_E2E_GOOGLE_PROFILE set (one search per run): repeated test searches
 // are part of what gets a network bot-checked. Normal runs only load pages.
@@ -117,47 +108,6 @@ test('a search runs, and clicking a result navigates away (normal, ⌘ and middl
   await expect.poll(tabCount, { timeout: 10_000 }).toBe(before + 2)
   await click(tab, pts[0]!.x, pts[0]!.y)
   await arrives(/^https:\/\/(?!www\.google\.com\/search)/)
-})
-
-for (const mode of ['firefox', 'chrome'] as const) {
-  test(`accounts.google.com opens in the clean sign-in view (${mode}), never in the tab`, async () => {
-    await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: mode } })
-    await goto('https://www.google.com/')
-    await tab.ev(`location.href = 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F'; 1`)
-    const view = await (async () => {
-      for (let i = 0; i < 60; i++) {
-        try {
-          return await app.attach((u) => u.startsWith('https://accounts.google.com/'))
-        } catch {
-          await sleep(300)
-        }
-      }
-      throw new Error('no clean sign-in view')
-    })()
-    await expect.poll(() => view.ev<string>('document.readyState').catch(() => ''), { timeout: 20_000 }).toBe('complete')
-    expect(await href()).toMatch(/^https:\/\/www\.google\.com\//) // the tab stayed where it was
-    await expect.poll(() => view.ev<string>('document.title').catch(() => ''), { timeout: 20_000 }).toMatch(/Sign in/i)
-    expect(await view.ev<string>('typeof window.browserAPI')).toBe('undefined')
-    expect(await view.ev<boolean>('navigator.webdriver')).toBe(false)
-    if (mode === 'firefox') {
-      expect(await view.ev<string>('navigator.userAgent')).toMatch(/Firefox\/\d+/)
-      expect(await view.ev<string>('typeof window.chrome')).toBe('undefined')
-      expect(await view.ev<boolean>('"userAgentData" in navigator')).toBe(false)
-    } else {
-      expect(await view.ev<string>('navigator.userAgent')).toMatch(/Chrome\/\d+\.0\.0\.0 Safari/)
-    }
-    view.close()
-  })
-}
-
-test('the identity script stays on accounts.google.com (google.com gets only the native identity)', async () => {
-  await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'firefox' } })
-  await goto('https://www.google.com/')
-  // Firefox mode must not leak off accounts.google.com, and nothing is injected (native getter).
-  expect(await tab.ev<string>('navigator.userAgent')).not.toMatch(/Firefox/)
-  expect(await tab.ev<boolean>(`/native code/.test(Function.prototype.toString.call(Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgentData').get))`)).toBe(true)
-  expect(await tab.ev<string>('Object.prototype.toString.call(navigator.userAgentData)')).toBe('[object NavigatorUAData]')
-  await setSettings({ advanced: { googleSignInMode: 'chrome' } })
 })
 
 // ── client hints: request headers agree with navigator.userAgentData (page loads only, no searches) ──
@@ -217,7 +167,6 @@ test('google.com: request headers and navigator.userAgentData agree (Chrome on t
   await expectConsistent('https://www.google.com/')
 })
 
-test('accounts.google.com (mode A): request headers and navigator.userAgentData agree', async () => {
-  await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'chrome' } })
+test('accounts.google.com: request headers and navigator.userAgentData agree', async () => {
   await expectConsistent('https://accounts.google.com/')
 })

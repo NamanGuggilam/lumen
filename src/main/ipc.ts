@@ -2,15 +2,15 @@ import { app, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
-import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
-import { resolveIdentity } from './compat/identity'
 import { extensionsApi } from './extensions/api'
 import { profileRegistry } from './profiles/registry'
-import { hasChromeIdentity } from './compat/uaOverride'
-import { getUaPolicy, isWebSession } from './sessions'
+import { isWebSession } from './sessions'
 import { isUntrustedUiSender } from './uiSenderGate'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
 import { importSources, runImport } from './importers'
+import { googleImportSources } from './importers/googleSignIn'
+import { importForTab, runGoogleImport } from './importers/googleImportService'
+import { GOOGLE_IMPORT_BROWSERS } from '../shared/googleImport'
 import { BROWSER_IDS, WELCOME_URL } from '../shared/onboarding'
 import { buildSiteInfo, withBlocking } from './privacy/siteInfo'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
@@ -169,6 +169,9 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'onboarding:import': z.object({ browser: z.enum(BROWSER_IDS), profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean(), includeTrash: z.boolean().optional() }),
   'onboarding:setDefaultBrowser': z.undefined(),
   'onboarding:finish': z.undefined(),
+  'googleImport:sources': z.undefined(),
+  'googleImport:run': z.object({ browser: z.enum(GOOGLE_IMPORT_BROWSERS), sourceProfile: z.string().regex(/^(Default|Profile \d+)$/), lumenProfileId: id }),
+  'googleImport:forTab': z.object({ tabId: id, browser: z.enum(GOOGLE_IMPORT_BROWSERS), toastId: z.string().max(200).optional() }),
 }
 
 type Ctx = { w: BrowserWindowController; core: AppCore }
@@ -368,6 +371,9 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     return r
   },
   'onboarding:setDefaultBrowser': () => setDefaultBrowser(),
+  'googleImport:sources': () => googleImportSources(),
+  'googleImport:run': ({ w, core }, p) => runGoogleImport(core, w, p),
+  'googleImport:forTab': ({ w, core }, p) => importForTab(core, w, p),
   'onboarding:finish': ({ w, core }) => {
     core.setSettings({ startup: { onboardingDone: true } })
     for (const t of core.model.tabs.filter((x) => x.url === WELCOME_URL)) w.closeTab(t.id, 'close')
@@ -466,29 +472,6 @@ export function registerIpc(
         return
       }
     }
-  })
-
-  // Google sign-in identity (second raw-IPC exception, see CLAUDE.md). The media preload asks
-  // synchronously, before page scripts run. Main alone decides: sender must be a known tab, panel
-  // or Peek view, the asking frame's origin must be exactly https://accounts.google.com, and
-  // compat must be on. Anything else gets null and the preload injects nothing.
-  ipcMain.on(GOOGLE_IDENTITY_CHANNEL, (event) => {
-    // Assigning returnValue replies immediately, so assign exactly once.
-    const policy = getUaPolicy()
-    const frameUrl = event.senderFrame?.url
-    const known = [...windows()].some((w) => w.mediaSourceFor(event.sender.id) || w.peek.webContents()?.id === event.sender.id || w.isSignInView(event.sender.id))
-    event.returnValue =
-      policy && frameUrl && known
-        ? resolveIdentity({
-            frameUrl,
-            compat: policy.compat(),
-            mode: policy.mode(),
-            chromeUA: policy.chromeUA,
-            hints: policy.hints,
-            platform: policy.platform,
-            nativeChrome: hasChromeIdentity(event.sender),
-          })
-        : null
   })
 
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {

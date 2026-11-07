@@ -1,6 +1,6 @@
 /**
  * Packaged-app smoke test (Phase 8): the built Lumen.app, not the dev build. Proves every preload ships and runs
- * (UI bridge, media preload + Google identity script, both extension preloads), the native SQLite module loads,
+ * (UI bridge, media preload, both extension preloads), the native SQLite module loads,
  * Widevine is available, and links/files from other apps land in the Inbox.
  * Uses a throwaway profile (LUMEN_USER_DATA); never the owner's real data.
  */
@@ -53,14 +53,6 @@ test('native SQLite (better-sqlite3, unpacked) works: Spaces and profiles exist'
   const r = await ev<{ spaces: number; profiles: string[] }>(`(w, core) => ({ spaces: core.model.spaces.length, profiles: core.profiles.list().map((p) => p.id) })`)
   expect(r.spaces).toBeGreaterThan(0)
   expect(r.profiles).toContain('personal')
-})
-
-test('media preload + Google identity script: accounts.google.com in Firefox mode sees Firefox in JS (page load only)', async () => {
-  await ev(`(w, core) => core.setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'firefox' } })`)
-  await ev(`w => w.activeLive().wc.loadURL('https://accounts.google.com/')`)
-  await expect.poll(() => ev<string>(`w => w.activeLive().wc.executeJavaScript('navigator.userAgent')`), { timeout: 20_000 }).toMatch(/Firefox\//)
-  expect(await ev<boolean>(`w => w.activeLive().wc.executeJavaScript('navigator.userAgentData === undefined')`)).toBe(true)
-  await ev(`(w, core) => core.setSettings({ advanced: { googleSignInMode: 'chrome' } })`)
 })
 
 test('extension preloads: the library injects chrome.* and Lumen compat mirrors browser.* in an extension page', async () => {

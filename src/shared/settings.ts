@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 15
+export const SETTINGS_VERSION = 16
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -203,20 +203,6 @@ export const SettingsSchema = z.object({
       slowMotion: z.boolean().default(false),
     })
     .prefault({}),
-  advanced: z
-    .object({
-      /**
-       * "Use compatibility mode for Google sign-in": on accounts.google.com only, present as
-       * Firefox (UA + no client hints) because Google blocks sign-in from embedded Chromium.
-       */
-      googleSignInCompat: z.boolean().default(true),
-      /**
-       * How compat mode presents on accounts.google.com: 'chrome' = exactly Google Chrome (headers,
-       * client hints and JS agree); 'firefox' = Firefox UA, no client hints, Chromium-only globals hidden.
-       */
-      googleSignInMode: z.enum(['chrome', 'firefox']).default('firefox'),
-    })
-    .prefault({}),
   startup: z
     .object({
       homeUrl: z.string().default('https://www.google.com'),
@@ -296,6 +282,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   // v14 → v15: Sigma-style sidebar (Space rail + tab column): sidebar.spaceIconStyle / keepRailVisible /
   // subpagesOnCmdClick, extensions.passwordManagerId, and new commands (defaults fill them in).
   14: (s) => ({ ...s, version: 15 }),
+  // v15 → v16: Google sign-in compatibility (Firefox mode, identity script) was removed; drop its settings.
+  15: (s) => {
+    const rest = { ...s }
+    delete rest.advanced
+    return { ...rest, version: 16 }
+  },
 }
 
 /**

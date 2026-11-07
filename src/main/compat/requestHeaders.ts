@@ -1,19 +1,14 @@
 import type { Session } from 'electron'
-import type { UaDataPayload } from '../../shared/googleIdentity'
+import type { UaDataPayload } from '../../shared/uaData'
 import { withPrivacySignals } from '../privacy/signals'
 import { getRequestHooks } from '../privacy/requestHooks'
 import { fromChromeResponseHeaders, restoreIdentityHeaders, toChromeHeaders, fromChromeRequestHeaders } from '../../shared/webRequestMerge'
 import { AcceptChStore, withChromeHints } from './hintsPolicy'
-import { rewriteRequestHeaders, type GoogleSignInMode } from './userAgent'
 
 export interface UaPolicy {
   /** Clean Chrome UA (Electron/app tokens removed). */
   chromeUA: string
-  /** settings.advanced.googleSignInCompat, read live so toggling applies immediately. */
-  compat: () => boolean
   platform: string
-  /** settings.advanced.googleSignInMode, read live. */
-  mode: () => GoogleSignInMode
   /** Real Chrome client hints (this build's Chromium), shared by headers and the JS side. */
   hints: UaDataPayload
   /** settings.privacy.doNotTrack, read live (see refreshRequestHeaders). */
@@ -25,8 +20,7 @@ export interface UaPolicy {
 /**
  * Session level (every partition: Spaces, Inbox, private Spaces, panels):
  * - default UA = clean Chrome
- * - header rewrite on Google's sign-in host (real Chrome hints or Firefox UA, per mode), applied to the very
- *   first request too — before any per-tab override can take effect.
+ * - client hints and DNT headers on every request
  */
 export function configureSessionUserAgent(s: Session, p: UaPolicy, partition?: string): void {
   s.setUserAgent(p.chromeUA)
@@ -71,8 +65,7 @@ export function clearAcceptCh(s: Session): void {
  * The one onBeforeSendHeaders listener per session (a new call replaces the old one), on every URL:
  *  1. canonical Chrome client hints on every http(s) request (low-entropy always, high-entropy where
  *     the site opted in with Accept-CH), matching the native navigator.userAgentData;
- *  2. Google sign-in compatibility on accounts.google.com (Firefox mode strips the hints again);
- *  3. Do Not Track / Global Privacy Control when that setting is on.
+ *  2. Do Not Track / Global Privacy Control when that setting is on.
  */
 export function installRequestHeaders(s: Session, p: UaPolicy): void {
   const store = acceptCh.get(s) ?? new AcceptChStore()
@@ -92,9 +85,7 @@ export function installRequestHeaders(s: Session, p: UaPolicy): void {
   function finish(details: Electron.OnBeforeSendHeadersListenerDetails, base: Record<string, string>): Electron.BeforeSendResponse {
     const top = details.resourceType === 'mainFrame' ? null : topLevelUrl(details)
     const requested = store.forRequest(details.url, top, details.resourceType === 'mainFrame')
-    let headers = withChromeHints(base, details.url, p.hints, requested)
-    if (onGoogleSignInHost(details.url))
-      headers = rewriteRequestHeaders(headers, { url: details.url, compat: p.compat(), platform: p.platform, mode: p.mode(), hints: p.hints, chromeUA: p.chromeUA })
+    const headers = withChromeHints(base, details.url, p.hints, requested)
     return { requestHeaders: withPrivacySignals(headers, p.doNotTrack()) }
   }
 }
@@ -114,19 +105,3 @@ function topLevelUrl(d: { frame?: Electron.WebFrameMain | null; webContents?: El
   }
 }
 
-function onGoogleSignInHost(url: string): boolean {
-  try {
-    return new URL(url).hostname === 'accounts.google.com'
-  } catch {
-    return false
-  }
-}
-
-/*
- * There is deliberately NO per-webContents UA switching (the old attachGoogleSignInCompat, removed
- * 2026-11-06). Calling webContents.setUserAgent() while a navigation is in flight (did-start-navigation /
- * will-redirect) cancels it with ERR_ABORTED, so every signed-out Google page that redirects through
- * accounts.google.com (Gmail, Classroom, Docs, search results that open them) bounced back to where it
- * came from. Headers are rewritten per request above (first request and redirects included), and the
- * page's JS identity comes from the identity script (src/shared/googleIdentity.ts), so nothing is lost.
- */

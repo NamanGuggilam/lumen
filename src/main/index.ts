@@ -8,7 +8,7 @@ import { urlForOpenedFile } from './externalFiles'
 import { applyAppIcon, appIconDir, currentAppIcon } from './appIcon'
 import { applyChromeIdentity } from './compat/uaOverride'
 import { profileRegistry, setProfileRegistry } from './profiles/registry'
-import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
+import { clearAcceptCh, configureSessionUserAgent } from './compat/requestHeaders'
 import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
 import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads } from './privacy'
@@ -46,9 +46,7 @@ const chromeHintsPayload = chromeHints({
 })
 setUaPolicy({
   chromeUA: app.userAgentFallback,
-  compat: () => core?.settings.advanced.googleSignInCompat ?? true,
   platform: process.platform,
-  mode: () => core?.settings.advanced.googleSignInMode ?? 'chrome',
   doNotTrack: () => core?.settings.privacy.doNotTrack ?? false,
   acceptChStorage: {
     load: (partition) => core?.db.kv.getRaw(`accept_ch:${partition}`) ?? null,

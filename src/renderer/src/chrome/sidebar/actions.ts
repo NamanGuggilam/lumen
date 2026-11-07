@@ -86,6 +86,8 @@ export interface SidebarActions {
   listArchive(query?: string): Promise<ArchivedTab[]>
   restoreArchived(ids: ID[]): Maybe<void>
   dismissToast(id: string): Maybe<void>
+  /** Google block-page card: import sign-in from Vivaldi/Chrome into the tab's profile, then load its destination. */
+  importGoogleForTab(tabId: ID, browser: 'vivaldi' | 'chrome', toastId: string): Maybe<void>
 
   back(): Maybe<void>
   forward(): Maybe<void>

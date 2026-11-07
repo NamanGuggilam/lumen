@@ -203,12 +203,14 @@ export interface NowPlaying {
 export interface Toast {
   id: string
   /** 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId); 'info' → no action. */
-  kind: 'archived' | 'locked' | 'snoozed' | 'info'
+  kind: 'archived' | 'locked' | 'snoozed' | 'info' | 'googleImport'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
   /** 'locked': the tab that "Unlock" unlocks. */
   tabId?: ID
+  /** 'googleImport': offer to import Google sign-in from this browser into the tab's profile (buttons: Import / Not now). */
+  googleImport?: { browser: 'vivaldi' | 'chrome'; name: string }
 }
 
 /** Everything the renderer needs, pushed on `state:update`. */

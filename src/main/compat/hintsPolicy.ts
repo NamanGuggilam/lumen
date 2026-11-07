@@ -10,7 +10,7 @@
  *    origin (Chrome's default delegation is same-origin only).
  * All values come from chromeHintHeaders(hints), the same payload the JS side is built from.
  */
-import type { UaDataPayload } from '../../shared/googleIdentity'
+import type { UaDataPayload } from '../../shared/uaData'
 import { chromeHintHeaders, LOW_ENTROPY_HINTS } from './clientHints'
 
 /** High-entropy UA hints a site may request with Accept-CH (lower case). */

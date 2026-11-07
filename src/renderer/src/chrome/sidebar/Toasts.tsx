@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import './toastWrap.css'
 import type { Toast } from '../../../../shared/model'
 import type { SidebarActions } from './actions'
 import { useSidebar } from './context'
@@ -9,17 +10,17 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'importGoogleForTab'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
-    if (paused) return
+    if (paused || toast.kind === 'googleImport') return // the import card waits for an answer
     const t = setTimeout(() => void actions.dismissToast(toast.id), TOAST_MS)
     return () => clearTimeout(t)
   }, [paused, toast.id, actions])
 
   return (
-    <div className="toast" role="status" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}>
+    <div className={`toast${toast.text.length > 48 ? ' toast-wrap' : ''}`} role="status" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}>
       <span className="toast-text">{toast.text}</span>
       {toast.kind === 'archived' && (
         <>
@@ -60,6 +61,17 @@ export function ToastCard({
             }}
           >
             Open
+          </button>
+        </>
+      )}
+      {toast.kind === 'googleImport' && toast.googleImport && toast.tabId && actions.importGoogleForTab && (
+        <>
+          <button className="link" onClick={() => void actions.importGoogleForTab?.(toast.tabId!, toast.googleImport!.browser, toast.id)}>
+            Import from {toast.googleImport.name}
+          </button>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button className="link" onClick={() => void actions.dismissToast(toast.id)}>
+            Not now
           </button>
         </>
       )}

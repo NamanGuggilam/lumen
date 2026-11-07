@@ -3,7 +3,7 @@ import type { BlockingResult } from '../../shared/webRequestMerge'
 
 /**
  * Extension webRequest hooks, one set per session. Lumen keeps the only Electron webRequest listener per event
- * (contentBlocker: onBeforeRequest; googleSignIn: onBeforeSendHeaders + onHeadersReceived) and asks these hooks
+ * (contentBlocker: onBeforeRequest; requestHeaders: onBeforeSendHeaders + onHeadersReceived) and asks these hooks
  * first. A hook returns null when no extension cares about the request (the fast path: zero cost).
  */
 export interface RequestHooks {
