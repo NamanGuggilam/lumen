@@ -6,7 +6,6 @@ import { PinnedExtensions } from '../../extensions/PinnedExtensions'
 import { headerExtensions } from '../../extensions/store'
 import { formatAcceleratorText } from '../../settings/shortcuts'
 import { useSidebar } from './context'
-import { FavoritesGrid } from './Favorites'
 import { RenameInput } from './parts'
 import { SpaceGlyph } from './spaceIcons'
 import { UrlPill } from './UrlPill'
@@ -102,7 +101,8 @@ export function TopBar() {
 }
 
 /**
- * Tab column header: the top bar, the URL pill, the Favorites grid (shared by every Space of the profile), then the Space header row (big Space name, its icon, pinned extensions,
+ * Tab column header: the top bar and the URL pill. Each Space pane then shows its header row, then the Pinned grid (shared
+ * by every Space of the profile), then its tabs. The Space header row has (big Space name, its icon, pinned extensions,
  * the profile avatar when it isn't Personal, and a gear on hover that opens the Space settings popover).
  * `showSpaceNames` decides whether the row spells the name out; off, only the icon shows.
  */
@@ -111,7 +111,6 @@ export function TabHeader() {
     <header className="sb-head" data-testid="tab-header">
       <TopBar />
       <UrlPill />
-      <FavoritesGrid />
     </header>
   )
 }

@@ -251,7 +251,7 @@ export function SidebarSection() {
                   <RailSpace key={sp.id} space={sp} style="icon" active={i === 2} className={i === 1 ? 'force-hover show-tip' : i === 3 ? 'drop-over' : ''} />
                 ))}
                 <RailSpace space={{ id: 'p', name: 'Scratch', color: '#8a6a8c', private: true }} style="icon" />
-                <button className="sb-rail-btn sb-rail-add" aria-label="New Space" data-tip="New Space">
+                <button className="sb-rail-btn sb-rail-add" aria-label="New Space">
                   <IconPlus />
                 </button>
                 <RailIconButton icon={<IconInbox />} tip="Inbox" count={2} />

@@ -85,11 +85,15 @@ describe('v15 → v16', () => {
 })
 
 describe('v18 -> v19', () => {
-  it("maps 'icon' and 'emoji' to 'circle' (no emoji anywhere; circles are the default again)", () => {
-    expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'icon' } }).sidebar.spaceIconStyle).toBe('circle')
-    expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'emoji' } }).sidebar.spaceIconStyle).toBe('circle')
-    expect(loadSettings({ version: 18 }).sidebar.spaceIconStyle).toBe('circle')
-    expect(DEFAULT_SETTINGS.sidebar.spaceIconStyle).toBe('circle')
+  it("maps 'emoji' away (no emoji anywhere); v27 then lands every old style on line icons", () => {
+    expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'icon' } }).sidebar.spaceIconStyle).toBe('icon')
+    expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'emoji' } }).sidebar.spaceIconStyle).toBe('icon')
+    expect(loadSettings({ version: 18 }).sidebar.spaceIconStyle).toBe('icon') // then v26 -> v27
+  })
+  it('v26 -> v27: circles become SigmaOS-style line icons (the new default)', () => {
+    expect(loadSettings({ version: 26, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('icon')
+    expect(loadSettings({ version: 27, sidebar: { spaceIconStyle: 'circle' } }).sidebar.spaceIconStyle).toBe('circle')
+    expect(DEFAULT_SETTINGS.sidebar.spaceIconStyle).toBe('icon')
   })
   it("a v19 'icon' choice is kept; showUrlPill defaults on", () => {
     expect(loadSettings({ version: 19, sidebar: { spaceIconStyle: 'icon' } }).sidebar.spaceIconStyle).toBe('icon')

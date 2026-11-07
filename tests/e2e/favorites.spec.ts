@@ -71,7 +71,8 @@ const mkTab = (title: string, path: string, opts: { spaceId?: string; activate?:
     `(w, core) => { const t = core.model.createTab({ url: ${JSON.stringify(base)} + ${JSON.stringify(path)}, activate: ${opts.activate ?? false}${opts.spaceId ? `, spaceId: ${JSON.stringify(opts.spaceId)}` : ''} }); core.model.renameTab(t.id, ${JSON.stringify(title)}); return t.id }`,
   )
 const rowTitles = () => chrome<string[]>(`[...document.querySelectorAll('[data-testid="tab-row"] .sb-title')].map((e) => e.textContent)`)
-const tileCount = () => chrome<number>(`document.querySelectorAll('[data-testid="fav-tile"]').length`)
+// Neighbour Space panes (kept mounted for swipes) carry their own copy of the grid: count the current pane's.
+const tileCount = () => chrome<number>(`document.querySelectorAll('.sb-cur [data-testid="fav-tile"]').length`)
 const menuLabels = () => chrome<string[]>(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].map((b) => b.textContent)`)
 const contextMenuOn = (selector: string) =>
   chrome(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.x + 8, clientY: r.y + 8 })); return 1 })()`)
@@ -129,17 +130,17 @@ test('add via the shortcut command (tab.favorite toggles on the active tab)', as
 test('tiles: three per row at the default width, more rows beyond', async () => {
   await invoke('favorites:add', { url: base + '/gamma', title: 'Gamma' })
   await expect.poll(tileCount).toBe(3)
-  const tops = () => chrome<number[]>(`[...document.querySelectorAll('[data-testid="fav-tile"]')].map((t) => Math.round(t.getBoundingClientRect().top))`)
+  const tops = () => chrome<number[]>(`[...document.querySelectorAll('.sb-cur [data-testid="fav-tile"]')].map((t) => Math.round(t.getBoundingClientRect().top))`)
   expect(new Set(await tops()).size).toBe(1) // one row of three
   await invoke('favorites:add', { url: base + '/delta', title: 'Delta' })
   await expect.poll(tileCount).toBe(4)
   const t = await tops()
   expect(new Set(t).size).toBe(2) // the fourth wraps
   expect(t.filter((x) => x === t[0]).length).toBe(3)
-  // The grid sits above the Space header, below the top bar and the URL pill.
+  // The grid sits under the Space name (owner: pinned below the name, SigmaOS/Arc-style), below the URL pill.
   const order = await chrome<boolean>(`(() => {
     const top = (s) => document.querySelector(s).getBoundingClientRect().top
-    return top('[data-testid="url-pill"]') < top('[data-testid="favorites"]') && top('[data-testid="favorites"]') < top('[data-testid="space-name"]')
+    return top('[data-testid="url-pill"]') < top('[data-testid="space-name"]') && top('[data-testid="space-name"]') < top('[data-testid="favorites"]')
   })()`)
   expect(order).toBe(true)
 })

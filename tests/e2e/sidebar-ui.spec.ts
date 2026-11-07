@@ -52,7 +52,7 @@ const typeInto = (selector: string, value: string, key?: string) =>
     return 1
   })()`)
 
-test('rail: one colour circle per Space, in order; the active one is a raised round button with a ring in its colour', async () => {
+test('rail: one line icon per Space, in order (SigmaOS-style); the active one sits on a square tinted with its colour', async () => {
   const want = await normal()
   const got = await chrome<{ id: string; dot: string; style: string; circle: boolean; glyph: boolean; active: boolean; selected: string; bg: string; radius: string; shadow: string }[]>(`
     [...document.querySelectorAll('[data-testid="rail-space"]')].map((b) => ({
@@ -64,22 +64,22 @@ test('rail: one colour circle per Space, in order; the active one is a raised ro
   expect(got.map((g) => g.id)).toEqual(want.map((s) => s.id))
   want.forEach((s, i) => {
     expect(got[i]!.dot.trim().toLowerCase()).toBe(s.color.toLowerCase())
-    expect(got[i]!.style).toBe('circle')
-    expect(got[i]!.circle).toBe(true)
-    expect(got[i]!.glyph).toBe(false)
+    expect(got[i]!.style).toBe('icon')
+    expect(got[i]!.circle).toBe(false)
+    expect(got[i]!.glyph).toBe(true)
   })
   const activeId = await ev<string>('w => w.snapshot().activeSpaceId')
   expect(got.filter((g) => g.active).map((g) => g.id)).toEqual([activeId])
   const active = got.find((g) => g.active)!
   expect(active.selected).toBe('true')
-  expect(active.bg).not.toBe('rgba(0, 0, 0, 0)') // raised background
-  expect(active.shadow).not.toBe('none') // ring
+  expect(active.bg).not.toBe('rgba(0, 0, 0, 0)') // tinted square
+  expect(active.radius).not.toBe('50%')
   expect(got.filter((g) => !g.active).every((g) => g.selected === 'false' && g.bg === 'rgba(0, 0, 0, 0)')).toBe(true)
 })
 
 test('rail: the tooltip carries the Space name; clicking switches Space', async () => {
   const want = await normal()
-  const tips = await chrome<string[]>(`[...document.querySelectorAll('[data-testid="rail-space"]')].map((b) => b.dataset.tip)`)
+  const tips = await chrome<string[]>(`[...document.querySelectorAll('[data-testid="rail-space"]')].map((b) => b.querySelector('.sb-tip-label')?.textContent)`)
   expect(tips).toEqual(want.map((s) => s.name))
   const other = want.find((s) => s.id !== want[0]!.id)!
   await chrome(`document.querySelector('[data-testid="rail-space"][data-space-id="${other.id}"]').click()`)
@@ -313,15 +313,12 @@ test('Space editor: searchable icon picker stores lucide:<name>; Automatic clear
   await chrome(`document.querySelector('[data-testid="icon-picker"] [data-icon="heart"]').click()`)
   await chrome(`[...document.querySelectorAll('[role="dialog"][aria-label="Edit Space"] button')].find((b) => b.textContent === 'Save').click()`)
   await expect.poll(async () => (await normal())[0]!.icon).toBe('lucide:heart')
-  // The rail shows circles by default; the glyph appears in the icon style.
-  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] .sb-rail-dot')`)).toBe(true)
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
+  // The rail shows the line glyph by default (SigmaOS-style); circles are the other style.
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
   await invoke('space:update', { spaceId: s0.id, icon: null })
   await expect.poll(async () => (await normal())[0]!.icon).toBeUndefined()
   // Without an icon the Space still shows a default glyph in the icon style.
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="rail-space"][data-space-id="${s0.id}"] svg.sb-glyph')`)).toBe(true)
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'circle' } } })
 })
 
 const gearOpen = async (name: string) => {
@@ -384,18 +381,18 @@ test('footer: Archive, Downloads, Help (opens Settings → Shortcuts) and Settin
   await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)
 })
 
-test('Space icon style: circle (default) · icon; no emoji anywhere', async () => {
+test('Space icon style: icon (default) · circle; no emoji anywhere', async () => {
   const all = await normal()
   // Stored Space icons are Lucide values or empty; never an emoji.
   expect(all.every((s) => !s.icon || s.icon.startsWith('lucide:'))).toBe(true)
   const count = (sel: string) => chrome<number>(`document.querySelectorAll('[data-testid="rail-space"] ${sel}').length`)
-  expect(await count('.sb-rail-dot')).toBe(all.length)
-  expect(await count('.sb-glyph')).toBe(0)
-  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
-  await expect.poll(() => count('.sb-glyph')).toBe(all.length)
+  expect(await count('.sb-glyph')).toBe(all.length)
   expect(await count('.sb-rail-dot')).toBe(0)
   await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'circle' } } })
   await expect.poll(() => count('.sb-rail-dot')).toBe(all.length)
+  expect(await count('.sb-glyph')).toBe(0)
+  await invoke('settings:set', { patch: { sidebar: { spaceIconStyle: 'icon' } } })
+  await expect.poll(() => count('.sb-glyph')).toBe(all.length)
 })
 
 test('titleDisplay "favicon-only" hides tab titles', async () => {

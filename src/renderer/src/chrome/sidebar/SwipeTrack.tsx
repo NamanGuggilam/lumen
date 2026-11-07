@@ -6,6 +6,8 @@ import { SidebarCtx, useSidebar } from './context'
 import { buildSpaceView, normalSpaces, type SpaceView } from './model'
 import { PageTree } from './PageTree'
 import { SpaceHeadRow } from './TabHeader'
+import { FavoritesGrid } from './Favorites'
+import { PERSONAL_PROFILE_ID } from '../../../../shared/profiles'
 
 /** Beyond the animation itself, how long to wait for the model to confirm a Space switch before giving up (ms). */
 const CONFIRM_MS = 1500
@@ -288,6 +290,8 @@ export function SpacePane({
     [current, ctx, snapshot, space.id],
   )
   const own = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
+  const profileOf = (id: string | null | undefined) => snapshot.spaces.find((s) => s.id === id)?.profileId ?? PERSONAL_PROFILE_ID
+  const sameProfile = profileOf(space.id) === profileOf(snapshot.activeSpaceId)
   return (
     <div
       className={current ? 'sb-cur' : 'sb-nb'}
@@ -299,6 +303,9 @@ export function SpacePane({
     >
       <SidebarCtx.Provider value={sub}>
         <SpaceHeadRow />
+        {/* Pinned (Arc-style grid) sits under the Space name. It belongs to the profile, so a neighbour from another
+            profile (whose pinned tabs are not loaded) shows none until it becomes current. */}
+        {(current || sameProfile) && <FavoritesGrid />}
         <div className={current ? 'sb-body no-drag' : 'sb-body'} {...(current ? bodyProps : {})}>
           <div className="sb-pane" data-dir={current ? dir : undefined}>
             <PageTree view={current && view ? view : own} />

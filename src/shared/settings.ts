@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 26
+export const SETTINGS_VERSION = 27
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -66,7 +66,7 @@ export const SettingsSchema = z.object({
       titleDisplay: z.enum(['full', 'truncate', 'favicon-only']).default('truncate'),
       showSpaceNames: z.boolean().default(true),
       /** Space rail: a filled colour circle (default) or the Space's monochrome Lucide glyph. No emoji anywhere. */
-      spaceIconStyle: z.enum(['circle', 'icon']).default('circle'),
+      spaceIconStyle: z.enum(['circle', 'icon']).default('icon'),
       /** Slim URL pill (lock + domain of the current tab) between the top bar and Favorites. Click opens ⌘L. */
       showUrlPill: z.boolean().default(true),
       /** Auto-hide mode: keep the narrow Space rail on screen while the tab column is hidden. */
@@ -362,6 +362,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const shortcuts = { ...((s.shortcuts as Record<string, unknown>) ?? {}) }
     if (shortcuts['tab.favorite'] === 'Shift+CmdOrCtrl+D') shortcuts['tab.favorite'] = 'CmdOrCtrl+D'
     return { ...s, shortcuts, version: 26 }
+  },
+  // v26 → v27: SigmaOS-style rail (owner's reference screenshots): Spaces show monochrome Lucide line icons on a
+  // tinted square instead of colour circles. Circles stay available in Settings.
+  26: (s) => {
+    const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
+    if (sidebar.spaceIconStyle === 'circle') sidebar.spaceIconStyle = 'icon'
+    return { ...s, sidebar, version: 27 }
   },
 }
 

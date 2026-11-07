@@ -5,12 +5,29 @@ import { useSidebar, type MenuItem } from './context'
 import { DRAG_THRESHOLD } from './dnd'
 import { inboxSpace, moveId, normalSpaces } from './model'
 import { SpaceGlyph } from './spaceIcons'
+import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
+import { formatAccelerator } from '../../settings/shortcuts'
 
 export type RailStyle = 'circle' | 'icon'
 
+/** SigmaOS-style hover label: a pill beside the rail button, pointing at it, with optional shortcut key chips. */
+export function RailTip({ label, keys }: { label: string; keys?: string[] }) {
+  return (
+    <span className="sb-tip" aria-hidden="true">
+      <span className="sb-tip-label">{label}</span>
+      {keys?.map((k, i) => (
+        <kbd key={i} className="sb-tip-kbd">
+          {k}
+        </kbd>
+      ))}
+    </span>
+  )
+}
+
 /**
- * One Space in the rail. 'circle' (default): a filled dot in the Space colour; the active one sits on a raised, tinted
- * rounded square. 'icon': the Space's monochrome Lucide glyph (guessed from its name when it has none). Presentational.
+ * One Space in the rail. 'icon' (default, SigmaOS-style): the Space's monochrome Lucide line glyph (guessed from its
+ * name when it has none); the active one sits on a rounded square tinted with the Space colour. 'circle': a filled dot
+ * in the Space colour. Presentational.
  */
 export function RailSpace({
   space,
@@ -33,7 +50,6 @@ export function RailSpace({
       role="tab"
       aria-selected={!!active}
       aria-label={label}
-      data-tip={label}
       data-space-id={space.id}
       data-testid="rail-space"
       data-style={style}
@@ -42,6 +58,7 @@ export function RailSpace({
       {...rest}
     >
       {face}
+      <RailTip label={label} />
     </button>
   )
 }
@@ -57,8 +74,9 @@ export function RailIconButton({
   ...rest
 }: { icon: ReactNode; tip: string; active?: boolean; count?: number; children?: ReactNode } & HTMLAttributes<HTMLButtonElement>) {
   return (
-    <button aria-label={tip} data-tip={tip} className={'sb-rail-btn sb-rail-icon' + (active ? ' active' : '') + (className ? ' ' + className : '')} {...rest}>
+    <button aria-label={tip} className={'sb-rail-btn sb-rail-icon' + (active ? ' active' : '') + (className ? ' ' + className : '')} {...rest}>
       {icon}
+      <RailTip label={tip} />
       {count !== undefined && count > 0 && <span className="sb-rail-badge tnum">{count}</span>}
       {children}
     </button>
@@ -69,7 +87,7 @@ export function RailIconButton({
 export function SpaceRail() {
   const { snapshot, actions, drag, openMenu, openSpaceEditor } = useSidebar()
   const { spaces, activeSpaceId, settings } = snapshot
-  const style = settings.sidebar.spaceIconStyle ?? 'circle'
+  const style = settings.sidebar.spaceIconStyle ?? 'icon'
   const list = normalSpaces(spaces)
   const inbox = inboxSpace(spaces)
   const inboxCount = inbox ? snapshot.tabs.filter((t) => t.spaceId === inbox.id && t.snoozedUntil === undefined).length : 0
@@ -167,8 +185,9 @@ export function SpaceRail() {
             onContextMenu={(e) => openMenu(e, spaceMenu(s))}
           />
         ))}
-        <button className="sb-rail-btn sb-rail-add" aria-label="New Space" data-tip="New Space" data-testid="rail-add" onClick={() => openSpaceEditor({ kind: 'create' })}>
+        <button className="sb-rail-btn sb-rail-add" aria-label="New Space" data-testid="rail-add" onClick={() => openSpaceEditor({ kind: 'create' })}>
           <IconPlus />
+          <RailTip label="New Space" keys={formatAccelerator(settings.shortcuts?.['space.new'] ?? DEFAULT_SHORTCUTS['space.new'], snapshot.platform)} />
         </button>
         {inbox && (
           <RailIconButton

@@ -1039,8 +1039,82 @@ body.sb-dragging * {
 .sb-rail-btn.insert-after::before {
   bottom: calc(var(--space-1) * -1);
 }
-/* Tooltip: the Space name (and a shortcut hint) fades in beside the button. */
-.sb-rail-btn::after {
+/*
+ * Tooltip (SigmaOS-style): a pill beside the button with a notch pointing at it, the name, then shortcut key chips.
+ * Rail buttons render it as a child (.sb-tip); anything else with data-tip gets the plain pseudo-element version.
+ */
+.sb-tip {
+  position: absolute;
+  left: calc(100% + var(--space-3));
+  top: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  font-size: var(--font-size);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(calc(var(--nudge) * -1));
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+/* The notch: a small rotated square sharing the pill's fill and hairline. */
+.sb-tip::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--space-1) * -1);
+  top: 50%;
+  width: var(--space-2);
+  height: var(--space-2);
+  background: var(--surface-raised);
+  box-shadow: -1px 1px 0 0 var(--hairline);
+  transform: translateY(-50%) rotate(45deg);
+}
+.sb-tip-label {
+  padding-right: var(--space-1);
+}
+.sb-tip-kbd {
+  display: grid;
+  place-items: center;
+  min-width: var(--space-6);
+  height: var(--space-6);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, var(--accent) var(--space-tint-strength), transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.sb-root[data-side='right'] .sb-tip {
+  left: auto;
+  right: calc(100% + var(--space-3));
+  transform: translateY(-50%) translateX(var(--nudge));
+}
+.sb-root[data-side='right'] .sb-tip::before {
+  left: auto;
+  right: calc(var(--space-1) * -1);
+  box-shadow: 1px -1px 0 0 var(--hairline);
+}
+.sb-rail-btn:hover > .sb-tip,
+.sb-rail-btn:focus-visible > .sb-tip,
+.sb-rail-btn.show-tip > .sb-tip {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+body.sb-dragging .sb-tip,
+.sb-root[data-swiping] .sb-tip {
+  display: none;
+}
+.sb-rail-btn[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
   left: calc(100% + var(--space-1));
@@ -1062,19 +1136,29 @@ body.sb-dragging * {
     opacity var(--dur) var(--ease),
     transform var(--dur) var(--ease);
 }
-.sb-root[data-side='right'] .sb-rail-btn::after {
+.sb-root[data-side='right'] .sb-rail-btn[data-tip]::after {
   left: auto;
   right: calc(100% + var(--space-1));
   transform: translateY(-50%) translateX(var(--nudge));
 }
-.sb-rail-btn:hover::after,
-.sb-rail-btn:focus-visible::after,
-.sb-rail-btn.show-tip::after {
+.sb-rail-btn[data-tip]:hover::after,
+.sb-rail-btn[data-tip]:focus-visible::after,
+.sb-rail-btn[data-tip].show-tip::after {
   opacity: 1;
   transform: translateY(-50%);
 }
 body.sb-dragging .sb-rail-btn::after {
   display: none;
+}
+
+/* SigmaOS-style icon rail: bright line glyphs with more air between them. */
+.sb-rail-btn[data-style='icon'],
+.sb-rail-add,
+.sb-rail-icon {
+  color: var(--text);
+}
+.sb-rail-stack {
+  gap: var(--space-2);
 }
 
 /* ── tab column header ──────────────────────────────────────────────── */
