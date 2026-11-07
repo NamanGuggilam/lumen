@@ -56,6 +56,8 @@ export type Control =
     }
   | { kind: 'text'; placeholder?: string; maxLength?: number; mono?: boolean }
   | { kind: 'accent' }
+  /** Optional colour: Default ('') or a hex value. */
+  | { kind: 'color' }
   | { kind: 'folder' }
   | { kind: 'list'; placeholder: string; maxItems?: number }
   | { kind: 'shortcut'; command: CommandId }
@@ -73,6 +75,7 @@ export type SectionId =
   | 'importExport'
   | 'resetAll'
   | 'shortcutsReset'
+  | 'theme'
 
 export interface Entry {
   /** Schema path ("appearance.glass.blur") for settings; "section.<id>" for blocks. */
@@ -171,7 +174,12 @@ select('appearance.glass.winMaterial', 'appearance', { label: 'Windows window ma
 segmented('appearance.density', 'appearance', { label: 'Density', description: 'Row and tile height in the sidebar.', keywords: ['compact', 'spacing', 'size'] }, { compact: 'Compact', comfortable: 'Comfortable' })
 slider('appearance.pageInset', 'appearance', { label: 'Page inset', description: 'Gap around the page card. Zero runs the page edge to edge.', keywords: ['margin', 'padding', 'card', 'gap'] }, { step: 1, format: px })
 slider('appearance.radius', 'appearance', { label: 'Corner radius', description: 'Roundness of the page card, rows and dialogs.', keywords: ['rounded', 'corners'] }, { step: 1, format: px })
+add('appearance.colors.light.background', 'appearance', { label: 'Window colour (light)', description: 'Behind the sidebar and around the page card in light mode.', keywords: ['theme', 'background', 'surface', 'color', 'editor'] }, { kind: 'color' })
+add('appearance.colors.light.surface', 'appearance', { label: 'Card colour (light)', description: 'Menus, cards and the new-tab page in light mode.', keywords: ['theme', 'surface', 'panel', 'color', 'editor'] }, { kind: 'color' })
+add('appearance.colors.dark.background', 'appearance', { label: 'Window colour (dark)', description: 'Behind the sidebar and around the page card in dark mode.', keywords: ['theme', 'background', 'surface', 'color', 'editor'] }, { kind: 'color' })
+add('appearance.colors.dark.surface', 'appearance', { label: 'Card colour (dark)', description: 'Menus, cards and the new-tab page in dark mode.', keywords: ['theme', 'surface', 'panel', 'color', 'editor'] }, { kind: 'color' })
 add('appearance.font.ui', 'appearance', { label: 'Interface font', description: 'A font installed on your computer. Falls back to the default if missing.', keywords: ['typeface', 'inter'] }, { kind: 'text', placeholder: 'Inter Variable', maxLength: 100 })
+add('appearance.font.serif', 'appearance', { label: 'Serif font', description: 'Used for calm moments like the new-tab greeting. Falls back to the default if missing.', keywords: ['typeface', 'newsreader', 'greeting'] }, { kind: 'text', placeholder: 'Newsreader Variable', maxLength: 100 })
 slider('appearance.font.size', 'appearance', { label: 'Interface text size', description: 'Base size for sidebar and settings text.', keywords: ['font size', 'zoom', 'bigger', 'smaller'] }, { step: 1, format: px })
 slider('appearance.motionScale', 'appearance', { label: 'Animation speed', description: 'Scales every animation. Left is quicker, right is slower.', keywords: ['motion', 'duration', 'speed', 'transitions'] }, {
   step: 0.05,
@@ -224,6 +232,7 @@ toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description
 // ── Privacy & security ──────────────────────────────────────────────────────
 toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })
 add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is off', description: 'A site like example.com also covers its subdomains.', keywords: ['allowlist', 'whitelist', 'exceptions', 'hostnames'] }, { kind: 'list', placeholder: 'example.com', maxItems: 500 })
+toggle('privacy.doNotTrack', 'privacy', { label: 'Ask sites not to track you', description: 'Sends Do Not Track and Global Privacy Control signals. Sites decide whether to honour them.', keywords: ['dnt', 'gpc', 'global privacy control', 'tracking', 'sell'] })
 toggle('advanced.googleSignInCompat', 'privacy', { label: 'Google sign-in compatibility', description: 'Google blocks sign-in from embedded browsers; this makes accounts.google.com see a different browser.', keywords: ['google', 'login', 'account', 'user agent', 'firefox'] })
 select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents as', description: 'Chrome matches Google Chrome exactly; Firefox is the fallback if Chrome mode is still blocked.', keywords: ['google', 'login', 'account', 'chrome', 'firefox', 'user agent'], visibleIf: (s) => s.advanced.googleSignInCompat }, {
   chrome: 'Google Chrome',
@@ -252,6 +261,7 @@ export const REGISTRY_BY_ID: ReadonlyMap<string, Entry> = new Map(REG.map((e) =>
 
 /** Blocks that are not schema values (lists from the snapshot, actions). Searchable, not part of the coverage test. */
 export const EXTRA_ENTRIES: readonly Entry[] = [
+  { id: 'section.theme', category: 'appearance', label: 'Theme', description: 'Preview your colours in light and dark, and share them as a theme file.', keywords: ['theme editor', 'preview', 'import', 'export', 'json', 'contrast', 'share'], control: { kind: 'section', section: 'theme' } },
   { id: 'section.spaces', category: 'spaces', label: 'Your Spaces', description: 'Rename, recolour, reorder or delete Spaces.', keywords: ['workspace', 'emoji', 'icon', 'colour', 'private', 'order'], control: { kind: 'section', section: 'spaces' } },
   { id: 'section.panels', category: 'rightPanel', label: 'Web panels', description: 'Sites that live in the right panel. Rename, reorder, remove or add.', keywords: ['sidebar', 'bookmark', 'add url', 'sites'], control: { kind: 'section', section: 'panels' } },
   { id: 'section.shortcutsReset', category: 'shortcuts', label: 'Reset all shortcuts', description: 'Put every shortcut back to its default.', keywords: ['restore', 'defaults', 'keybindings'], control: { kind: 'section', section: 'shortcutsReset' } },

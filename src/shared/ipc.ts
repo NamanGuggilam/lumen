@@ -83,6 +83,13 @@ export interface InvokeMap {
   'settings:export': [void, string]
   'settings:import': [{ json: string }, { ok: boolean; error?: string }]
   'settings:open': [void, void]
+  // ── Themes (Phase 5) ──
+  /** The current visual settings as a theme JSON file. */
+  'theme:export': [{ name: string }, string]
+  /** Validate a theme JSON file and apply it (only theme-owned settings change). */
+  'theme:import': [{ json: string }, { ok: boolean; error?: string; name?: string }]
+  /** Put every theme-owned setting back to its default. */
+  'theme:reset': [void, void]
   'data:clear': [{ history: boolean; cookies: boolean; cache: boolean; archive: boolean; range: 'hour' | 'day' | 'week' | 'all' }, void]
   'downloads:chooseDirectory': [void, string | null]
   'panels:list': [void, PanelDef[]]
@@ -184,6 +191,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'settings:export',
   'settings:import',
   'settings:open',
+  'theme:export',
+  'theme:import',
+  'theme:reset',
   'data:clear',
   'downloads:chooseDirectory',
   'panels:list',

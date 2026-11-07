@@ -1,5 +1,27 @@
 # Changelog
 
+## Phase 5 — Customization: theme editor, theme files, Do Not Track (2026-11-06)
+
+- **Fix: the Settings tab now updates live.** Main only ever pushed `state:update` to the chrome, overlay and panel frame, never to the `lumen://settings` tab. Changes made outside the page's own controls (menus, ⌘S, theme import, a reset) didn't show until you reopened Settings. Internal tabs now get the same read-only state push; web tabs never do. A regression test is in `settings.spec.ts`.
+- **Theme editor** (Settings → Appearance, at the top):
+  - A live preview: a miniature window in light and in dark, drawn with the real tokens, plus a WCAG AA readout (text on window, text on card, secondary on card) that turns red below 4.5:1.
+  - New colours per mode: window and card colour (light/dark), each Default or a hex value. `--bg-rgb` and `--surface-raised` are derived from them.
+  - A new **Serif font** setting (`--font-serif`), next to the interface font.
+  - Accent, radius, glass, density and fonts were already settings; the preview reflects all of them.
+  - Mechanism: `useTheme` writes a `#user-theme` stylesheet that mirrors the token selectors (`:root`/`.theme-light`, `[data-theme='dark']`/`.theme-dark`, system dark). The accent moved from an inline `:root` style into this stylesheet, so the preview cards pick it up too. Custom CSS still loads after it and wins.
+- **Theme files:** Export theme (named JSON), apply a theme from a file or paste, and Reset theme (two-step confirm).
+  - `src/shared/theme.ts` has its own zod `ThemeSchema` (`format: "lumen-theme"`, `version: 1`), built from the settings schema fields, so bounds can't drift.
+  - Applying a theme only touches theme-owned settings, never shortcuts, custom CSS, light/dark choice or behaviour.
+  - Invalid files are rejected with the offending field named, and nothing changes. New IPC: `theme:export`, `theme:import`, `theme:reset`.
+- **Do Not Track** (Privacy): `privacy.doNotTrack` sends `DNT: 1` and `Sec-GPC: 1`. The one `onBeforeSendHeaders` listener per session is re-installed when the setting changes. It watches every URL only while the setting is on; otherwise it stays scoped to accounts.google.com, as before.
+- **Settings v8** adds `appearance.colors`, `appearance.font.serif` and `privacy.doNotTrack`; the migration only bumps the version.
+- **PLAN §4 options not added, and why:**
+  - `privacy.blockTrackers`: the blocker loads one combined ads+tracking engine. Splitting it means two engines/caches, which isn't worth it while `adblock` covers both.
+  - `privacy.clearPrivateOnClose`: private Spaces already use in-memory partitions, so they're always cleared.
+  - `peek.modifier`: superseded by `peek.modifierClick` (Phase 4).
+- **Disk:** removed the 15 merged agent worktrees in `.claude/worktrees/` (~5.8 GB freed). The 15 `worktree-agent-*` branches are still there.
+- Tests: unit 540 (new `theme.test.ts`, `privacy/signals.test.ts`); e2e new `theme.spec.ts` (4), `settings.spec.ts` +1. Gallery: theme preview + optional-colour control.
+
 ## Fixes — snappier edges, expandable right panel, Google sign-in identity (2026-11-06)
 
 - **Edges react to events, not polling.** `before-mouse-event` on every view (page, chrome, overlay, panels, Peek) feeds the edge controller in the main process. Reveal and hide each run on one exact timer, and a slow poll only covers the cursor leaving the window.

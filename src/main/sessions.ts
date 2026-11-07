@@ -1,7 +1,8 @@
 import { session, type Session } from 'electron'
-import { configureSessionUserAgent, type UaPolicy } from './compat/googleSignIn'
+import { configureSessionUserAgent, installRequestHeaders, type UaPolicy } from './compat/googleSignIn'
 
-const configured = new WeakSet<Session>()
+/** Every configured session (they live for the app's lifetime). */
+const configured = new Set<Session>()
 
 let uaPolicy: UaPolicy | null = null
 /** Set once at startup (before any session is created): clean Chrome UA + Google sign-in compat. */
@@ -10,6 +11,12 @@ export function setUaPolicy(p: UaPolicy): void {
 }
 export function getUaPolicy(): UaPolicy | null {
   return uaPolicy
+}
+
+/** Re-install the request-header listener on every session (after privacy.doNotTrack changes). */
+export function refreshRequestHeaders(): void {
+  if (!uaPolicy) return
+  for (const s of configured) installRequestHeaders(s, uaPolicy)
 }
 
 /** Per-session hooks installed once per partition (ad blocker, downloads). Set at startup. */

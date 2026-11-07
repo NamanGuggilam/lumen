@@ -66,6 +66,9 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'settings:export': z.undefined(),
   'settings:import': z.object({ json: z.string().max(2_000_000) }),
   'settings:open': z.undefined(),
+  'theme:export': z.object({ name: z.string().max(60) }),
+  'theme:import': z.object({ json: z.string().max(200_000) }),
+  'theme:reset': z.undefined(),
   'data:clear': z.object({ history: z.boolean(), cookies: z.boolean(), cache: z.boolean(), archive: z.boolean(), range: z.enum(['hour', 'day', 'week', 'all']) }),
   'downloads:chooseDirectory': z.undefined(),
   'panels:list': z.undefined(),
@@ -179,6 +182,9 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'settings:export': ({ core }) => core.exportSettings(),
   'settings:import': ({ core }, p) => core.importSettings(p.json),
   'settings:open': ({ w }) => w.run('settings.open'),
+  'theme:export': ({ core }, p) => core.exportTheme(p.name),
+  'theme:import': ({ core }, p) => core.importTheme(p.json),
+  'theme:reset': ({ core }) => core.resetTheme(),
   'data:clear': async (_c, p) => {
     if (!privacy) throw new Error('privacy handlers not registered')
     await privacy.clearData(p)

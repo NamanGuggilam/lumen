@@ -57,9 +57,13 @@ function visible(entries: readonly Entry[], settings: Settings): Entry[] {
   return entries.filter((e) => !e.visibleIf || e.visibleIf(settings))
 }
 
+/** Blocks that lead their category (the theme preview heads Appearance). */
+const LEADING: Partial<Record<CategoryId, string>> = { shortcuts: 'section.shortcutsReset', appearance: 'section.theme' }
+
 function orderFor(category: CategoryId, entries: Entry[]): Entry[] {
-  if (category !== 'shortcuts') return entries
-  return [...entries.filter((e) => e.id === 'section.shortcutsReset'), ...entries.filter((e) => e.id !== 'section.shortcutsReset')]
+  const lead = LEADING[category]
+  if (!lead) return entries
+  return [...entries.filter((e) => e.id === lead), ...entries.filter((e) => e.id !== lead)]
 }
 
 export function SettingsApp() {

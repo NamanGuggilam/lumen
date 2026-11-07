@@ -138,7 +138,7 @@
 
   /* ── type ──────────────────────────────────────────────────────── */
   --font-ui: var(--user-font, 'Inter Variable'), 'Inter', -apple-system, 'Segoe UI', sans-serif;
-  --font-serif: 'Newsreader Variable', 'Newsreader', 'Source Serif 4', Georgia, serif;
+  --font-serif: var(--user-font-serif, 'Newsreader Variable'), 'Newsreader Variable', 'Newsreader', 'Source Serif 4', Georgia, serif;
   --font-size: var(--user-font-size, 13px);
   --font-size-sm: 12px;
   --font-size-xs: 11px;

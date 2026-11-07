@@ -1,5 +1,6 @@
 import type { Session, WebContents } from 'electron'
 import type { UaDataPayload } from '../../shared/googleIdentity'
+import { withPrivacySignals } from '../privacy/signals'
 import { rewriteRequestHeaders, userAgentFor, type GoogleSignInMode } from './userAgent'
 
 export interface UaPolicy {
@@ -12,6 +13,8 @@ export interface UaPolicy {
   mode: () => GoogleSignInMode
   /** Real Chrome client hints (this build's Chromium), shared by headers and the JS side. */
   hints: UaDataPayload
+  /** settings.privacy.doNotTrack, read live (see refreshRequestHeaders). */
+  doNotTrack: () => boolean
 }
 
 /**
@@ -22,18 +25,38 @@ export interface UaPolicy {
  */
 export function configureSessionUserAgent(s: Session, p: UaPolicy): void {
   s.setUserAgent(p.chromeUA)
-  s.webRequest.onBeforeSendHeaders({ urls: ['*://accounts.google.com/*'] }, (details, callback) => {
-    callback({
-      requestHeaders: rewriteRequestHeaders(details.requestHeaders, {
-        url: details.url,
-        compat: p.compat(),
-        platform: p.platform,
-        mode: p.mode(),
-        hints: p.hints,
-        chromeUA: p.chromeUA,
-      }),
-    })
+  installRequestHeaders(s, p)
+}
+
+/**
+ * The one onBeforeSendHeaders listener per session (a new call replaces the old one).
+ * Normally it only watches Google's sign-in host; with Do Not Track on it watches every URL
+ * so it can add DNT / Sec-GPC. Call again when privacy.doNotTrack changes.
+ */
+export function installRequestHeaders(s: Session, p: UaPolicy): void {
+  const dnt = p.doNotTrack()
+  s.webRequest.onBeforeSendHeaders({ urls: dnt ? ['<all_urls>'] : ['*://accounts.google.com/*'] }, (details, callback) => {
+    // Same set the narrow filter used to match, so Google handling is unchanged with DNT on.
+    const headers = onGoogleSignInHost(details.url)
+      ? rewriteRequestHeaders(details.requestHeaders, {
+          url: details.url,
+          compat: p.compat(),
+          platform: p.platform,
+          mode: p.mode(),
+          hints: p.hints,
+          chromeUA: p.chromeUA,
+        })
+      : details.requestHeaders
+    callback({ requestHeaders: withPrivacySignals(headers, p.doNotTrack()) })
   })
+}
+
+function onGoogleSignInHost(url: string): boolean {
+  try {
+    return new URL(url).hostname === 'accounts.google.com'
+  } catch {
+    return false
+  }
 }
 
 /**

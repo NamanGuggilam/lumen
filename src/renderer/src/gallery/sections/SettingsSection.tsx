@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { SPACE_PALETTE } from '../../../../shared/model'
 import { ColorSwatches, FolderRow, Keys, ListEditor, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
 import { ShortcutRecorder } from '../../settings/controls'
+import { ThemePreview } from '../../settings/ThemePreview'
 import '../../settings/controls.css'
 import '../../settings/settings.css'
 
@@ -25,6 +26,7 @@ export function SettingsSection() {
   const [blur, setBlur] = useState<number | null>(24)
   const [sleep, setSleep] = useState<number | null>(null)
   const [accent, setAccent] = useState('')
+  const [surface, setSurface] = useState('')
   const [text, setText] = useState('Naman')
   const [folder, setFolder] = useState('/Users/you/Downloads')
   const [accel, setAccel] = useState('Alt+CmdOrCtrl+S')
@@ -67,6 +69,16 @@ export function SettingsSection() {
       </Demo>
       <Demo label="Keycaps" hint="Display only.">
         <Keys accelerator="Alt+Shift+CmdOrCtrl+Down" platform={platform} />
+      </Demo>
+      <div className="st-row st-row-stack">
+        <div className="st-row-text">
+          <div className="st-label">Theme preview</div>
+          <div className="st-desc">Light and dark miniatures with the AA contrast readout.</div>
+        </div>
+        <ThemePreview stamp="gallery" />
+      </div>
+      <Demo label="Optional colour" hint="Default or a hex value (window and card colours).">
+        <ColorSwatches value={surface} colors={[]} label="Window colour" defaultLabel="Default" onChange={setSurface} />
       </Demo>
       <div className="st-row st-row-stack">
         <div className="st-row-text">

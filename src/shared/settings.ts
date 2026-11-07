@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 7
+export const SETTINGS_VERSION = 8
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -17,7 +17,19 @@ export const SettingsSchema = z.object({
       /** Empty = the theme's own accent (terracotta, tuned per light/dark). */
       accent: z.union([hex, z.literal('')]).default(''),
       font: z
-        .object({ ui: z.string().default('Inter Variable'), size: z.number().min(10).max(20).default(13) })
+        .object({
+          ui: z.string().default('Inter Variable'),
+          /** Serif for calm moments (greeting, empty states). */
+          serif: z.string().max(100).default('Newsreader Variable'),
+          size: z.number().min(10).max(20).default(13),
+        })
+        .prefault({}),
+      /** Theme editor surface colours per mode. '' = the built-in warm neutrals. */
+      colors: z
+        .object({
+          light: z.object({ background: z.union([hex, z.literal('')]).default(''), surface: z.union([hex, z.literal('')]).default('') }).prefault({}),
+          dark: z.object({ background: z.union([hex, z.literal('')]).default(''), surface: z.union([hex, z.literal('')]).default('') }).prefault({}),
+        })
         .prefault({}),
       /** Page-card corner radius; rows (−2) and dialogs (+4) derive from it. */
       radius: z.number().min(0).max(24).default(10),
@@ -146,6 +158,8 @@ export const SettingsSchema = z.object({
       adblock: z.boolean().default(true),
       /** Hostnames where blocking is off (e.g. "example.com" also covers its subdomains). */
       adblockExceptions: z.array(z.string().max(253)).max(500).default([]),
+      /** Ask sites not to track or sell your data: sends `DNT: 1` and `Sec-GPC: 1` on every request. */
+      doNotTrack: z.boolean().default(false),
     })
     .prefault({}),
   downloads: z
@@ -212,6 +226,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (edges.hideDelayMs === 300) edges.hideDelayMs = 150
     return { ...s, edges, version: 7 }
   },
+  // v7 → v8 (Phase 5): adds appearance.colors, appearance.font.serif, privacy.doNotTrack (defaults fill them in).
+  7: (s) => ({ ...s, version: 8 }),
 }
 
 /**

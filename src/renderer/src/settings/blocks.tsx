@@ -7,6 +7,7 @@ import { IconCopy, IconDown, IconLock, IconPlus, IconTrash, IconUp } from '../ic
 import { ColorSwatches, TextField, Segmented, useFlash } from './controls'
 import { changedShortcuts, resetSetting, useAsync } from './EntryControl'
 import type { SectionId } from './registry'
+import { ThemePreview } from './ThemePreview'
 
 const api = () => window.browserAPI
 
@@ -332,6 +333,93 @@ export function ImportExportBlock() {
   )
 }
 
+/** Theme editor: live light + dark preview with contrast readout, export, import and reset. */
+export function ThemeBlock({ settings }: { settings: Settings }) {
+  const a = settings.appearance
+  const stamp = JSON.stringify([a.colors, a.accent, a.radius, a.font, a.theme])
+  const [name, setName] = useState('My theme')
+  const [exported, setExported] = useState<string | null>(null)
+  const [incoming, setIncoming] = useState('')
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [copied, flash] = useFlash()
+  const file = useRef<HTMLInputElement>(null)
+
+  const doExport = async () => setExported(await api().invoke('theme:export', { name }))
+  const copy = async () => {
+    if (!exported) return
+    try {
+      await api().invoke('clipboard:writeText', { text: exported })
+      flash()
+    } catch {
+      /* ignore */
+    }
+  }
+  const doImport = async () => {
+    const r = await api().invoke('theme:import', { json: incoming })
+    setResult(r.ok ? { ok: true, text: `Applied “${r.name ?? 'theme'}”.` } : { ok: false, text: r.error ?? 'That theme could not be applied.' })
+    if (r.ok) setIncoming('')
+  }
+  const readFile = (f: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      setIncoming(String(reader.result ?? ''))
+      setResult(null)
+    }
+    reader.onerror = () => setResult({ ok: false, text: 'That file could not be read.' })
+    reader.readAsText(f)
+  }
+  return (
+    <div className="st-theme">
+      <ThemePreview stamp={stamp} />
+      <span className="st-dim">Accent, window and card colours, radius, glass and fonts below all change this preview as you edit them.</span>
+      <div className="st-ie">
+        <div className="st-actions">
+          <TextField value={name} label="Theme name" placeholder="My theme" maxLength={60} onChange={setName} />
+          <button type="button" className="btn btn-secondary st-small" onClick={() => void doExport()}>
+            Export theme
+          </button>
+          {exported && (
+            <button type="button" className="btn btn-ghost st-small" onClick={() => void copy()}>
+              <IconCopy />
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          )}
+        </div>
+        {exported && <textarea className="input st-css" readOnly value={exported} rows={8} aria-label="Exported theme JSON" onFocus={(e) => e.currentTarget.select()} />}
+        <div className="st-actions">
+          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} />
+          <button type="button" className="btn btn-secondary st-small" onClick={() => file.current?.click()}>
+            Choose a theme file…
+          </button>
+          <span className="st-dim">or paste theme JSON below</span>
+        </div>
+        <textarea
+          className="input st-css"
+          value={incoming}
+          rows={4}
+          placeholder='{ "format": "lumen-theme", … }'
+          aria-label="Theme JSON to import"
+          onChange={(e) => {
+            setIncoming(e.target.value)
+            setResult(null)
+          }}
+        />
+        <div className="st-actions">
+          <button type="button" className="btn btn-primary st-small" disabled={!incoming.trim()} onClick={() => void doImport()}>
+            Apply theme
+          </button>
+          <ConfirmButton label="Reset theme…" prompt="Put colours, radius, glass and fonts back to the defaults?" confirmLabel="Reset theme" onConfirm={() => void api().invoke('theme:reset')} />
+          {result && (
+            <span className={`st-note${result.ok ? '' : ' st-note-error'}`} role={result.ok ? 'status' : 'alert'}>
+              {result.text}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function ResetAllBlock() {
   return (
     <ConfirmButton label="Reset all settings…" prompt="Return every setting to its default?" confirmLabel="Reset all" onConfirm={() => resetSetting()} />
@@ -366,5 +454,7 @@ export function SectionBlock({ section, settings, spaces, panels }: { section: S
       return <ResetAllBlock />
     case 'shortcutsReset':
       return <ShortcutsResetBlock settings={settings} />
+    case 'theme':
+      return <ThemeBlock settings={settings} />
   }
 }

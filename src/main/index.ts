@@ -6,7 +6,7 @@ import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent } from './compat/userAgent'
 import { chromeHints } from './compat/clientHints'
 import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, listPermissions } from './privacy'
-import { getSession, setSessionHooks, setUaPolicy } from './sessions'
+import { getSession, refreshRequestHeaders, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
@@ -21,6 +21,7 @@ setUaPolicy({
   compat: () => core?.settings.advanced.googleSignInCompat ?? true,
   platform: process.platform,
   mode: () => core?.settings.advanced.googleSignInMode ?? 'chrome',
+  doNotTrack: () => core?.settings.privacy.doNotTrack ?? false,
   hints: chromeHints({
     chromeVersion: process.versions.chrome,
     platform: process.platform,
@@ -138,6 +139,7 @@ void app.whenReady().then(async () => {
       applyShortcuts()
     blocker?.setEnabled(next.privacy.adblock)
     blocker?.setExceptions(next.privacy.adblockExceptions)
+    if (next.privacy.doNotTrack !== prev.privacy.doNotTrack) refreshRequestHeaders()
   })
 
   registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows, {

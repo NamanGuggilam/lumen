@@ -314,3 +314,140 @@
   align-items: flex-end;
   gap: var(--space-1);
 }
+
+/* ── Theme editor preview (Phase 5). Each window carries .theme-light/.theme-dark, so it
+   draws with that mode's real tokens, user colours included. ─────────────────────────── */
+.st-theme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+}
+.tp-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 4), 1fr));
+  gap: var(--space-4);
+  width: 100%;
+}
+.tp-window {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+}
+.tp-frame {
+  display: flex;
+  color: var(--text);
+  gap: var(--space-2);
+  height: calc(var(--space-16) * 2.5);
+  padding: var(--space-2);
+  border-radius: var(--radius-dialog);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+.tp-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 34%;
+  padding-top: var(--space-2);
+}
+.tp-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-row);
+}
+.tp-row-active {
+  background: var(--active-row);
+  box-shadow: var(--shadow-row);
+}
+.tp-marker {
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.tp-fav {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-favicon);
+  background: var(--hairline-strong);
+}
+.tp-line {
+  flex: 1;
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--text-tertiary);
+  opacity: 0.5;
+}
+.tp-line-short {
+  flex: 0.6;
+}
+.tp-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.tp-greeting {
+  font-size: var(--font-size-lg);
+  color: var(--text);
+}
+.tp-body {
+  font-size: var(--font-size-sm);
+  color: var(--text);
+}
+.tp-secondary {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+.tp-button {
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  line-height: var(--space-6);
+  border-radius: var(--radius-row);
+  background: var(--accent-text);
+  color: var(--on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+}
+.tp-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+.tp-mode {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.tp-ratio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.tp-ratio svg {
+  width: var(--font-size-sm);
+  height: var(--font-size-sm);
+}
+.tp-ratio-low {
+  color: var(--danger);
+}

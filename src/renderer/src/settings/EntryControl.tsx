@@ -88,6 +88,8 @@ export function EntryControl({ entry, settings, platform }: { entry: Entry; sett
     }
     case 'accent':
       return <ColorSwatches value={String(value ?? '')} colors={ACCENT_COLORS} label={label} defaultLabel="Default" onChange={(v) => setSetting(path, v)} />
+    case 'color':
+      return <ColorSwatches value={String(value ?? '')} colors={[]} label={label} defaultLabel="Default" onChange={(v) => setSetting(path, v)} />
     case 'folder':
       return (
         <FolderRow

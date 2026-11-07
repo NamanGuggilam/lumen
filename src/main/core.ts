@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
 import { DEFAULT_SETTINGS, loadSettings, mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
+import { defaultThemePatch, parseTheme, themeFromSettings, themeToPatch } from '../shared/theme'
 import { openDatabase, type Db } from './db'
 import {
   adjustForClosedTime,
@@ -297,6 +298,22 @@ export class AppCore {
     } catch {
       return { ok: false, error: 'That file is not valid JSON.' }
     }
+  }
+
+  exportTheme(name: string): string {
+    return JSON.stringify(themeFromSettings(this.settings, name), null, 2)
+  }
+
+  /** Apply a theme file. Validated against ThemeSchema; nothing changes when it is invalid. */
+  importTheme(json: string): { ok: boolean; error?: string; name?: string } {
+    const r = parseTheme(json)
+    if (!r.ok) return { ok: false, error: r.error }
+    this.setSettings(themeToPatch(r.theme))
+    return { ok: true, name: r.theme.name }
+  }
+
+  resetTheme(): void {
+    this.setSettings(defaultThemePatch())
   }
 
   private replaceSettings(next: Settings): void {
