@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, loadSettings, mergeSettings, SETTINGS_VERSION } from '../../src/shared/settings'
-import { contrastRatio, defaultThemePatch, parseTheme, THEME_FORMAT, THEME_VERSION, themeColorCss, themeFromSettings, themeToPatch } from '../../src/shared/theme'
+import { contrastIssues, contrastRatio, defaultThemePatch, parseTheme, THEME_FORMAT, THEME_VERSION, themeColorCss, themeFromSettings, themeToPatch } from '../../src/shared/theme'
 
 const custom = mergeSettings(DEFAULT_SETTINGS, {
   appearance: {
@@ -88,10 +88,10 @@ describe('themeColorCss', () => {
   })
   it('mirrors the token selectors and derives --bg-rgb', () => {
     const css = themeColorCss(custom.appearance.colors, '#5B7F6A')
-    expect(css).toContain(':root,\n.theme-light {')
+    expect(css).toContain(':root,\n.theme-light:not(.tokens-base) {')
     expect(css).toContain('--bg: #eef0ea;')
     expect(css).toContain('--bg-rgb: 238 240 234;')
-    expect(css).toContain(":root[data-theme='dark'],\n.theme-dark {")
+    expect(css).toContain(":root[data-theme='dark'],\n.theme-dark:not(.tokens-base) {")
     expect(css).toContain("@media (prefers-color-scheme: dark) {\n:root:not([data-theme='light'])")
     expect(css).toContain('--surface: #202421;')
     expect(css).toContain('--accent: #5b7f6a;')
@@ -119,5 +119,24 @@ describe('contrastRatio', () => {
   })
   it('is null for non-hex input', () => {
     expect(contrastRatio('red', '#fff')).toBeNull()
+  })
+})
+
+describe('contrastIssues', () => {
+  const base = {
+    light: { bg: '#f5f4ef', surface: '#ffffff', text: '#1f1e1c', textSecondary: '#6b6862' },
+    dark: { bg: '#1c1b19', surface: '#262522', text: '#eceae4', textSecondary: '#a8a49b' },
+  }
+  it('built-in colours pass', () => {
+    expect(contrastIssues(DEFAULT_SETTINGS.appearance.colors, base)).toEqual([])
+  })
+  it('flags a dark light-mode window and names the pair', () => {
+    const issues = contrastIssues({ ...DEFAULT_SETTINGS.appearance.colors, light: { background: '#333333', surface: '' } }, base)
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatch(/^Light: text on window \(\d\.\d:1\)$/)
+  })
+  it('checks card colour against both text tokens', () => {
+    const issues = contrastIssues({ ...DEFAULT_SETTINGS.appearance.colors, dark: { background: '', surface: '#8a8a8a' } }, base)
+    expect(issues.map((i) => i.split(' (')[0])).toEqual(['Dark: text on card', 'Dark: secondary text on card'])
   })
 })

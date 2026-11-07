@@ -8,6 +8,8 @@ import { ColorSwatches, TextField, Segmented, useFlash } from './controls'
 import { changedShortcuts, resetSetting, useAsync } from './EntryControl'
 import type { SectionId } from './registry'
 import { ThemePreview } from './ThemePreview'
+import { ContrastConfirm, useContrastGuard } from './contrastGuard'
+import { parseTheme } from '../../../shared/theme'
 
 const api = () => window.browserAPI
 
@@ -354,6 +356,13 @@ export function ThemeBlock({ settings }: { settings: Settings }) {
       /* ignore */
     }
   }
+  const contrast = useContrastGuard()
+  const tryImport = () => {
+    const parsed = parseTheme(incoming)
+    // Invalid files go straight to main, which reports the error; valid ones are contrast-checked first.
+    if (parsed.ok) contrast.guard(parsed.theme.colors, () => void doImport())
+    else void doImport()
+  }
   const doImport = async () => {
     const r = await api().invoke('theme:import', { json: incoming })
     setResult(r.ok ? { ok: true, text: `Applied “${r.name ?? 'theme'}”.` } : { ok: false, text: r.error ?? 'That theme could not be applied.' })
@@ -405,7 +414,7 @@ export function ThemeBlock({ settings }: { settings: Settings }) {
           }}
         />
         <div className="st-actions">
-          <button type="button" className="btn btn-primary st-small" disabled={!incoming.trim()} onClick={() => void doImport()}>
+          <button type="button" className="btn btn-primary st-small" disabled={!incoming.trim()} onClick={tryImport}>
             Apply theme
           </button>
           <ConfirmButton label="Reset theme…" prompt="Put colours, radius, glass and fonts back to the defaults?" confirmLabel="Reset theme" onConfirm={() => void api().invoke('theme:reset')} />
@@ -415,6 +424,7 @@ export function ThemeBlock({ settings }: { settings: Settings }) {
             </span>
           )}
         </div>
+        {contrast.pending && <ContrastConfirm issues={contrast.pending.issues} confirmLabel="Apply anyway" onConfirm={contrast.confirm} onCancel={contrast.cancel} />}
       </div>
     </div>
   )

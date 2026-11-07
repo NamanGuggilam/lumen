@@ -4,6 +4,7 @@ import { DEFAULT_SHORTCUTS, type CommandId } from '../../../shared/commands'
 import type { Settings } from '../../../shared/settings'
 import { ColorSwatches, FolderRow, ListEditor, Segmented, Select, Slider, TextField, Toggle } from './controls'
 import { CSS_DEBOUNCE_MS } from './constants'
+import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { useDraft } from './hooks'
 import { buildPatch, getAt } from './patch'
 import type { Entry } from './registry'
@@ -43,6 +44,33 @@ export function CssEditor({ value, onChange }: { value: string; onChange: (v: st
           Reset
         </button>
       </div>
+    </div>
+  )
+}
+
+/** Window/card colour: a choice that drops text below AA asks "Save anyway?" first. */
+function GuardedColor({ path, value, label, settings }: { path: string; value: string; label: string; settings: Settings }) {
+  const g = useContrastGuard()
+  // Bumped on Cancel so the hex field drops the rejected text and shows the saved value again.
+  const [field, setField] = useState(0)
+  const [, , mode, key] = path.split('.') as [string, string, 'light' | 'dark', 'background' | 'surface']
+  const choose = (v: string) => {
+    const colors = { ...settings.appearance.colors, [mode]: { ...settings.appearance.colors[mode], [key]: v } }
+    g.guard(colors, () => setSetting(path, v))
+  }
+  return (
+    <div className="st-text-wrap">
+      <ColorSwatches key={field} value={value} colors={[]} label={label} defaultLabel="Default" onChange={choose} />
+      {g.pending && (
+        <ContrastConfirm
+          issues={g.pending.issues}
+          onConfirm={g.confirm}
+          onCancel={() => {
+            g.cancel()
+            setField((n) => n + 1)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -89,7 +117,7 @@ export function EntryControl({ entry, settings, platform }: { entry: Entry; sett
     case 'accent':
       return <ColorSwatches value={String(value ?? '')} colors={ACCENT_COLORS} label={label} defaultLabel="Default" onChange={(v) => setSetting(path, v)} />
     case 'color':
-      return <ColorSwatches value={String(value ?? '')} colors={[]} label={label} defaultLabel="Default" onChange={(v) => setSetting(path, v)} />
+      return <GuardedColor path={path} value={String(value ?? '')} label={label} settings={settings} />
     case 'folder':
       return (
         <FolderRow

@@ -3,6 +3,7 @@ import { SPACE_PALETTE } from '../../../../shared/model'
 import { ColorSwatches, FolderRow, Keys, ListEditor, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
 import { ShortcutRecorder } from '../../settings/controls'
 import { ThemePreview } from '../../settings/ThemePreview'
+import { ContrastConfirm } from '../../settings/contrastGuard'
 import '../../settings/controls.css'
 import '../../settings/settings.css'
 
@@ -76,6 +77,13 @@ export function SettingsSection() {
           <div className="st-desc">Light and dark miniatures with the AA contrast readout.</div>
         </div>
         <ThemePreview stamp="gallery" />
+      </div>
+      <div className="st-row st-row-stack">
+        <div className="st-row-text">
+          <div className="st-label">Contrast confirm</div>
+          <div className="st-desc">Shown before a colour that drops text below AA is saved.</div>
+        </div>
+        <ContrastConfirm issues={['Light: text on window (3.1:1)']} onConfirm={() => {}} onCancel={() => {}} />
       </div>
       <Demo label="Optional colour" hint="Default or a hex value (window and card colours).">
         <ColorSwatches value={surface} colors={[]} label="Window colour" defaultLabel="Default" onChange={setSurface} />

@@ -79,6 +79,31 @@ test('export → reset → import round-trips the theme', async () => {
   expect(await ev<string>('(w, core) => core.settings.appearance.accent')).toBe('#5b7f6a') // unchanged
 })
 
+test('a colour that fails AA asks "Save anyway?" before saving', async () => {
+  const typeHex = (v: string) =>
+    inSettings(`(() => {
+      const el = document.querySelector('[aria-label="Window colour (light) hex value"]')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(v)})
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+  const prompt = () => inSettings<number>(`document.querySelectorAll('.st-contrast').length`)
+  await typeHex('#333333')
+  await expect.poll(prompt).toBe(1)
+  expect(await inSettings<string>(`document.querySelector('.st-contrast').innerText`)).toContain('Some text may be hard to read. Save anyway?')
+  expect(await ev<string>('(w, core) => core.settings.appearance.colors.light.background')).toBe('') // not saved yet
+  await inSettings(`[...document.querySelectorAll('.st-contrast button')].find((b) => b.textContent === 'Cancel').click()`)
+  await expect.poll(prompt).toBe(0)
+  expect(await ev<string>('(w, core) => core.settings.appearance.colors.light.background')).toBe('')
+  await typeHex('#333333')
+  await expect.poll(prompt).toBe(1)
+  await inSettings(`[...document.querySelectorAll('.st-contrast button')].find((b) => b.textContent === 'Save anyway').click()`)
+  await expect.poll(() => ev<string>('(w, core) => core.settings.appearance.colors.light.background')).toBe('#333333')
+  // A passing colour saves straight away.
+  await typeHex('#f0efe8')
+  await expect.poll(() => ev<string>('(w, core) => core.settings.appearance.colors.light.background')).toBe('#f0efe8')
+  expect(await prompt()).toBe(0)
+})
+
 test('Do Not Track: off sends nothing, on sends DNT + Sec-GPC, off again stops', async () => {
   const load = async () => {
     seen.length = 0

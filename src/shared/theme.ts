@@ -145,10 +145,47 @@ export function themeColorCss(c: ThemeColors, accent = ''): string {
   const dark = modeDecls(c.dark, 'dark', accent)
   const block = (sel: string, decls: string[]) => `${sel} {\n  ${decls.join('\n  ')}\n}`
   const parts: string[] = []
-  if (light.length) parts.push(block(":root,\n.theme-light", light))
+  // `.tokens-base` opts an element out, so the editor can read the built-in tokens (see contrastIssues).
+  if (light.length) parts.push(block(":root,\n.theme-light:not(.tokens-base)", light))
   if (dark.length) {
-    parts.push(block(":root[data-theme='dark'],\n.theme-dark", dark))
+    parts.push(block(":root[data-theme='dark'],\n.theme-dark:not(.tokens-base)", dark))
     parts.push(`@media (prefers-color-scheme: dark) {\n${block(":root:not([data-theme='light'])", dark)}\n}`)
   }
   return parts.join('\n')
+}
+
+/** Built-in token values for one mode (read from a `.theme-<mode>.tokens-base` element). */
+export interface BaseTokens {
+  bg: string
+  surface: string
+  text: string
+  textSecondary: string
+}
+
+/** WCAG AA for body text. */
+export const AA_RATIO = 4.5
+
+/**
+ * Which text/background pairs fall below AA if these colours were applied. Text tokens are
+ * never themed, so only the user's window/card colours (or the built-ins) vary. Same pairs
+ * as the preview readout.
+ */
+export function contrastIssues(c: ThemeColors, base: Record<ThemeMode, BaseTokens>): string[] {
+  const out: string[] = []
+  for (const mode of ['light', 'dark'] as const) {
+    const b = base[mode]
+    const bg = c[mode].background || b.bg
+    const surface = c[mode].surface || b.surface
+    const name = mode === 'light' ? 'Light' : 'Dark'
+    const pairs: [string, string, string][] = [
+      ['text on window', b.text, bg],
+      ['text on card', b.text, surface],
+      ['secondary text on card', b.textSecondary, surface],
+    ]
+    for (const [label, fg, back] of pairs) {
+      const r = contrastRatio(fg, back)
+      if (r !== null && r < AA_RATIO) out.push(`${name}: ${label} (${r.toFixed(1)}:1)`)
+    }
+  }
+  return out
 }
