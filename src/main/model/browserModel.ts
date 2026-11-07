@@ -657,7 +657,11 @@ export class BrowserModel {
   // ---------------------------------------------------------------- tabs
 
   /** A new child goes first among its siblings; a new top-level tab goes per `tabs.newTabPosition`. */
-  createTab(input: { spaceId?: ID; url: string; parentId?: ID; activate?: boolean; intoFolder?: boolean }): Tab {
+  /**
+   * `afterId`: with `parentId`, place the new subpage right after this sibling (a link opened from a subpage lands
+   * just below it); otherwise subpages go first, directly under their parent.
+   */
+  createTab(input: { spaceId?: ID; url: string; parentId?: ID; afterId?: ID; activate?: boolean; intoFolder?: boolean }): Tab {
     let spaceId = input.spaceId ?? this._activeSpaceId
     let parentId: ID | null = null
     if (input.parentId) {
@@ -690,8 +694,10 @@ export class BrowserModel {
     // SigmaOS-style folders: while a folder is "current" in this Space (just created, opened, or holding the tab
     // you're on), new tabs go into it.
     const into = !parentId && input.intoFolder !== false ? this.currentFolder(spaceId) : null
-    if (parentId) this.placeTab(tab, { kind: 'children', parentId }, 0)
-    else if (into) {
+    if (parentId) {
+      const after = input.afterId ? this._tabs.get(input.afterId) : undefined
+      this.placeTab(tab, { kind: 'children', parentId }, after && after.parentId === parentId ? after.order + 1 : 0)
+    } else if (into) {
       tab.folderId = into
       this.placeTab(tab, { kind: 'folder', folderId: into }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
     } else this.placeTab(tab, { kind: 'top', spaceId }, atTop ? 0 : Number.MAX_SAFE_INTEGER)

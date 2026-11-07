@@ -207,13 +207,14 @@ export class BrowserWindowController {
       onTitle: (id, url, title) => !core.isPrivateTab(id) && core.updateHistoryTitle(url, title),
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
-        // ⌘-click (Chromium: background-tab) nests the link under its tab as a subpage, one level deep.
-        // Locked tabs can have subpages too (they stay unlocked).
-        if (disposition === 'background-tab' && core.settings.sidebar.subpagesOnCmdClick && opener && opener.snoozedUntil === undefined) {
-          core.model.createTab({ url, parentId: opener.parentId ?? opener.id, activate: false })
-          return
+        const activate = disposition !== 'background-tab'
+        // SigmaOS-style: a page opened from another page (click, ⌘-click, window.open) is its subpage, right below it
+        // and so in its folder. One level deep: from a subpage it lands just after it under the same parent.
+        if (core.settings.sidebar.subpagesOnCmdClick && opener) {
+          const child = this.openAsSubpage(opener, url, activate)
+          if (child) return
         }
-        core.model.createTab({ spaceId: opener?.spaceId, url, activate: disposition !== 'background-tab' })
+        core.model.createTab({ spaceId: opener?.spaceId, url, activate })
       },
       // ⇧+click a link → open it beside the current page.
       onOpenInSplit: (openerId, url) => {
@@ -2120,7 +2121,7 @@ export class BrowserWindowController {
       e.view.destroy()
       return
     }
-    const tab = m.createTab({ spaceId: opener.spaceId, url: e.url, activate: false })
+    const tab = this.openAsSubpage(opener, e.url, false) ?? m.createTab({ spaceId: opener.spaceId, url: e.url, activate: false })
     if (!opener.pinned) this.tryModel(() => m.moveTab(tab.id, { parentId: opener.parentId ?? null, index: opener.order + 1 }))
     if (e.title) m.updateTabMeta(tab.id, { title: e.title, ...(e.faviconUrl ? { faviconUrl: e.faviconUrl } : {}) })
     // Bookkeeping before the view exists, exactly like a lazy restore.
@@ -2129,6 +2130,24 @@ export class BrowserWindowController {
     this.views.adopt(m.getTab(tab.id)!, e.partition, e.view.view)
     if (e.target === 'split') this.openSplit(opener.id, tab.id, 'right')
     else m.activateTab(tab.id)
+  }
+
+  /**
+   * Create a tab opened BY `opener` as its subpage (below it, inside its folder). Null when the opener can't hold
+   * subpages (snoozed, a Pinned tile's tab, the Inbox): the caller makes a normal tab instead.
+   */
+  openAsSubpage(opener: Tab, url: string, activate: boolean): Tab | null {
+    const m = this.core.model
+    if (opener.snoozedUntil !== undefined || opener.favoriteId) return null
+    const space = m.getSpace(opener.spaceId)
+    if (!space || space.kind === 'inbox') return null
+    const parentId = opener.parentId ?? opener.id
+    try {
+      return m.createTab({ url, parentId, afterId: opener.parentId ? opener.id : undefined, activate })
+    } catch (e) {
+      if (e instanceof ModelError) return null
+      throw e
+    }
   }
 
   windowControl(action: 'minimize' | 'maximize' | 'close'): void {

@@ -334,3 +334,16 @@ describe('folders: new tabs go into the current folder (SigmaOS-style)', () => {
     void f
   })
 })
+
+describe('subpages opened from a page', () => {
+  it('a subpage goes first under its parent; afterId puts it right after that sibling', () => {
+    const { model, space, ids } = setup(2)
+    const p = ids[0]!
+    const a = model.createTab({ url: 'https://a.test/', parentId: p, activate: false })
+    const b = model.createTab({ url: 'https://b.test/', parentId: p, activate: false }) // first: directly under p
+    const c = model.createTab({ url: 'https://c.test/', parentId: p, afterId: b.id, activate: false })
+    const kids = model.openTabs.filter((t) => t.parentId === p).sort((x, y) => x.order - y.order).map((t) => t.id)
+    expect(kids).toEqual([b.id, c.id, a.id])
+    void space
+  })
+})

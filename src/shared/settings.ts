@@ -72,6 +72,7 @@ export const SettingsSchema = z.object({
       /** Auto-hide mode: keep the narrow Space rail on screen while the tab column is hidden. */
       keepRailVisible: z.boolean().default(false),
       /** ⌘-click a link opens it as a subpage nested under its tab (one level, collapsible). */
+      /** Tabs a page opens (click, ⌘-click, window.open) become its subpages (name kept from when it was ⌘-click only). */
       subpagesOnCmdClick: z.boolean().default(true),
     })
     .prefault({}),
