@@ -11,7 +11,7 @@ const COPY: Record<OnboardingStep, { title: string; subtitle: string }> = {
   name: { title: 'Welcome to Lumen', subtitle: 'What should we call you? It shows in your greeting.' },
   import: { title: 'Bring your things over', subtitle: 'Import bookmarks and history from your browser so ⌘T finds them.' },
   spaces: { title: 'Your Spaces', subtitle: 'Rename, recolour, remove or add. You can change these any time.' },
-  music: { title: 'Pick your music', subtitle: 'The Music panel opens this service.' },
+  music: { title: 'Pick your music', subtitle: 'Choose one or more. Each gets its own panel on the right.' },
   browser: { title: 'Make Lumen your default?', subtitle: 'Optional. You can change it later in your system settings.' },
 }
 
@@ -144,7 +144,7 @@ export function OnboardingApp() {
             />
           )}
           {step === 'music' && (
-            <MusicStep value={settings.panels.musicPreset} onChange={(id) => void api.invoke('settings:set', { patch: { panels: { musicPreset: id } } })} />
+            <MusicStep value={settings.panels.musicServices} onChange={(ids) => void api.invoke('settings:set', { patch: { panels: { musicServices: ids } } })} />
           )}
           {step === 'browser' && <BrowserStep result={browserResult} isDefault={info.defaultBrowser.isDefault} />}
         </StepShell>

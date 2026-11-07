@@ -317,3 +317,9 @@
   flex: 1;
   width: auto;
 }
+
+/* Multi-select: same look as the segmented control; wraps when the row is narrow. */
+.st-multi {
+  flex-wrap: wrap;
+  gap: calc(var(--space-1) / 2);
+}

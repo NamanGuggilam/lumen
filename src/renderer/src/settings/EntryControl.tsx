@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { SPACE_PALETTE } from '../../../shared/model'
 import { DEFAULT_SHORTCUTS, type CommandId } from '../../../shared/commands'
 import type { Settings } from '../../../shared/settings'
-import { ColorSwatches, FolderRow, ListEditor, Segmented, Select, Slider, TextField, Toggle } from './controls'
+import { ColorSwatches, FolderRow, ListEditor, MultiToggle, Segmented, Select, Slider, TextField, Toggle } from './controls'
 import { CSS_DEBOUNCE_MS } from './constants'
 import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { useDraft } from './hooks'
@@ -131,6 +131,8 @@ export function EntryControl({ entry, settings, platform }: { entry: Entry; sett
           onClear={() => setSetting(path, '')}
         />
       )
+    case 'multi':
+      return <MultiToggle values={(value as string[]) ?? []} options={c.options} label={label} onChange={(v) => setSetting(path, v)} />
     case 'list':
       return <ListEditor items={(value as string[]) ?? []} placeholder={c.placeholder} maxItems={c.maxItems} label={label} onChange={(v) => setSetting(path, v)} />
     case 'css':

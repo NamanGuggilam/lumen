@@ -72,7 +72,7 @@ describe('PanelHost sizes', () => {
         destroy: vi.fn(),
       }),
       createFrame: () => ({ view: {} as never, webContentsId: 1, setBounds: vi.fn(), setVisible: vi.fn(), send: vi.fn(), popupMenu: vi.fn() }),
-      getSettings: () => ({ musicPreset: 'spotify', musicCustomUrl: '' }),
+      getSettings: () => ({ musicServices: ['spotify'], musicCustomUrl: '' }),
       platform: 'darwin',
       uid: () => `p${++n}`,
       onSizeChange: (id, s) => sizeChanges.push(`${id}:${s}`),

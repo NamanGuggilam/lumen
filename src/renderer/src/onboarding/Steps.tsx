@@ -250,15 +250,23 @@ export function SpacesStep(props: {
   )
 }
 
-export function MusicStep({ value, onChange }: { value: string; onChange: (id: MusicChoice) => void }) {
+/** Pick one or more; each becomes its own Music panel. Order follows the tiles. */
+export function MusicStep({ value, onChange }: { value: readonly string[]; onChange: (ids: MusicChoice[]) => void }) {
+  const toggle = (id: MusicChoice) => {
+    const on = value.includes(id)
+    onChange(MUSIC_CHOICES.map((m) => m.id).filter((x) => (x === id ? !on : value.includes(x))))
+  }
   return (
-    <div className="ob-tiles" role="radiogroup" aria-label="Music service">
-      {MUSIC_CHOICES.map((m) => (
-        <button key={m.id} type="button" role="radio" aria-checked={value === m.id} className="ob-tile" onClick={() => onChange(m.id)}>
-          {m.label}
-          {value === m.id && <IconCheck />}
-        </button>
-      ))}
+    <div className="ob-tiles" role="group" aria-label="Music services">
+      {MUSIC_CHOICES.map((m) => {
+        const on = value.includes(m.id)
+        return (
+          <button key={m.id} type="button" role="checkbox" aria-checked={on} className="ob-tile" onClick={() => toggle(m.id)}>
+            {m.label}
+            {on && <IconCheck />}
+          </button>
+        )
+      })}
     </div>
   )
 }

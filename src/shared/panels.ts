@@ -22,6 +22,56 @@ export const MUSIC_PRESETS: Record<FixedPreset, { label: string; url: string }> 
 }
 
 export const DEFAULT_MUSIC_PRESET: FixedPreset = 'spotify'
+
+/** Every music choice in display order (custom last), with its label. */
+export const MUSIC_SERVICE_LABELS: Record<MusicPreset, string> = {
+  spotify: 'Spotify',
+  'youtube-music': 'YouTube Music',
+  'apple-music': 'Apple Music',
+  soundcloud: 'SoundCloud',
+  custom: 'Custom',
+}
+
+/** Panel title for a music service (custom: the site's host, else "Music"). */
+export function musicPanelTitle(service: MusicPreset, customUrl: string): string {
+  if (service !== 'custom') return MUSIC_SERVICE_LABELS[service]
+  const u = normalizePanelUrl(customUrl)
+  try {
+    return u ? new URL(u).hostname.replace(/^www\./, '') : MUSIC_PANEL_TITLE
+  } catch {
+    return MUSIC_PANEL_TITLE
+  }
+}
+
+/**
+ * Reconcile saved panels with the chosen music services (pure). Keeps each existing music panel's id,
+ * position, size and title; drops panels for services no longer chosen; gives an old service-less
+ * Music panel the first unclaimed service; appends new services after the last music panel (or first).
+ */
+export function reconcileMusicPanels(defs: readonly PanelDef[], services: readonly MusicPreset[], make: (service: MusicPreset) => PanelDef): PanelDef[] {
+  const wanted = [...new Set(services)]
+  const claimed = new Set<MusicPreset>()
+  const out: PanelDef[] = []
+  for (const d of defs) {
+    if (d.kind !== 'music') {
+      out.push(d)
+      continue
+    }
+    let service = d.service
+    if (!service) service = wanted.find((s) => !claimed.has(s) && !defs.some((x) => x.kind === 'music' && x.service === s))
+    if (service && wanted.includes(service) && !claimed.has(service)) {
+      claimed.add(service)
+      out.push(d.service === service ? d : { ...d, service })
+    }
+  }
+  const missing = wanted.filter((s) => !claimed.has(s))
+  if (missing.length) {
+    let at = -1
+    out.forEach((d, i) => d.kind === 'music' && (at = i))
+    out.splice(at + 1, 0, ...missing.map(make))
+  }
+  return out.map((d, i) => ({ ...d, order: i }))
+}
 export const MUSIC_PANEL_TITLE = 'Music'
 
 /** http(s) URL for user input ("example.com" gets https://), or null if it isn't one. */

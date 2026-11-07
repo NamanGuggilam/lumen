@@ -127,7 +127,15 @@ test('spaces: rename one (Enter in the field does not advance the step)', async 
 test('music, then Finish; no default-browser step in dev', async () => {
   expect(await ui<string>('document.querySelector(".ob-dots").getAttribute("aria-label")')).toBe('Step 4 of 4')
   await ui('[...document.querySelectorAll(".ob-tile")].find((b) => b.textContent.includes("YouTube Music")).click()')
-  await expect.poll(() => ev<string>('(w, core) => core.settings.panels.musicPreset')).toBe('youtube-music')
+  // Multi-select: Spotify is on by default; adding YouTube Music keeps both, each as its own panel.
+  await expect.poll(() => ev<string[]>('(w, core) => core.settings.panels.musicServices')).toEqual(['spotify', 'youtube-music'])
+  await expect
+    .poll(() => ev<string[]>('(w) => w.panels.list().filter((d) => d.kind === "music").map((d) => d.title)'))
+    .toEqual(['Spotify', 'YouTube Music'])
+  // and a second click turns one off again
+  await ui('[...document.querySelectorAll(".ob-tile")].find((b) => b.textContent.includes("Spotify")).click()')
+  await expect.poll(() => ev<string[]>('(w, core) => core.settings.panels.musicServices')).toEqual(['youtube-music'])
+  await ui('[...document.querySelectorAll(".ob-tile")].find((b) => b.textContent.includes("Spotify")).click()')
   expect(await ui<string>('document.querySelector("[data-primary]").textContent')).toBe('Finish')
   expect(await ui<string>('document.body.innerText')).not.toMatch(/default\?/i)
   await key('Enter')

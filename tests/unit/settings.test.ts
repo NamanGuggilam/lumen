@@ -54,9 +54,23 @@ describe('v8 → v9', () => {
 describe('v9 → v10', () => {
   it('turns the old default-on edge hint off and keeps everything else', () => {
     const s = loadSettings({ version: 9, edges: { showHints: true, revealDelayMs: 0 } })
-    expect(s.version).toBe(10)
+    expect(s.version).toBe(SETTINGS_VERSION)
     expect(s.edges.showHints).toBe(false)
     expect(s.edges.revealDelayMs).toBe(0)
     expect(DEFAULT_SETTINGS.edges.showHints).toBe(false)
+  })
+})
+
+describe('v10 → v11', () => {
+  it('turns the single music preset into a one-item service list', () => {
+    const s = loadSettings({ version: 10, panels: { musicPreset: 'youtube-music', musicCustomUrl: 'x.example' } })
+    expect(s.version).toBe(11)
+    expect(s.panels.musicServices).toEqual(['youtube-music'])
+    expect(s.panels.musicCustomUrl).toBe('x.example')
+    expect((s.panels as Record<string, unknown>).musicPreset).toBeUndefined()
+    expect(DEFAULT_SETTINGS.panels.musicServices).toEqual(['spotify'])
+  })
+  it('dedupes and caps the list', () => {
+    expect(loadSettings({ version: 11, panels: { musicServices: ['spotify', 'spotify', 'soundcloud'] } }).panels.musicServices).toEqual(['spotify', 'soundcloud'])
   })
 })

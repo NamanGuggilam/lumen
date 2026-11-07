@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { SPACE_PALETTE } from '../../../../shared/model'
-import { ColorSwatches, FolderRow, Keys, ListEditor, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
+import { ColorSwatches, FolderRow, Keys, ListEditor, MultiToggle, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
 import { ShortcutRecorder } from '../../settings/controls'
 import { ThemePreview } from '../../settings/ThemePreview'
 import { ContrastConfirm } from '../../settings/contrastGuard'
@@ -28,6 +28,7 @@ export function SettingsSection() {
   const [sleep, setSleep] = useState<number | null>(null)
   const [accent, setAccent] = useState('')
   const [surface, setSurface] = useState('')
+  const [music, setMusic] = useState<string[]>(['spotify', 'youtube-music'])
   const [text, setText] = useState('Naman')
   const [folder, setFolder] = useState('/Users/you/Downloads')
   const [accel, setAccel] = useState('Alt+CmdOrCtrl+S')
@@ -40,6 +41,9 @@ export function SettingsSection() {
       </Demo>
       <Demo label="Segmented control" hint="A few exclusive choices.">
         <Segmented value={seg} label="Theme" options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={setSeg} />
+      </Demo>
+      <Demo label="Multi-select" hint="Pick one or more (music panels).">
+        <MultiToggle values={music} label="Music panels" options={[{ value: 'spotify', label: 'Spotify' }, { value: 'youtube-music', label: 'YouTube Music' }, { value: 'apple-music', label: 'Apple Music' }, { value: 'soundcloud', label: 'SoundCloud' }]} onChange={setMusic} />
       </Demo>
       <Demo label="Select" hint="Longer lists of choices.">
         <Select value={sel} label="Search engine" options={[{ value: 'google', label: 'Google' }, { value: 'duckduckgo', label: 'DuckDuckGo' }, { value: 'kagi', label: 'Kagi' }]} onChange={setSel} />

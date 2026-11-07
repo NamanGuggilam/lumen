@@ -60,6 +60,24 @@ export function Segmented({ value, options, onChange, label }: { value: string; 
   )
 }
 
+/** Several independent choices in the segmented look (each a checkbox; order follows the options). */
+export function MultiToggle({ values, options, onChange, label }: { values: readonly string[]; options: Opt[]; onChange: (v: string[]) => void; label: string }) {
+  const toggle = (v: string) => {
+    const on = values.includes(v)
+    // Keep the options' order so panels come out in a predictable order.
+    onChange(options.map((o) => o.value).filter((x) => (x === v ? !on : values.includes(x))))
+  }
+  return (
+    <div className="st-seg st-multi" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="checkbox" aria-checked={values.includes(o.value)} className="st-seg-item" onClick={() => toggle(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Select({ value, options, onChange, label }: { value: string; options: Opt[]; onChange: (v: string) => void; label: string }) {
   return (
     <select className="input st-select" value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>

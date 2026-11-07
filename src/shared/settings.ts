@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 10
+export const SETTINGS_VERSION = 11
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -94,7 +94,12 @@ export const SettingsSchema = z.object({
     .prefault({}),
   panels: z
     .object({
-      musicPreset: z.enum(['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom']).default('spotify'),
+      /** Music services, each its own panel in the right panel (in this order). Empty = no music panels. */
+      musicServices: z
+        .array(z.enum(['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom']))
+        .max(5)
+        .transform((l) => [...new Set(l)])
+        .default(['spotify']),
       musicCustomUrl: z.string().default(''),
     })
     .prefault({}),
@@ -244,6 +249,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
     if (edges.showHints === true) edges.showHints = false
     return { ...s, edges, version: 10 }
+  },
+  // v10 → v11: one music service becomes a list (each its own panel). Your current pick is kept.
+  10: (s) => {
+    const panels = { ...((s.panels as Record<string, unknown>) ?? {}) }
+    if (typeof panels.musicPreset === 'string') panels.musicServices = [panels.musicPreset]
+    delete panels.musicPreset
+    return { ...s, panels, version: 11 }
   },
 }
 

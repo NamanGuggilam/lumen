@@ -16,7 +16,7 @@ while (!(await ev('w => !!w?.panels').catch(() => false))) await sleep(100)
 await app.evaluate(({ app }) => app.focus({ steal: true }))
 
 // Music panel → YouTube Music, a specific track; show the right panel (pinned) so the view exists.
-await ev(`(w, core) => core.setSettings({ panels: { musicPreset: 'youtube-music' } })`)
+await ev(`(w, core) => core.setSettings({ panels: { musicServices: ['youtube-music'] } })`)
 await ev(`w => w.edges.setMode(w.panelSide, 'pinned')`)
 await sleep(1500)
 const music = await ev(`w => w.panels.list().find(p => p.kind === 'music')`)

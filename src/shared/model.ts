@@ -172,8 +172,10 @@ export interface PanelDef {
   url: string
   faviconUrl?: string
   order: number
-  /** The built-in Music panel follows settings.panels.musicPreset. */
+  /** Built-in Music panels follow settings.panels.musicServices (one panel per service). */
   kind: 'music' | 'web'
+  /** Which music service a Music panel shows (absent on old saved lists: assigned on load). */
+  service?: MusicPreset
   /** Remembered size (Mini / Wide / Full). Unset: Music opens Wide, others Mini. */
   size?: 'mini' | 'wide' | 'full'
 }

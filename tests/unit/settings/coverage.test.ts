@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COMMAND_IDS } from '../../../src/shared/commands'
-import { DEFAULT_SETTINGS } from '../../../src/shared/settings'
+import { DEFAULT_SETTINGS, SettingsSchema } from '../../../src/shared/settings'
 import { REGISTRY, REGISTRY_BY_ID } from '../../../src/renderer/src/settings/registry'
 import { describeLeaf, leafPaths } from '../../../src/renderer/src/settings/schemaPaths'
 import { getAt } from '../../../src/renderer/src/settings/patch'
@@ -66,5 +66,17 @@ describe('settings registry coverage', () => {
         expect(def, e.id).toBeLessThanOrEqual(e.control.max)
       } else expect(e.control.neverLabel, e.id).toBeDefined()
     }
+  })
+})
+
+describe('multi-select controls', () => {
+  it('panels.musicServices offers exactly the schema values, all labelled', () => {
+    const e = REGISTRY_BY_ID.get('panels.musicServices')!
+    expect(e.control.kind).toBe('multi')
+    const el = (SettingsSchema.shape.panels as any).unwrap().shape.musicServices
+    const values = SettingsSchema.shape.panels.parse({ musicServices: ['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom'] }).musicServices
+    expect(el).toBeDefined()
+    expect((e.control as { options: { value: string; label: string }[] }).options.map((o) => o.value)).toEqual(values)
+    for (const o of (e.control as { options: { value: string; label: string }[] }).options) expect(o.label).not.toBe(o.value)
   })
 })

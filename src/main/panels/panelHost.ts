@@ -3,6 +3,8 @@ import type { Rect } from '../../shared/ipc'
 import type { ID, MusicPreset, NowPlaying, PanelDef } from '../../shared/model'
 import {
   MUSIC_PANEL_TITLE,
+  musicPanelTitle,
+  reconcileMusicPanels,
   PANEL_PAYLOAD_SCHEMAS,
   normalizePanelUrl,
   musicUrl,
@@ -64,7 +66,7 @@ export interface PanelMenuItem {
 }
 
 export interface PanelSettings {
-  musicPreset: MusicPreset
+  musicServices: MusicPreset[]
   musicCustomUrl: string
 }
 
@@ -73,6 +75,8 @@ export interface PanelHostOptions {
   createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle
   createFrame(): FrameHandle
   getSettings(): PanelSettings
+  /** The user removed a music panel / re-added music in the strip: persist the new service list to settings. */
+  setMusicServices?(services: MusicPreset[]): void
   platform?: string
   uid?: () => string
   /** Panel list / active panel changed (feed BrowserSnapshot.panels / activePanelId). */
@@ -121,13 +125,14 @@ export class PanelHost {
     this.uid = o.uid ?? (() => crypto.randomUUID())
     this.platform = o.platform ?? process.platform
     const loaded = o.store.load()
-    if (loaded === null) {
-      this.defs = [this.makeMusic(0)]
-      this.persist()
-    } else {
-      this.defs = [...loaded].sort((a, b) => a.order - b.order)
-      this.syncMusicUrl()
-    }
+    const fresh = loaded === null
+    this.defs = fresh ? [] : [...loaded].sort((a, b) => a.order - b.order)
+    // A saved list without any music panel means music was removed on purpose (removal also clears the
+    // service list now; this catches lists saved before music became multi-service).
+    if (!fresh && !this.defs.some((d) => d.kind === 'music') && this.o.getSettings().musicServices.length) this.o.setMusicServices?.([])
+    // One Music panel per chosen service (old single Music panels get a service assigned).
+    this.reconcileMusic(fresh || this.defs.some((d) => d.kind === 'music') ? undefined : [])
+    if (fresh) this.persist()
     this.active = this.defs[0]?.id ?? null
   }
 
@@ -148,7 +153,7 @@ export class PanelHost {
       panels: this.list(),
       activeId: this.active,
       form: this.form,
-      canAddMusic: !this.defs.some((d) => d.kind === 'music'),
+      canAddMusic: !this.defs.some((d) => d.kind === 'music'), // all music panels removed: offer them back
       nowPlaying: this.nowPlaying,
       activeSize: this.o.shownSize?.() ?? this.activeSize(),
     }
@@ -189,12 +194,15 @@ export class PanelHost {
     return { ...def }
   }
 
-  /** Re-add the built-in Music panel (no-op returning the existing one). */
+  /** Bring music back after every music panel was removed (the chosen services, or Spotify). */
   addMusic(): PanelDef {
     const existing = this.defs.find((d) => d.kind === 'music')
     if (existing) return { ...existing }
-    const def = this.makeMusic(this.defs.length)
-    this.defs.push(def)
+    const chosen = this.o.getSettings().musicServices
+    const services: MusicPreset[] = chosen.length ? chosen : ['spotify']
+    this.o.setMusicServices?.(services)
+    this.reconcileMusic(services)
+    const def = this.defs.find((d) => d.kind === 'music')!
     this.select(def.id)
     this.afterChange()
     return { ...def }
@@ -214,7 +222,12 @@ export class PanelHost {
   remove(id: ID): void {
     const i = this.defs.findIndex((d) => d.id === id)
     if (i < 0) return
-    this.defs.splice(i, 1)
+    const [gone] = this.defs.splice(i, 1)
+    // Removing a music panel turns its service off, so settings and the strip never disagree.
+    if (gone?.kind === 'music' && gone.service) {
+      const left = this.o.getSettings().musicServices.filter((s) => s !== gone.service)
+      this.o.setMusicServices?.(left)
+    }
     this.autoTitle.delete(id)
     const v = this.views.get(id)
     if (v) {
@@ -260,13 +273,13 @@ export class PanelHost {
     this.applyVisibility()
   }
 
-  /** settings.panels changed: navigates the Music panel if its URL changed. */
+  /** settings.panels changed: add/remove music panels for the chosen services, and follow a new custom URL. */
   syncSettings(): void {
-    if (this.syncMusicUrl()) {
-      const m = this.defs.find((d) => d.kind === 'music')
-      if (m) this.views.get(m.id)?.loadURL(m.url)
+    if (this.reconcileMusic()) {
       this.persist()
       this.o.onChange?.()
+      this.pushState()
+      this.applyVisibility()
     }
   }
 
@@ -428,20 +441,38 @@ export class PanelHost {
   }
 
   // ── internals ─────────────────────────────────────────────────────────
-  private makeMusic(order: number): PanelDef {
+  private makeMusic(service: MusicPreset): PanelDef {
     const s = this.o.getSettings()
-    return { id: this.uid(), title: MUSIC_PANEL_TITLE, url: musicUrl(s.musicPreset, s.musicCustomUrl), order, kind: 'music' }
+    return { id: this.uid(), title: musicPanelTitle(service, s.musicCustomUrl), url: musicUrl(service, s.musicCustomUrl), order: 0, kind: 'music', service }
   }
 
-  /** The Music panel always follows settings. Returns true if its URL changed. */
-  private syncMusicUrl(): boolean {
-    const m = this.defs.find((d) => d.kind === 'music')
-    if (!m) return false
+  /**
+   * Music panels follow settings.panels.musicServices: one per service, URLs kept current (custom URL).
+   * Destroys views of panels that went away. Returns true if anything changed.
+   */
+  private reconcileMusic(services: MusicPreset[] = this.o.getSettings().musicServices): boolean {
     const s = this.o.getSettings()
-    const url = musicUrl(s.musicPreset, s.musicCustomUrl)
-    if (m.url === url) return false
-    m.url = url
-    return true
+    const before = JSON.stringify(this.defs)
+    const next = reconcileMusicPanels(this.defs, services, (svc) => this.makeMusic(svc))
+    for (const d of next) {
+      if (d.kind !== 'music' || !d.service) continue
+      const url = musicUrl(d.service, s.musicCustomUrl)
+      if (d.url !== url) {
+        d.url = url
+        this.views.get(d.id)?.loadURL(url)
+      }
+    }
+    const keep = new Set(next.map((d) => d.id))
+    for (const d of this.defs) {
+      if (keep.has(d.id)) continue
+      this.views.get(d.id)?.destroy()
+      this.views.delete(d.id)
+      this.autoTitle.delete(d.id)
+    }
+    this.defs = next
+    if (this.active && !keep.has(this.active)) this.active = this.defs[0]?.id ?? null
+    if (!this.active) this.active = this.defs[0]?.id ?? null
+    return JSON.stringify(this.defs) !== before
   }
 
   private renumber(): void {

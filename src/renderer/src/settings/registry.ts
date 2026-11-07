@@ -8,6 +8,7 @@
 import { COMMANDS, COMMAND_IDS, type CommandId } from '../../../shared/commands'
 import type { Settings } from '../../../shared/settings'
 import { describeLeaf } from './schemaPaths'
+import { MUSIC_SERVICE_LABELS } from '../../../shared/panels'
 
 export type CategoryId =
   | 'general'
@@ -60,6 +61,8 @@ export type Control =
   | { kind: 'color' }
   | { kind: 'folder' }
   | { kind: 'list'; placeholder: string; maxItems?: number }
+  /** Several of a fixed set (an array of enum values). */
+  | { kind: 'multi'; options: Option[] }
   | { kind: 'shortcut'; command: CommandId }
   | { kind: 'css' }
   | { kind: 'onboarding' }
@@ -219,14 +222,11 @@ toggle('archive.exemptAudible', 'tabs', { label: 'Keep tabs that are playing sou
 slider('archive.keepDays', 'tabs', { label: 'Keep archived tabs for', description: 'Older archived tabs are removed.', keywords: ['retention', 'delete', 'days'] }, { min: 1, max: 365, step: 1, format: (v) => (v === 1 ? '1 day' : `${Math.round(v)} days`), neverLabel: 'Forever', fallback: 30 })
 
 // ── Right panel ─────────────────────────────────────────────────────────────
-select('panels.musicPreset', 'rightPanel', { label: 'Music panel', description: 'The service shown in the Music panel.', keywords: ['spotify', 'youtube music', 'apple music', 'soundcloud', 'player'] }, {
-  spotify: 'Spotify',
-  'youtube-music': 'YouTube Music',
-  'apple-music': 'Apple Music',
-  soundcloud: 'SoundCloud',
-  custom: 'Custom address…',
+add('panels.musicServices', 'rightPanel', { label: 'Music panels', description: 'Pick one or more. Each gets its own panel in the right panel.', keywords: ['spotify', 'youtube music', 'apple music', 'soundcloud', 'player', 'music'] }, {
+  kind: 'multi',
+  options: (['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom'] as const).map((value) => ({ value, label: value === 'custom' ? 'Custom…' : MUSIC_SERVICE_LABELS[value] })),
 })
-add('panels.musicCustomUrl', 'rightPanel', { label: 'Custom music address', description: 'A web player to use instead of the presets.', keywords: ['url', 'music'], visibleIf: (s) => s.panels.musicPreset === 'custom' }, { kind: 'text', placeholder: 'https://music.example.com', mono: true })
+add('panels.musicCustomUrl', 'rightPanel', { label: 'Custom music address', description: 'A web player to use instead of the presets.', keywords: ['url', 'music'], visibleIf: (s) => s.panels.musicServices.includes('custom') }, { kind: 'text', placeholder: 'https://music.example.com', mono: true })
 toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description: 'Show a small pill at the right edge while audio plays and the panel is hidden.', keywords: ['media', 'music', 'floating'] })
 
 // ── Privacy & security ──────────────────────────────────────────────────────

@@ -262,6 +262,7 @@ export class BrowserWindowController {
       },
       createFrame: () => factories.createFrame(),
       getSettings: () => core.settings.panels,
+      setMusicServices: (musicServices) => core.setSettings({ panels: { musicServices } }),
       onChange: () => this.broadcastState(),
       onResize: (width) => {
         const { width: W } = this.win.getContentBounds()

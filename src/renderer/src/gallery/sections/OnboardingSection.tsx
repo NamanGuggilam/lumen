@@ -59,7 +59,7 @@ export function OnboardingSection() {
         <SpacesStep spaces={spaces} lockedId="s0" onRename={noop} onColor={noop} onRemove={noop} onAdd={noop} />
       </Card>
       <Card index={3} title="Pick your music" subtitle="The Music panel opens this service." primaryLabel="Continue">
-        <MusicStep value="youtube-music" onChange={noop} />
+        <MusicStep value={['spotify', 'youtube-music']} onChange={noop} />
       </Card>
       <Card index={4} title="Make Lumen your default?" subtitle="Optional. You can change it later in your system settings." primaryLabel="Make default">
         <BrowserStep result={null} isDefault={false} />

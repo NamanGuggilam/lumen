@@ -5,9 +5,10 @@ import type { PanelUiState } from '../../../src/shared/panels'
 
 const rect = (x = 0, y = 0, width = 360, height = 600) => ({ x, y, width, height })
 
-function setup(opts: { stored?: PanelDef[] | null; preset?: 'spotify' | 'youtube-music' | 'custom'; custom?: string } = {}) {
+type Svc = 'spotify' | 'youtube-music' | 'apple-music' | 'soundcloud' | 'custom'
+function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[]; custom?: string } = {}) {
   let stored: PanelDef[] | null = opts.stored ?? null
-  const settings = { musicPreset: opts.preset ?? ('spotify' as const), musicCustomUrl: opts.custom ?? '' }
+  const settings: { musicServices: Svc[]; musicCustomUrl: string } = { musicServices: opts.services ?? [opts.preset ?? 'spotify'], musicCustomUrl: opts.custom ?? '' }
   const views: Array<PanelViewHandle & { cb: PanelViewCallbacks; visible: boolean; destroyed: boolean; loaded: string[] }> = []
   const states: PanelUiState[] = []
   const frame = {
@@ -50,6 +51,9 @@ function setup(opts: { stored?: PanelDef[] | null; preset?: 'spotify' | 'youtube
     },
     createFrame: () => frame,
     getSettings: () => settings,
+    setMusicServices: (l: Svc[]) => {
+      settings.musicServices = l
+    },
     platform: 'darwin',
     uid: () => `id${++n}`,
     getNowPlaying: () => null,
@@ -62,15 +66,22 @@ describe('PanelHost', () => {
   it('seeds a Music panel (spotify by default) and persists it', () => {
     const { host, saved } = setup()
     expect(host.list()).toHaveLength(1)
-    expect(host.list()[0]).toMatchObject({ kind: 'music', title: 'Music', url: 'https://open.spotify.com/' })
+    expect(host.list()[0]).toMatchObject({ kind: 'music', title: 'Spotify', url: 'https://open.spotify.com/' })
     expect(saved()).toHaveLength(1)
     expect(host.activeId).toBe(host.list()[0]!.id)
   })
 
-  it('does not reseed when the stored list is empty (Music was removed on purpose)', () => {
-    const { host } = setup({ stored: [] })
+  it('does not reseed when the stored list is empty (Music was removed on purpose), and clears the service list', () => {
+    const { host, settings } = setup({ stored: [] })
     expect(host.list()).toEqual([])
     expect(host.activeId).toBeNull()
+    expect(settings.musicServices).toEqual([])
+  })
+
+  it('an old single Music panel (no service) is kept and assigned the chosen service', () => {
+    const stored: PanelDef[] = [{ id: 'm', title: 'Music', url: 'https://open.spotify.com/', order: 0, kind: 'music', size: 'full' }]
+    const { host } = setup({ stored, services: ['youtube-music', 'spotify'] })
+    expect(host.list().map((d) => [d.id, d.service, d.size])).toEqual([['m', 'youtube-music', 'full'], [expect.any(String), 'spotify', undefined]])
   })
 
   it('creates views lazily on first show, never before', () => {
@@ -124,7 +135,7 @@ describe('PanelHost', () => {
     const { host } = setup()
     const id = host.list()[0]!.id
     host.rename(id, '   ')
-    expect(host.list()[0]!.title).toBe('Music')
+    expect(host.list()[0]!.title).toBe('Spotify')
   })
 
   it('remove destroys the view, moves selection, and Music can be re-added', () => {
@@ -170,7 +181,7 @@ describe('PanelHost', () => {
     const first = setup()
     first.host.add('https://a.test', 'A')
     const second = setup({ stored: first.saved() })
-    expect(second.host.list().map((d) => d.title)).toEqual(['Music', 'A'])
+    expect(second.host.list().map((d) => d.title)).toEqual(['Spotify', 'A'])
   })
 
   it('switching panels shows only the active view', () => {
@@ -184,20 +195,57 @@ describe('PanelHost', () => {
     expect(views.map((v) => v.visible)).toEqual([true, false])
   })
 
-  it('preset switching navigates the Music panel (live and not yet created)', () => {
+  it('switching service swaps the Music panel; a new custom URL navigates the custom panel in place', () => {
     const { host, views, settings, saved } = setup()
-    settings.musicPreset = 'youtube-music'
-    host.syncSettings() // before the view exists
-    expect(host.list()[0]!.url).toBe('https://music.youtube.com/')
+    settings.musicServices = ['youtube-music']
+    host.syncSettings() // before any view exists
+    expect(host.list().map((d) => [d.service, d.title, d.url])).toEqual([['youtube-music', 'YouTube Music', 'https://music.youtube.com/']])
     expect(saved()![0]!.url).toBe('https://music.youtube.com/')
-    host.layout({ frame: rect(), web: rect(), visible: true })
-    expect(views[0]!.loaded).toEqual(['https://music.youtube.com/'])
-    settings.musicPreset = 'custom'
+    settings.musicServices = ['custom']
     settings.musicCustomUrl = 'radio.example.org'
     host.syncSettings()
-    expect(views[0]!.loaded.at(-1)).toBe('https://radio.example.org/')
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const custom = views.at(-1)!
+    expect(custom.loaded).toEqual(['https://radio.example.org/'])
+    expect(host.list()[0]!.title).toBe('radio.example.org')
+    settings.musicCustomUrl = 'other.example.org'
+    host.syncSettings()
+    expect(custom.loaded.at(-1)).toBe('https://other.example.org/')
     host.syncSettings() // unchanged: no extra navigation
-    expect(views[0]!.loaded).toHaveLength(2)
+    expect(custom.loaded).toHaveLength(2)
+  })
+
+  it('several music services: one panel each, in order, with their own size; deselecting removes that panel only', () => {
+    const { host, views, settings } = setup({ services: ['spotify', 'youtube-music'] })
+    expect(host.list().map((d) => d.title)).toEqual(['Spotify', 'YouTube Music'])
+    host.add('https://a.test')
+    host.setSize('full', host.list()[1]!.id)
+    settings.musicServices = ['spotify', 'youtube-music', 'soundcloud']
+    host.syncSettings()
+    expect(host.list().map((d) => d.title)).toEqual(['Spotify', 'YouTube Music', 'SoundCloud', 'a.test'])
+    expect(host.list()[1]!.size).toBe('full') // kept
+    host.select(host.list()[0]!.id) // Spotify gets a live view
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const spotifyView = views.find((v) => !v.destroyed)!
+    const keptIds = host.list().slice(1, 3).map((d) => d.id)
+    settings.musicServices = ['youtube-music', 'soundcloud']
+    host.syncSettings()
+    expect(host.list().map((d) => d.title)).toEqual(['YouTube Music', 'SoundCloud', 'a.test'])
+    expect(host.list().slice(0, 2).map((d) => d.id)).toEqual(keptIds) // same panels, not recreated
+    expect(spotifyView.destroyed).toBe(true)
+  })
+
+  it('removing a music panel from the strip turns that service off; Add Music brings the services back', () => {
+    const { host, settings } = setup({ services: ['spotify', 'youtube-music'] })
+    host.remove(host.list()[0]!.id)
+    expect(settings.musicServices).toEqual(['youtube-music'])
+    host.remove(host.list()[0]!.id)
+    expect(settings.musicServices).toEqual([])
+    expect(host.uiState().canAddMusic).toBe(true)
+    host.addMusic()
+    expect(settings.musicServices).toEqual(['spotify'])
+    expect(host.list().map((d) => d.title)).toEqual(['Spotify'])
+    expect(host.uiState().canAddMusic).toBe(false)
   })
 
   it('stored Music url is corrected to the current preset on load', () => {
