@@ -1,5 +1,9 @@
 # Changelog
 
+## Links open as subpages of the page that opened them (2026-11-07)
+
+- Owner: Blackboard opened from myapps.microsoft.com should sit in the folder, below My Apps. Every page a link opens in a new tab (normal click, ⌘-click, `window.open`) is now the opener's subpage: directly under it, or right after it when the opener is itself a subpage, so it stays in the opener's folder. Snoozed openers, Pinned-tile tabs and the Inbox still open a normal tab. Setting: Tabs → "Links open as subpages" (`sidebar.subpagesOnCmdClick`). `linkSubpages.spec.ts`.
+
 ## SigmaOS sidebar layout, folders that collect new pages, sidebar opens on overshoot (2026-11-07)
 
 - **Layout matches the owner's SigmaOS screenshots:** one list with no "Locked"/"Tabs" headers (locked pages still first, dim lock on the right); a page with subpages shows ▸ in place of its icon when closed and reads "UARK (3 pages)", and its icon (▾ on hover) when open; subpages and pages in folders are indented with grip dots that are always visible; the list ends with "+ New Page" and a New Folder button; row actions appear on hover only. Top bar: sidebar toggle, Quick Search (whirlwind icon) and Search; Site info and Extensions moved to the footer (the Extensions popover opens upward there).
