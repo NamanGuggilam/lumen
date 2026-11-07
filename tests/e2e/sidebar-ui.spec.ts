@@ -2,8 +2,7 @@
  * Two-column sidebar (Space rail + tab column), docked in the chrome view. Drives the real DOM through
  * `executeJavaScript` and the real IPC (`window.browserAPI` in the chrome view).
  *
- * Assertions that need main-side work not merged yet (folder:*, space:restore toast, extensions:pinToSpace /
- * setSpaces, the sidebar's width including the rail) are `test.fixme`; each says what it waits for.
+ * Header extension icons (pinToSpace) are covered in extensions-ui.spec.ts, which has the fake extensions API.
  */
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { freshUserData, launchLumen, openSettings } from './helpers/launch'
@@ -295,7 +294,7 @@ test('Settings: the password manager is a picker of installed extensions plus No
 
 // ── waiting for the main-side work ───────────────────────────────────────────────────────────────
 
-test.fixme('folder rows: open / closed, "Mail (3 tabs)", tabs inside — needs folder:create / tab:move folderId', async () => {
+test('folder rows: open / closed, "Mail (3 tabs)", tabs inside', async () => {
   const f = await chrome<{ folderId: string }>(`window.browserAPI.invoke('folder:create', { name: 'Mail' })`)
   const ids = await ev<string[]>(`(w, core) => [1, 2, 3].map((n) => core.model.createTab({ url: ${JSON.stringify(page('mail'))} + n, activate: false }).id)`)
   for (const [i, tabId] of ids.entries()) await invoke('tab:move', { tabId, folderId: f.folderId, index: i })
@@ -305,7 +304,7 @@ test.fixme('folder rows: open / closed, "Mail (3 tabs)", tabs inside — needs f
   expect(await chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toBe('Mail (3 tabs)')
 })
 
-test.fixme('double-click renames a folder; New Folder from the "+" menu starts an inline rename — needs folder:create / folder:rename', async () => {
+test('double-click renames a folder; New Folder from the "+" menu starts an inline rename', async () => {
   await chrome(`document.querySelector('[data-testid="header-plus"]').click()`)
   await chrome(`[...document.querySelectorAll('.sb-menu [role="menuitem"]')].find((b) => b.textContent === 'New Folder').click()`)
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('input[aria-label="Folder name"]')`)).toBe(true)
@@ -313,7 +312,7 @@ test.fixme('double-click renames a folder; New Folder from the "+" menu starts a
   await expect.poll(() => chrome<string>(`document.querySelector('[data-testid="folder-title"]').textContent`)).toContain('Reading')
 })
 
-test.fixme('deleting a Space shows an Undo toast that restores it — needs the spaceDeleted toast and space:restore', async () => {
+test('deleting a Space shows an Undo toast that restores it', async () => {
   const s = (await normal()).at(-1)!
   await invoke('space:delete', { spaceId: s.id })
   await expect.poll(() => ev<string[]>('(w, core) => core.toasts.map((t) => t.kind)')).toContain('spaceDeleted')
@@ -321,11 +320,7 @@ test.fixme('deleting a Space shows an Undo toast that restores it — needs the 
   expect((await normal()).some((x) => x.id === s.id)).toBe(true)
 })
 
-test.fixme("header shows this Space's pinned extension icons — needs extensions:pinToSpace / ExtensionInfo.pinnedSpaceIds", async () => {
-  expect(await chrome<number>(`document.querySelectorAll('[data-testid="tab-header"] [data-testid="ext-pinned"]').length`)).toBeGreaterThan(0)
-})
-
-test.fixme('Quick Search rail button toggles the temporary Space — needs space:toggleQuick', async () => {
+test('Quick Search rail button toggles the temporary Space', async () => {
   await chrome(`document.querySelector('[data-testid="rail-quick"]').click()`)
   await expect.poll(() => ev<string | undefined>('w => w.snapshot().spaces.find((s) => s.id === w.snapshot().activeSpaceId).kind')).toBe('quick')
 })

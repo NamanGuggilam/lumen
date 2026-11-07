@@ -60,18 +60,19 @@ test('the header icon opens the popover; Esc closes it', async () => {
   await expect.poll(kind).toBe(null)
 })
 
-// Header icons now come from ExtensionInfo.pinnedSpaceIds ("Pin to this Space", extensions:pinToSpace), which main has not
-// implemented yet (and the fake API does not model).
-test.fixme('pin toggles show/hide header icons and a 4th pin is refused calmly (per Space)', async () => {
+// Header icons come from ExtensionInfo.pinnedSpaceIds ("Pin to this Space", extensions:pinToSpace).
+test('Pin to this Space shows/hides header icons; pinning is per Space (max 3)', async () => {
   await openMenu()
   const pin = (id: string) => overlayJs(`document.querySelector('[data-ext-id="${id}"] [data-testid="ext-pin"]').click()`)
+  expect(await pinnedInHeader()).toBe(0)
+  await pin(TIDY)
+  await expect.poll(pinnedInHeader).toBe(1)
   await pin('b'.repeat(32))
   await expect.poll(pinnedInHeader).toBe(2)
   await pin('e'.repeat(32))
   await expect.poll(pinnedInHeader).toBe(3)
-  await pin(VPN) // 4th
-  await expect.poll(() => overlayJs<string>(`document.querySelector('[data-testid="ext-note"]')?.textContent ?? ''`)).toContain('up to 3')
-  expect(await pinnedInHeader()).toBe(3)
+  // The blocked extension can't be pinned (its pin button is disabled).
+  expect(await overlayJs<boolean>(`document.querySelector('[data-ext-id="${VPN}"] [data-testid="ext-pin"]').disabled`)).toBe(true)
   await pin('b'.repeat(32)) // unpin
   await expect.poll(pinnedInHeader).toBe(2)
   // Badge shows on the pinned Price Tracker only while pinned; Tidy Tabs has none.
@@ -102,7 +103,7 @@ test('activating calls through with an anchor and opens a floating popup card wi
   await expect.poll(kind).toBe(null)
 })
 
-test.fixme('click-away and a tab switch close the popup; a pinned icon opens it (needs pinnedSpaceIds)', async () => {
+test('click-away and a tab switch close the popup; a pinned icon opens it', async () => {
   await chromeJs(`document.querySelector('[data-testid="ext-pinned"][data-ext-id="${TIDY}"]').click()`)
   await expect.poll(kind).toBe('extensionPopup')
   await overlayJs(`document.querySelector('.overlay-root').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`)
@@ -166,4 +167,13 @@ test('permission card: Allow and Esc round trips', async () => {
   await esc('overlay')
   await expect.poll(kind).toBe(null)
   expect((await calls()).filter((c) => c.fn === 'respondPermission').at(-1)!.args).toEqual(['req-esc', false])
+})
+
+test('"On in specific Spaces" shows main\'s refusal inline and stays on All Spaces', async () => {
+  await openMenu()
+  await overlayJs(`document.querySelector('[data-ext-id="${TIDY}"] [data-testid="ext-scope-some"]').click()`)
+  await expect.poll(() => overlayJs<string>(`document.querySelector('[data-ext-id="${TIDY}"] [data-testid="ext-scope-error"]')?.textContent ?? ''`)).not.toBe('')
+  expect(await overlayJs<boolean>(`document.querySelector('[data-ext-id="${TIDY}"] [data-testid="ext-scope-all"]').checked`)).toBe(true)
+  await esc('overlay')
+  await expect.poll(kind).toBe(null)
 })

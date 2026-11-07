@@ -34,6 +34,8 @@ export function ScopeControl({
   const [error, setError] = useState<string | null>(null)
   useEffect(() => setMode(current === 'all' ? 'all' : 'some'), [current])
   const chosen = current === 'all' ? [activeSpaceId] : current
+  // A refusal keeps the choice at All Spaces, even if the extension's record echoes the attempt.
+  const shown = error ? 'all' : mode
 
   const apply = async (next: 'all' | string[]) => {
     setError(null)
@@ -55,7 +57,7 @@ export function ScopeControl({
         <input
           type="radio"
           name={name}
-          checked={mode === 'all'}
+          checked={shown === 'all'}
           data-testid="ext-scope-all"
           onChange={() => {
             setMode('all')
@@ -68,7 +70,7 @@ export function ScopeControl({
         <input
           type="radio"
           name={name}
-          checked={mode === 'some'}
+          checked={shown === 'some'}
           data-testid="ext-scope-some"
           onChange={() => {
             setMode('some')
@@ -77,7 +79,7 @@ export function ScopeControl({
         />
         <span>On in specific Spaces</span>
       </label>
-      {mode === 'some' && (
+      {shown === 'some' && (
         <div className="extmenu-spaces">
           {spaces.map((sp) => (
             <label key={sp.id} className="extmenu-radio">
