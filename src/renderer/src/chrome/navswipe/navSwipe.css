@@ -1,0 +1,26 @@
+/* Two-finger swipe back/forward: a round arrow in the strip the sliding page uncovers. */
+.nav-swipe {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-float);
+  transform: translate(-50%, -50%) scale(0.86);
+  pointer-events: none;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.nav-swipe[data-armed='true'] {
+  background: var(--accent-text);
+  color: var(--on-accent);
+  transform: translate(-50%, -50%) scale(1);
+}

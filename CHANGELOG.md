@@ -1,5 +1,13 @@
 # Changelog
 
+## Pinned sidebar works again; split view up to 8; swipe back/forward; SigmaOS rail (2026-11-07)
+
+- **Pinned sidebar was dead** (owner: "when I pin the sidebar nothing works"): the window-drag region on `.shell` / `.sb-root` swallowed REAL clicks and scrolls on everything inside it, even children marked `no-drag` (synthetic test input bypasses macOS's hit test, so tests stayed green). Reproduced with a copy of the owner's data and real CGEvent clicks: 1/4 Space clicks landed; after the fix 4/4, and the window still drags from blank glass. Drag regions are now empty leaf elements only (page gutters, top-bar blanks, rail blanks). `dragRegions.spec.ts` fails if any interactive element sits inside a drag region.
+- **Split view:** up to **8** tabs (was 4). They stay side by side while they fit and wrap into two rows otherwise (`gridRows` / `placePanes` in `src/main/split/layout.ts`); column gutters resize within a row, a row gutter resizes the rows (`SplitLayout.rowSize`). Gutters take the pointer (they were inside the drag region). Dragging a sidebar tab onto the page's left/right edge adds it to the split. `splitGrid.spec.ts`.
+- **Two-finger swipe back / forward on pages:** fingers right = back, left = forward (Safari/Chrome). The page slides with the fingers and a round arrow shows in the uncovered strip, filling in once letting go would navigate. Ignored when the page itself can scroll sideways at the pointer (carousels, wide tables, maps that handle the wheel). Pure model `src/shared/navSwipe.ts` (reuses the Space-swipe model), passive listener in the media preload, channel `lumen:nav-swipe`. Setting: Tabs → "Swipe to go back and forward". Verified with real trackpad events. `swipeNav.spec.ts`.
+- **SigmaOS-style rail** (owner's screenshots): Spaces show monochrome line icons on a square tinted with the Space colour (settings v27; circles remain an option); the hover label is a pill pointing at the button with shortcut key chips.
+- **Pinned tabs sit under the Space name** (were above it). They stay per profile: Personal, Research and Entertainment share them; School has its own.
+
 ## Swipes: never skip, never ignored (2026-11-07)
 
 - **One swipe = one Space, however long or fast:** when a swipe was already at its target, the landing finished instantly and its cleanup reset the gesture model, so the rest of that swipe's momentum looked like a new swipe (a second switch). The model now stays in "released" (swallowing its momentum) across the cleanup. A new swipe also requires the deltas to have dipped to ≤3px first (a new touch always starts slowly; one long drag, even with merged events, never does).

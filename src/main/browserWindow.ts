@@ -12,6 +12,7 @@ import { SPACE_PALETTE } from '../shared/model'
 import { resolveInput } from '../shared/url'
 import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
+import { NAV_SWIPE, type NavSwipeMsg } from '../shared/navSwipe'
 import { addPane, edgeDropTarget, gridRows, placePanes, removePane, resize as resizeSplit, resizeRows, sanitize, swap as swapSplit, EDGE_FRACTION, MAX_PANES } from './split/layout'
 import { selectTabsToSuspend } from './views/suspend'
 import { notifyTabsSynced } from './extensions/tabHook'
@@ -1047,6 +1048,56 @@ export class BrowserWindowController {
     const split = this.split
     if (!split) return
     this.setSplit(split.spaceId, tabId ? removePane(split, tabId) : null)
+  }
+
+  // ── two-finger swipe back / forward ─────────────────────────────────────────
+  private swipeNav: { tabId: ID; timer: NodeJS.Timeout | null } | null = null
+
+  /** A page's preload reports swipe progress / release: slide the page, show the arrow, navigate on commit. */
+  navSwipe(tabId: ID, msg: NavSwipeMsg): void {
+    if (!this.core.settings.tabs.swipeNavigation) return
+    const live = this.views.get(tabId)
+    const pane = this.paneLayout().find((p) => p.id === tabId)
+    if (!live || !pane) return
+    const h = live.wc.navigationHistory
+    const can = msg.dir === 'back' ? h.canGoBack() : h.canGoForward()
+    if (this.swipeNav?.timer) clearTimeout(this.swipeNav.timer)
+    this.swipeNav = { tabId, timer: null }
+    const rect = pane.rect
+    const place = (shift: number) => {
+      if (!this.views.get(tabId)) return
+      live.view.setBounds({ ...rect, x: Math.round(rect.x + shift) })
+    }
+    const sign = msg.dir === 'back' ? 1 : -1
+    if (msg.kind === 'progress') {
+      // Nothing to go to: a small resistance nudge only, no arrow.
+      const shift = sign * (can ? msg.amount : msg.amount * 0.15) * NAV_SWIPE.maxShiftPx
+      place(shift)
+      this.send(this.chrome, 'nav:swipe', can ? { dir: msg.dir, amount: msg.amount, rect, shift, armed: msg.amount >= 1 } : null)
+      return
+    }
+    if (msg.commit && can) {
+      if (msg.dir === 'back') live.back()
+      else live.forward()
+    }
+    // Slide back into place (stepped: a native animated setBounds can leave the view unpainted on macOS).
+    const from = live.view.getBounds().x - rect.x
+    const frames = Math.max(1, Math.round((NAV_SWIPE.settleMs * this.core.settings.appearance.motionScale) / 16))
+    let i = 0
+    const step = () => {
+      i++
+      const t = i / frames
+      place(from * (1 - t) * (1 - t))
+      if (i < frames && this.swipeNav?.tabId === tabId) {
+        this.swipeNav.timer = setTimeout(step, 16)
+        return
+      }
+      this.swipeNav = null
+      this.send(this.chrome, 'nav:swipe', null)
+      this.layout()
+    }
+    this.send(this.chrome, 'nav:swipe', null)
+    step()
   }
 
   // drag a sidebar tab over the page: show edge drop zones, drop to split

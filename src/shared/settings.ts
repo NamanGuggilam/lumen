@@ -133,6 +133,8 @@ export const SettingsSchema = z.object({
       newTabPosition: z.enum(['top', 'bottom']).default('top'),
       discardAfterMin: z.number().min(1).nullable().default(30),
       restoreOnLaunch: z.boolean().default(true),
+      /** Two-finger swipe on a page goes back / forward (when the page itself can't scroll that way). */
+      swipeNavigation: z.boolean().default(true),
     })
     .prefault({}),
   archive: z
@@ -364,7 +366,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     return { ...s, shortcuts, version: 26 }
   },
   // v26 → v27: SigmaOS-style rail (owner's reference screenshots): Spaces show monochrome Lucide line icons on a
-  // tinted square instead of colour circles. Circles stay available in Settings.
+  // tinted square instead of colour circles. Circles stay available in Settings. tabs.swipeNavigation is new
+  // (default on, filled in by the schema).
   26: (s) => {
     const sidebar = { ...((s.sidebar as Record<string, unknown>) ?? {}) }
     if (sidebar.spaceIconStyle === 'circle') sidebar.spaceIconStyle = 'icon'

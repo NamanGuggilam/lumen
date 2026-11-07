@@ -2,6 +2,7 @@ import { app, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
+import { NAV_SWIPE_CHANNEL } from '../shared/navSwipe'
 import { extensionsApi } from './extensions/api'
 import { profileRegistry } from './profiles/registry'
 import { isWebSession } from './sessions'
@@ -499,6 +500,24 @@ export function registerIpc(
         // Only the page's main frame may report (subframes/ads can't spoof Now Playing).
         if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) return
         w.media.report(src.source, payload, src.title)
+        return
+      }
+    }
+  })
+
+  // Two-finger swipe back/forward from a tab page's media preload (third raw channel, same sender rules as media).
+  const navSwipeMsg = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('progress'), dir: z.enum(['back', 'forward']), amount: z.number().finite().min(0).max(1) }),
+    z.object({ kind: z.literal('end'), dir: z.enum(['back', 'forward']), commit: z.boolean() }),
+  ])
+  ipcMain.on(NAV_SWIPE_CHANNEL, (event, payload: unknown) => {
+    if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) return
+    const msg = navSwipeMsg.safeParse(payload)
+    if (!msg.success) return
+    for (const w of windows()) {
+      const src = w.mediaSourceFor(event.sender.id)
+      if (src) {
+        if (src.source.kind === 'tab') w.navSwipe(src.source.id, msg.data)
         return
       }
     }

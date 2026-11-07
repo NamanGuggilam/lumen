@@ -10,6 +10,7 @@ import { Greeting } from './Greeting'
 import { Sidebar } from './sidebar'
 import { useExtensions } from '../extensions/store'
 import { SplitFrames } from './split/SplitFrames'
+import { NavSwipeArrow, useNavSwipe } from './navswipe/NavSwipeArrow'
 
 const api = window.browserAPI
 
@@ -51,6 +52,7 @@ export function App() {
   const tabsEdge = state?.edges[side] ?? { mode: 'auto', width: 248, visible: false, floating: false }
   const tabsDocked = tabsEdge.visible && !tabsEdge.floating
   const [dock, onDockEnd] = useDockPhase(tabsDocked, tabsEdge)
+  const navSwipe = useNavSwipe()
 
   // Page-card inset follows main's native glide: open = decelerate, close = accelerate.
   const [cardMotion, setCardMotion] = useState<'open' | 'close' | null>(null)
@@ -143,6 +145,7 @@ export function App() {
           />
         </div>
       )}
+      <NavSwipeArrow swipe={navSwipe} />
       <EdgeHint side="left" hidden={!state.edges.left.visible} enabled={hints} />
       <EdgeHint side="right" hidden={!state.edges.right.visible} enabled={hints} />
     </div>

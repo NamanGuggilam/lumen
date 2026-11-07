@@ -267,6 +267,8 @@ export interface EventMap {
   'downloads:update': DownloadsPayload
   /** The permission prompt to show (null = none). */
   'permission:prompt': PermissionPromptPayload | null
+  /** Two-finger swipe back/forward in flight: the page slid by `shift` px; the arrow sits in the uncovered strip. */
+  'nav:swipe': { dir: 'back' | 'forward'; amount: number; rect: Rect; shift: number; armed: boolean } | null
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -408,7 +410,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'googleImport:forTab',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe']
 
 export interface BrowserAPI {
   platform: string
