@@ -1,5 +1,10 @@
 # Changelog
 
+## Quicker edge sensing, smoother right-panel close (2026-11-07)
+
+- Settings v22: resting at an edge reveals after 40 ms (was 100; moving toward it is still instant) and the minimum trigger strip is 10 px (was 6; the whole gutter still counts).
+- The right panel slides away over its own `rightPanel.closeMs` (180 ms, Settings → Sidebars → "Right panel close animation"). It used the left card's close duration, which at the owner's 60 ms made the wide native panel vanish.
+
 ## Sidebar feel (2026-11-07)
 
 - Settings v21: the sidebar opens with a calmer 220 ms slide (was 140 ms; very fast stored values ≤ 140 ms, like the owner's 60 ms, move to 220 ms) and starts hiding a little sooner (hide delay 400 → 320 ms). The close slide keeps its own setting.

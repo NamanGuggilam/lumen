@@ -68,3 +68,13 @@ describe('v21 migration (sidebar feel)', () => {
     expect(loadSettings({ version: 20, edges: { openMs: 300, hideDelayMs: 500 } }).edges).toMatchObject({ openMs: 300, hideDelayMs: 500 })
   })
 })
+
+describe('v22 migration (quicker sensing, right panel close)', () => {
+  it('moves the resting delay and hot zone defaults, adds rightPanel.closeMs, keeps custom values', async () => {
+    const { loadSettings } = await import('../../src/shared/settings')
+    const s = loadSettings({ version: 17, edges: { revealDelayMs: 100, hotZonePx: 6, closeMs: 60 } })
+    expect(s.edges).toMatchObject({ revealDelayMs: 40, hotZonePx: 10, closeMs: 60 })
+    expect(s.rightPanel.closeMs).toBe(180)
+    expect(loadSettings({ version: 21, edges: { revealDelayMs: 250, hotZonePx: 20 } }).edges).toMatchObject({ revealDelayMs: 250, hotZonePx: 20 })
+  })
+})

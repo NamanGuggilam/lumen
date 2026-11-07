@@ -6,7 +6,7 @@ import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type S
 import { recoverOnCrash } from './net/uiRecovery'
 import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
-import { closeMs, openMs, reducedMotion } from '../shared/motion'
+import { closeMs, motionScale, openMs, reducedMotion } from '../shared/motion'
 import type { PaletteAction } from '../shared/palette'
 import { SPACE_PALETTE } from '../shared/model'
 import { resolveInput } from '../shared/url'
@@ -1133,6 +1133,12 @@ export class BrowserWindowController {
   }
 
   /** Native bounds animation matching the CSS tokens: open = decelerate, close = accelerate. */
+  /** Right panel slide-out: its own setting (scaled like every motion), so it never snaps shut. */
+  private panelCloseMs(): number {
+    if (this.reduced()) return 0
+    return Math.round(this.core.settings.rightPanel.closeMs * motionScale(this.core.settings))
+  }
+
   private motion(opening: boolean): BoundsAnimation {
     return opening
       ? { duration: openMs(this.core.settings), easing: 'ease-out' }
@@ -1234,12 +1240,13 @@ export class BrowserWindowController {
       this.panelShown = true
     } else {
       if (this.panelShown && slide && !this.panelHideTimer) {
-        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: this.motion(false) })
+        const panelClose = this.panelCloseMs()
+        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: { duration: panelClose, easing: 'ease-in' } })
         this.panelHideTimer = setTimeout(() => {
           this.panelHideTimer = null
           this.panelShown = false
           this.layoutPanel()
-        }, closeMs(this.core.settings) + 30)
+        }, panelClose + 30)
       } else if (!this.panelHideTimer) {
         this.panelShown = false
         this.panelDismissed = false // next reveal opens at the remembered size again

@@ -117,7 +117,7 @@ describe('PanelHost sizes', () => {
 describe('settings v7', () => {
   it('moves the old default edge delays to the new defaults, keeps custom values, adds slide durations', () => {
     const old = loadSettings({ version: 6, edges: { revealDelayMs: 120, hideDelayMs: 300 } })
-    expect(old.edges).toMatchObject({ revealDelayMs: 100, hideDelayMs: 320, openMs: 220, closeMs: 120 }) // v6, v14 retune, v20 forgiving hide, v21 slower open
+    expect(old.edges).toMatchObject({ revealDelayMs: 40, hideDelayMs: 320, openMs: 220, closeMs: 120 }) // v6, v14 retune, v20 forgiving hide, v21 slower open
     const custom = loadSettings({ version: 6, edges: { revealDelayMs: 200, hideDelayMs: 500 } })
     expect(custom.edges).toMatchObject({ revealDelayMs: 200, hideDelayMs: 500 })
     expect(custom.rightPanel).toMatchObject({ wideFraction: 0.5, maxFraction: 0.6 })

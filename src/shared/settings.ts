@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 21
+export const SETTINGS_VERSION = 22
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -79,7 +79,7 @@ export const SettingsSchema = z.object({
   edges: z
     .object({
       /** Moving toward the edge reveals at once; this is the wait when resting there (or after sliding along it). */
-      revealDelayMs: z.number().min(0).max(1000).default(100),
+      revealDelayMs: z.number().min(0).max(1000).default(40),
       hideDelayMs: z.number().min(0).max(3000).default(320),
       /** A revealed sidebar stays open while the pointer is within this many px past its edge. */
       leaveMarginPx: z.number().min(0).max(120).default(32),
@@ -89,7 +89,7 @@ export const SettingsSchema = z.object({
       openMs: z.number().min(60).max(600).default(220),
       closeMs: z.number().min(60).max(600).default(120),
       /** Width of the invisible trigger strip at each window edge. */
-      hotZonePx: z.number().min(1).max(24).default(6),
+      hotZonePx: z.number().min(1).max(24).default(10),
       /** Faint brightening of the gutter glass at a hidden edge (never a shape). Off by default. */
       showHints: z.boolean().default(false),
     })
@@ -103,6 +103,8 @@ export const SettingsSchema = z.object({
       wideFraction: z.number().min(0.3).max(0.8).default(0.5),
       /** Drag-resize cap for the Mini width, as a fraction of the window. */
       maxFraction: z.number().min(0.4).max(0.8).default(0.6),
+      /** Slide-out of the right panel (a wide native view with no fade: it needs longer than the left card). */
+      closeMs: z.number().min(60).max(600).default(180),
     })
     .prefault({}),
   panels: z
@@ -326,6 +328,15 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (typeof edges.openMs === 'number' && edges.openMs <= 140) edges.openMs = 220
     if (edges.hideDelayMs === 400) edges.hideDelayMs = 320
     return { ...s, edges, version: 21 }
+  },
+  // v21 → v22 (owner: "the sensing itself should be quicker"; "right sidebar closes immediately"): resting at an
+  // edge reveals after 40ms (was 100), the minimum trigger strip is 10px (was 6), and the right panel gets its own
+  // slide-out duration, rightPanel.closeMs (180ms). Custom values are kept.
+  21: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.revealDelayMs === 100) edges.revealDelayMs = 40
+    if (edges.hotZonePx === 6) edges.hotZonePx = 10
+    return { ...s, edges, version: 22 }
   },
 }
 
