@@ -1,5 +1,9 @@
 # Changelog
 
+## Sidebar feel (2026-11-07)
+
+- Settings v21: the sidebar opens with a calmer 220 ms slide (was 140 ms; very fast stored values ≤ 140 ms, like the owner's 60 ms, move to 220 ms) and starts hiding a little sooner (hide delay 400 → 320 ms). The close slide keeps its own setting.
+
 ## Swipe readiness, forgiving sidebar, drag the window anywhere (2026-11-07)
 
 - **Swipe between Spaces no longer "pops in" late:** when a swipe starts, the neighbouring Spaces' active tabs get a live (hidden) page (`space:prewarm`), so after the snap main only swaps a ready view (measured switch 12–30 ms).

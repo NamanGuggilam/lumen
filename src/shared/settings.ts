@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 20
+export const SETTINGS_VERSION = 21
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -80,13 +80,13 @@ export const SettingsSchema = z.object({
     .object({
       /** Moving toward the edge reveals at once; this is the wait when resting there (or after sliding along it). */
       revealDelayMs: z.number().min(0).max(1000).default(100),
-      hideDelayMs: z.number().min(0).max(3000).default(400),
+      hideDelayMs: z.number().min(0).max(3000).default(320),
       /** A revealed sidebar stays open while the pointer is within this many px past its edge. */
       leaveMarginPx: z.number().min(0).max(120).default(32),
       /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
       flickPxPerMs: z.number().min(0.01).max(10).default(0.05),
       /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
-      openMs: z.number().min(60).max(600).default(140),
+      openMs: z.number().min(60).max(600).default(220),
       closeMs: z.number().min(60).max(600).default(120),
       /** Width of the invisible trigger strip at each window edge. */
       hotZonePx: z.number().min(1).max(24).default(6),
@@ -317,6 +317,15 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
     if (edges.hideDelayMs === 150) edges.hideDelayMs = 400
     return { ...s, edges, version: 20 }
+  },
+  // v20 → v21 (owner: "opens way too quickly, kind of ugly"; closing "a few ms more reactive"): the open slide
+  // becomes 220ms (also replacing very fast values ≤ 140ms, e.g. the owner's earlier 60ms experiment), and the
+  // hide delay's 400ms default becomes 320ms. The close slide is left as set.
+  20: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (typeof edges.openMs === 'number' && edges.openMs <= 140) edges.openMs = 220
+    if (edges.hideDelayMs === 400) edges.hideDelayMs = 320
+    return { ...s, edges, version: 21 }
   },
 }
 
