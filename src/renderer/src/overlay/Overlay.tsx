@@ -5,6 +5,8 @@ import { useEdgeHold } from '../edge/useEdgeHold'
 import { DropZones } from './DropZones'
 import { PeekFrame } from './peek/PeekFrame'
 import { PaletteHost } from './PaletteHost'
+import { PermissionPrompt } from './PermissionPrompt'
+import type { PermissionPromptPayload } from '../../../shared/permissions'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy } from '../icons'
 import { useSidebarActions } from '../sidebarActions'
@@ -17,6 +19,7 @@ export function Overlay() {
   useTheme()
   const [open, setOpen] = useState<OverlayShowPayload | null>(null)
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null)
+  const [prompt, setPrompt] = useState<PermissionPromptPayload | null>(null)
 
   useEffect(() => {
     const offs = [
@@ -27,6 +30,7 @@ export function Overlay() {
         requestAnimationFrame(() => requestAnimationFrame(() => api.invoke('overlay:painted', { seq: p.seq })))
       }),
       api.on('overlay:snapshot', (s) => setSnap(s)),
+      api.on('permission:prompt', (p) => setPrompt(p)),
       api.on('overlay:hide', () => {
         setOpen(null)
         setSnap(null)
@@ -49,17 +53,22 @@ export function Overlay() {
   return (
     <>
       {warm}
-      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} />}
+      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} prompt={prompt} />}
     </>
   )
 }
 
-function OverlayBody({ open, snap }: { open: OverlayShowPayload; snap: OverlaySnapshot | null }) {
+function OverlayBody({ open, snap, prompt }: { open: OverlayShowPayload; snap: OverlaySnapshot | null; prompt: PermissionPromptPayload | null }) {
   const r = open.contentRect
   const close = () => api.invoke('overlay:close')
   const glass = open.style === 'glass'
 
   if (open.kind === 'toast') return <ToastLayer />
+
+  if (open.kind === 'permission')
+    return prompt ? (
+      <PermissionPrompt key={prompt.requestId} prompt={prompt} onAnswer={(a) => void api.invoke('permission:respond', { requestId: prompt.requestId, ...a })} />
+    ) : null
 
   if (open.kind === 'dropzones')
     return <DropZones active={open.dropzone ?? null} contentRect={open.contentRect} edgeFraction={open.edgeFraction} />

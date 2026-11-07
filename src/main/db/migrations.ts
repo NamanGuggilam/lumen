@@ -126,6 +126,21 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Phase 6: remembered per-site permission decisions (persistent Spaces only; Private never stores).
+    version: 4,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE site_permissions (
+          origin TEXT NOT NULL,
+          permission TEXT NOT NULL,
+          decision TEXT NOT NULL CHECK (decision IN ('allow', 'deny')),
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (origin, permission)
+        );
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

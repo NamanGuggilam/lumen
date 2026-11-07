@@ -20,6 +20,7 @@ import { ModelError } from './model'
 import { createElectronPanelFactories } from './panels/electronViews'
 import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
+import { WindowPermissions } from './privacy/windowPermissions'
 import { attachGoogleSignInCompat } from './compat/googleSignIn'
 import { getSession, getUaPolicy } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -84,6 +85,12 @@ export class BrowserWindowController {
   readonly overlay: WebContentsView
   readonly overlayHost: OverlayHost
   readonly views: ViewManager
+  /** Permission prompts (queued per tab, shown in the overlay for the active tab). */
+  readonly permissions = new WindowPermissions({
+    activeWcId: () => this.activeLive()?.wc.id ?? null,
+    ownsContents: (id) => this.views.liveIds().some((t) => this.views.get(t)?.wc.id === id),
+    onChange: () => this.syncPermission(),
+  })
   private readonly runtime = new Map<ID, TabRuntime>()
   private readonly livePartition = new Map<ID, string>()
   private readonly lastShownAt = new Map<ID, number>()
@@ -372,6 +379,7 @@ export class BrowserWindowController {
       for (const u of this.unsubs) u()
       if (this.peekCloseTimer) clearTimeout(this.peekCloseTimer)
       this.peek.finishClose()
+      this.permissions.denyAll()
       this.views.destroyAll()
       for (const v of [this.chrome, this.overlay]) if (!v.webContents.isDestroyed()) v.webContents.close()
       deps.onClosed()
@@ -598,6 +606,7 @@ export class BrowserWindowController {
     this.layout()
     if (changed && !this.overlayHost.isOpen) this.focusPage()
     this.syncToast()
+    this.syncPermission()
     this.broadcastState()
   }
 
@@ -622,6 +631,35 @@ export class BrowserWindowController {
       this.send(this.overlay, 'overlay:hide')
       this.overlayHost.close({ refocus: false })
       this.layout()
+    }
+  }
+
+  // ── permission prompts: a card at the top of the page card, for the active tab only ──
+
+  permissionRect(): Rect {
+    const c = this.contentRect
+    const w = Math.min(420, c.width)
+    const h = this.permissions.current()?.sources ? 460 : 236 // card + room for its soft shadow
+    return { x: Math.round(c.x + (c.width - w) / 2), y: c.y + 8, width: w, height: Math.min(h, c.height) }
+  }
+
+  /** Show the active tab's oldest prompt when no other overlay is open (a toast steps aside). */
+  private syncPermission(): void {
+    const cur = this.permissions.current()
+    const k = this.overlayHost.kind
+    if (cur && (k === null || k === 'toast' || k === 'permission')) {
+      if (k !== 'permission') {
+        const seq = this.overlayHost.open('permission')
+        this.layout()
+        this.send(this.overlay, 'overlay:show', { kind: 'permission', seq, mode: 'navigate', url: '', contentRect: { ...this.permissionRect(), x: 0, y: 0 }, style: 'solid' })
+      } else this.layout()
+      this.send(this.overlay, 'permission:prompt', cur)
+    } else if (!cur && k === 'permission') {
+      this.send(this.overlay, 'permission:prompt', null)
+      this.send(this.overlay, 'overlay:hide')
+      this.overlayHost.close()
+      this.layout()
+      this.syncToast()
     }
   }
 
@@ -823,7 +861,7 @@ export class BrowserWindowController {
     this.chrome.setBounds(full)
     const k = this.overlayHost.kind
     this.overlay.setBounds(
-      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
+      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
     )
     if (process.platform === 'darwin')
       this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
@@ -1122,6 +1160,7 @@ export class BrowserWindowController {
   closeOverlay(opts: { animate?: boolean } = {}): void {
     const kind = this.overlayHost.kind
     if (kind === 'peek') return this.closePeek()
+    if (kind === 'permission') return this.permissions.dismissCurrent() // Esc / click-away = Block this time
     if (kind === 'sidebar' && opts.animate !== false) {
       if (this.exiting) return
       const seq = this.overlayHost.currentSeq
@@ -1163,6 +1202,7 @@ export class BrowserWindowController {
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
     if (!wasToast) this.syncToast() // a toast that stepped aside comes back
+    this.syncPermission() // a prompt that waited for this overlay
     // Cursor still near the hidden edge: keep the overlay warm for the next reveal.
     if (this.overlayHost.kind === null && this.edges.primed(this.tabsSide)) this.onEdgePrimed(this.tabsSide, true)
   }

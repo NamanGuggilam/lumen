@@ -139,3 +139,92 @@
   inset: 0;
   display: flex;
 }
+
+/* ── permission prompt (overlay view is sized to just this card, top-centre of the page) ── */
+.perm-layer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--space-1);
+}
+.perm {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-float);
+  color: var(--text);
+  outline: none;
+  max-height: 100%;
+  overflow: hidden;
+  animation: toast-in var(--dur) var(--ease);
+}
+.perm-title {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.perm-origin {
+  color: var(--accent-text);
+}
+.perm-kinds {
+  color: var(--text-tertiary);
+}
+.perm-remember {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+.perm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.perm-actions .st-grow {
+  flex: 1;
+}
+.perm-waiting {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+.perm-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  overflow-y: auto;
+  min-height: 0;
+}
+.perm-source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+  text-align: left;
+}
+.perm-source:hover {
+  background: var(--hover);
+}
+.perm-source.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.perm-source img {
+  width: 100%;
+  border-radius: var(--radius-sm);
+}
+.perm-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

@@ -1,6 +1,7 @@
 import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
+import type { PermissionDecision, PermissionPromptPayload, PromptKind, SitePermission } from './permissions'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -13,7 +14,7 @@ export interface Rect {
 /** Everything the renderer mirrors. */
 export type UiState = BrowserSnapshot
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -98,8 +99,14 @@ export interface InvokeMap {
   'panels:remove': [{ id: ID }, void]
   'panels:reorder': [{ ids: ID[] }, void]
   'adblock:status': [void, { enabled: boolean; ready: boolean; error?: string; blockedTotal: number }]
-  /** Remembered per-site permission decisions (none until Phase 6 prompts; all requests are denied today). */
-  'permissions:list': [void, { origin: string; permission: string; decision: 'allow' | 'deny' }[]]
+  /** Remembered per-site permission decisions (persistent Spaces only). */
+  'permissions:list': [void, SitePermission[]]
+  /** Change a remembered decision (Settings). */
+  'permissions:set': [{ origin: string; permission: PromptKind; decision: PermissionDecision }, void]
+  'permissions:remove': [{ origin: string; permission: PromptKind }, void]
+  'permissions:clear': [void, void]
+  /** The user answered the overlay prompt. `sourceId` is the chosen screen/window for screen sharing. */
+  'permission:respond': [{ requestId: string; decision: PermissionDecision; remember: boolean; sourceId?: string }, void]
   // ── ⌘T palette (Phase 3) ──
   'palette:index': [void, PaletteIndex]
   /** Run the chosen result. Main closes the palette and returns focus to the page. */
@@ -142,6 +149,8 @@ export interface EventMap {
   'overlay:enter': { seq: number }
   /** Palette index changed (pushed to the overlay; the palette ranks locally). */
   'palette:index': PaletteIndex
+  /** The permission prompt to show (null = none). */
+  'permission:prompt': PermissionPromptPayload | null
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -203,6 +212,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'panels:reorder',
   'adblock:status',
   'permissions:list',
+  'permissions:set',
+  'permissions:remove',
+  'permissions:clear',
+  'permission:respond',
   'palette:index',
   'palette:execute',
   'palette:suggest',
@@ -225,7 +238,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'window:control',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'permission:prompt']
 
 export interface BrowserAPI {
   platform: string
