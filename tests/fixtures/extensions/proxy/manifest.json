@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "version": "1.0.0",
+  "description": "Lumen test fixture",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5axkr96Dl4vyKzfOMNOFVM2XMIgteosCAM4ABafTPEbWy4hF3V86Tp4k/cK52DQPQ2BA+vzX37+1IUdbO3gxdGi61jwkmhAt3Vs07p5QMNuOAVMjdiendD5L1SJWZbuZgDVVJzWNgNGtYUvt6geF/LPllE2Ob3RXNpSqr8r8gzOwWFEqrjsuuPcNWozOHGs8ufTDLGHKa/6ZUeTxrBMG+iH4ARdRAylbAcuSvNmPv8SjI9G/cgiNL78CL2OrXl2o7qfs1GsKMdtky9uO5n6SGeZ2qFVGwYxfHCcC1dkfumBcQ2oAfOa5IaYAmCG2OR6jlLDZXeU5a843k6c/5Fmx8QIDAQAB",
+  "name": "Lumen Fixture VPN",
+  "permissions": [
+    "proxy",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Fixture VPN"
+  },
+  "background": {
+    "service_worker": "bg.js"
+  }
+}

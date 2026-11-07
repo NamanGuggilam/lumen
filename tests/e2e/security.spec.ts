@@ -80,3 +80,34 @@ test('the media preload exposes nothing to the page (globals identical to a prel
   const extra = withPreload.filter((k) => !bare.includes(k))
   expect(extra).toEqual([])
 })
+
+test('with an extension loaded in the profile, a web page still sees exactly the globals of a preload-less page; extension pages have no bridge', async () => {
+  const { FIX, fixtureMap } = await import('./helpers/extensions')
+  const pid: string = await app.evaluate(() => (globalThis as any).__lumen.core.model.spaces.find((s: any) => !s.private).partition)
+  const ext = await app.evaluate(async ({}, [id, map, p]) => {
+    const x = (globalThis as any).__lumen.extensions
+    x.useFixtures(map)
+    return x.install(id, p)
+  }, [FIX.basic, fixtureMap(), pid] as const)
+  expect(ext).toEqual({ ok: true })
+  // A fresh tab loads after the extension's preload is registered on the session.
+  const second = `data:text/html,${encodeURIComponent('<title>Second</title><body>second</body>')}`
+  await app.evaluate(({}, url) => (globalThis as any).__lumen.core.model.createTab({ url }), second)
+  await expect.poll(() => app.evaluate(() => (globalThis as any).__lumen.focused()?.activeTab()?.title ?? ''), { timeout: 20_000 }).toBe('Second')
+  const LIST = 'Object.getOwnPropertyNames(window).sort()'
+  const withExt: string[] = await inPage(LIST)
+  const bare: string[] = await app.evaluate(async ({ WebContentsView }, [url, list]) => {
+    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, partition: 'baseline-no-preload-2' } })
+    await v.webContents.loadURL(url)
+    const names = await v.webContents.executeJavaScript(list)
+    v.webContents.close()
+    return names
+  }, [second, LIST] as const)
+  expect(withExt.filter((k) => !bare.includes(k))).toEqual([])
+  expect(await inPage(`({ chrome: typeof window.chrome?.runtime, browserAPI: typeof window.browserAPI })`)).toEqual({ chrome: 'undefined', browserAPI: 'undefined' })
+
+  // An extension page shown as a tab: no bridge either.
+  await app.evaluate(({}, id) => (globalThis as any).__lumen.core.model.createTab({ url: `chrome-extension://${id}/popup.html` }), FIX.basic)
+  await expect.poll(() => app.evaluate(() => (globalThis as any).__lumen.focused()?.activeLive()?.wc.getURL() ?? ''), { timeout: 20_000 }).toContain('chrome-extension://')
+  expect(await inPage('typeof window.browserAPI')).toBe('undefined')
+})

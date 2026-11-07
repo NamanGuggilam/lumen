@@ -7,7 +7,8 @@ import { resolveIdentity } from './compat/identity'
 import { extensionsApi } from './extensions/api'
 import { profileRegistry } from './profiles/registry'
 import { hasChromeIdentity } from './compat/uaOverride'
-import { getUaPolicy } from './sessions'
+import { getUaPolicy, isWebSession } from './sessions'
+import { isUntrustedUiSender } from './uiSenderGate'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
 import { importSources, runImport } from './importers'
 import { BROWSER_IDS, WELCOME_URL } from '../shared/onboarding'
@@ -448,6 +449,9 @@ export function registerIpc(
 
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, payload: unknown) => {
+      // Web content and extension pages never get Lumen's UI API, whatever else is true of the sender.
+      if (isUntrustedUiSender({ inWebSession: isWebSession(event.sender.session), url: event.sender.getURL(), frameUrl: event.senderFrame?.url }))
+        throw new Error(`IPC ${channel}: not available to web content`)
       // The right-panel frame (our own UI, not web content) may read state, so it follows the theme.
       // It gets no other UI channel.
       if (channel === 'state:get') {

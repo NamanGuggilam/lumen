@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "version": "1.0.0",
+  "description": "Lumen test fixture",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz6/xOdjcPUzYACK66kwSzGTERdR/xWWoKWZrtu1Ocnb/OZhetUfSO9afQuUzL1Tuh4HurRFphVxil3pE/alCq7oW55WD+9OOXlvXDKXs3RQ8WDcH91X6mGV2jCvpSJz7sdL7a4+xWZlkuqf9TaNyBNb4p9dilQFxgiOsTrIDGwWo0mLqECuwLMqo+fM7VCOaivceOMehrrKxk343d0HCpRDMqIoD34Cnd+F6tr3ZeiLNqeRVVL7bt+5//8anVIC6YznE+ygZam+qFnSnufi1e64p/VfGHgCdo5ijNIbhRx/ZcPTf0mUDdenXCpmlCGKiktw6i6mF0PBYrEWJQ8FC+QIDAQAB",
+  "name": "Lumen Fixture Clicky",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "Fixture clicky"
+  },
+  "background": {
+    "service_worker": "bg.js"
+  }
+}

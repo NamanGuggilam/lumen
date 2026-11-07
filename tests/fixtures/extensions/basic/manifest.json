@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "version": "1.0.0",
+  "description": "Lumen test fixture",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq3kNdsMRK3otTjCaTUdQVdCcZnK6dXVArdsJUiGDQg7tXdTEgZDmVwIo9KgPcO1q3i13uXH7se2x/1tXBzGdTtqVLUDuRIokobCh0EW6fvPh/l+rKf8/j7z9Oc3sf0fgl3lcoznXDZfAqAv+RMfb+skIq2+ETThop0RN5bCP087VeBFryervl/YtbPznzLFgN433wJd/cjdDAqd014bEP+Ap+VoJ0oerzwPTI8t8um6hElrtqC/cy+AoaEwGhOawoCoHOXGf9ViYZg+QaRR7snTNvr7n18pEn6AEiSWuPmgT/ckjg0EHi0uVlKhVZlGyJ0Jg2DH6BwgwSu4Iu3GQgwIDAQAB",
+  "name": "Lumen Fixture Basic",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_title": "Fixture basic",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "background": {
+    "service_worker": "bg.js"
+  }
+}

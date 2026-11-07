@@ -182,6 +182,23 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Phase 7: Chrome extensions installed per profile (files live in userData/extensions/<profile>/<id>/).
+    version: 8,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE extension_installs (
+          profile_id TEXT NOT NULL,
+          extension_id TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          pinned INTEGER NOT NULL DEFAULT 0,
+          allow_private INTEGER NOT NULL DEFAULT 0,
+          installed_at INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, extension_id)
+        );
+      `)
+    },
+  },
 ]
 
 interface P2Tab {
