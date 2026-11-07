@@ -1,6 +1,7 @@
 import type { Session } from 'electron'
 import type { UaDataPayload } from '../../shared/googleIdentity'
 import { withPrivacySignals } from '../privacy/signals'
+import { AcceptChStore, withChromeHints } from './hintsPolicy'
 import { rewriteRequestHeaders, type GoogleSignInMode } from './userAgent'
 
 export interface UaPolicy {
@@ -15,6 +16,8 @@ export interface UaPolicy {
   hints: UaDataPayload
   /** settings.privacy.doNotTrack, read live (see refreshRequestHeaders). */
   doNotTrack: () => boolean
+  /** Where Accept-CH opt-ins persist per partition (persistent partitions only; read lazily). */
+  acceptChStorage?: { load: (partition: string) => unknown; save: (partition: string, map: Record<string, string[]>) => void }
 }
 
 /**
@@ -23,32 +26,63 @@ export interface UaPolicy {
  * - header rewrite on Google's sign-in host (real Chrome hints or Firefox UA, per mode), applied to the very
  *   first request too — before any per-tab override can take effect.
  */
-export function configureSessionUserAgent(s: Session, p: UaPolicy): void {
+export function configureSessionUserAgent(s: Session, p: UaPolicy, partition?: string): void {
   s.setUserAgent(p.chromeUA)
+  // Persist opt-ins like Chrome does, but never for private (non-persist:) partitions.
+  const persist = partition?.startsWith('persist:') && p.acceptChStorage ? p.acceptChStorage : null
+  const loaded = persist ? persist.load(partition!) : null
+  const store = new AcceptChStore(
+    loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? (loaded as Record<string, string[]>) : null,
+    persist ? (all) => persist.save(partition!, all) : null,
+  )
+  acceptCh.set(s, store)
+  // Accept-CH opt-ins come from top-level navigation responses. Nothing else in Lumen uses onHeadersReceived.
+  s.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, callback) => {
+    if (details.resourceType === 'mainFrame') store.recordResponse(details.url, details.responseHeaders)
+    callback({})
+  })
   installRequestHeaders(s, p)
 }
 
+const acceptCh = new WeakMap<Session, AcceptChStore>()
+
+/** Forget a session's Accept-CH opt-ins (Clear browsing data → cookies & site data, as in Chrome). */
+export function clearAcceptCh(s: Session): void {
+  acceptCh.get(s)?.clear()
+}
+
 /**
- * The one onBeforeSendHeaders listener per session (a new call replaces the old one).
- * Normally it only watches Google's sign-in host; with Do Not Track on it watches every URL
- * so it can add DNT / Sec-GPC. Call again when privacy.doNotTrack changes.
+ * The one onBeforeSendHeaders listener per session (a new call replaces the old one), on every URL:
+ *  1. canonical Chrome client hints on every http(s) request (low-entropy always, high-entropy where
+ *     the site opted in with Accept-CH), matching the native navigator.userAgentData;
+ *  2. Google sign-in compatibility on accounts.google.com (Firefox mode strips the hints again);
+ *  3. Do Not Track / Global Privacy Control when that setting is on.
  */
 export function installRequestHeaders(s: Session, p: UaPolicy): void {
-  const dnt = p.doNotTrack()
-  s.webRequest.onBeforeSendHeaders({ urls: dnt ? ['<all_urls>'] : ['*://accounts.google.com/*'] }, (details, callback) => {
-    // Same set the narrow filter used to match, so Google handling is unchanged with DNT on.
-    const headers = onGoogleSignInHost(details.url)
-      ? rewriteRequestHeaders(details.requestHeaders, {
-          url: details.url,
-          compat: p.compat(),
-          platform: p.platform,
-          mode: p.mode(),
-          hints: p.hints,
-          chromeUA: p.chromeUA,
-        })
-      : details.requestHeaders
+  const store = acceptCh.get(s) ?? new AcceptChStore()
+  s.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
+    const top = details.resourceType === 'mainFrame' ? null : topLevelUrl(details)
+    const requested = store.forRequest(details.url, top, details.resourceType === 'mainFrame')
+    let headers = withChromeHints(details.requestHeaders, details.url, p.hints, requested)
+    if (onGoogleSignInHost(details.url))
+      headers = rewriteRequestHeaders(headers, { url: details.url, compat: p.compat(), platform: p.platform, mode: p.mode(), hints: p.hints, chromeUA: p.chromeUA })
     callback({ requestHeaders: withPrivacySignals(headers, p.doNotTrack()) })
   })
+}
+
+/** URL of the top-level page a request belongs to (frame tree first, then the WebContents). */
+function topLevelUrl(d: { frame?: Electron.WebFrameMain | null; webContents?: Electron.WebContents }): string | null {
+  try {
+    const top = d.frame?.top
+    if (top && !top.isDestroyed?.()) return top.url
+  } catch {
+    /* frame gone */
+  }
+  try {
+    return d.webContents && !d.webContents.isDestroyed() ? d.webContents.getURL() : null
+  } catch {
+    return null
+  }
 }
 
 function onGoogleSignInHost(url: string): boolean {

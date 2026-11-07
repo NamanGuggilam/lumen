@@ -21,6 +21,11 @@ export function refreshRequestHeaders(): void {
   for (const s of configured) installRequestHeaders(s, uaPolicy)
 }
 
+/** A web-content session (Space, private Space, panels): not Lumen's own UI (default / internal partitions). */
+export function isWebSession(s: Session): boolean {
+  return configured.has(s)
+}
+
 /** Per-session hooks installed once per partition (ad blocker, downloads). Set at startup. */
 let sessionHooks: ((s: Session, partition: string) => void) | null = null
 export function setSessionHooks(fn: (s: Session, partition: string) => void): void {
@@ -39,7 +44,7 @@ export function getSession(partition: string): Session {
   if (configured.has(s)) return s
   configured.add(s)
 
-  if (uaPolicy) configureSessionUserAgent(s, uaPolicy)
+  if (uaPolicy) configureSessionUserAgent(s, uaPolicy, partition)
   sessionHooks?.(s, partition)
   s.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (AUTO_ALLOW.has(permission)) return callback(true)

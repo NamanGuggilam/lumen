@@ -4,6 +4,7 @@ import { COMMAND_IDS } from '../shared/commands'
 import { MEDIA_STATE_CHANNEL, PANEL_INVOKE_CHANNELS } from '../shared/panels'
 import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
 import { resolveIdentity } from './compat/identity'
+import { hasChromeIdentity } from './compat/uaOverride'
 import { getUaPolicy } from './sessions'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
 import { importSources, runImport } from './importers'
@@ -132,7 +133,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'clipboard:writeText': z.object({ text: z.string().max(1_000_000) }),
   'window:control': z.object({ action: z.enum(['minimize', 'maximize', 'close']) }),
   'onboarding:info': z.undefined(),
-  'onboarding:import': z.object({ browser: z.enum(BROWSER_IDS), profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean() }),
+  'onboarding:import': z.object({ browser: z.enum(BROWSER_IDS), profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean(), includeTrash: z.boolean().optional() }),
   'onboarding:setDefaultBrowser': z.undefined(),
   'onboarding:finish': z.undefined(),
 }
@@ -412,6 +413,7 @@ export function registerIpc(
             chromeUA: policy.chromeUA,
             hints: policy.hints,
             platform: policy.platform,
+            nativeChrome: hasChromeIdentity(event.sender),
           })
         : null
   })

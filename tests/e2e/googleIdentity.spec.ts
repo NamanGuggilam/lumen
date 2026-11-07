@@ -77,6 +77,7 @@ test('chrome mode (default): Chrome brands in JS, consistent with the real-Chrom
   expect(p.he.uaFullVersion).toBe(await app.evaluate(() => process.versions.chrome))
   expect(p.he.platformVersion).toBe(await app.evaluate(() => process.getSystemVersion()))
   expect(p.extraGlobals).toEqual([])
+  expect(p.nativeGetter).toBe(true) // native NavigatorUAData from the Chrome identity, not a JS imitation
 })
 
 test('firefox mode: Firefox UA, no userAgentData, no window.chrome', async () => {
@@ -94,8 +95,10 @@ test('compat off: nothing injected even on accounts.google.com', async () => {
   await setMode({ googleSignInCompat: false, googleSignInMode: 'chrome' })
   await go('https://accounts.google.com/signin')
   const p = await probe()
+  // Nothing injected (native getter, no globals); every page's native identity is Google Chrome anyway.
   expect(p.nativeGetter).toBe(true)
-  expect(p.brands!.some((b: string) => /Google Chrome/.test(b))).toBe(false)
+  expect(p.extraGlobals).toEqual([])
+  expect(p.brands!.some((b: string) => /Google Chrome/.test(b))).toBe(true)
   await setMode({ googleSignInCompat: true })
 })
 
@@ -107,8 +110,8 @@ for (const mode of ['chrome', 'firefox'] as const) {
       const p = await probe()
       expect(p.ua, url).toMatch(/Chrome\//)
       expect(p.ua, url).not.toMatch(/Firefox/)
-      expect(p.nativeGetter, url).toBe(true)
-      expect(p.brands!.some((b: string) => /Google Chrome/.test(b)), url).toBe(false)
+      expect(p.nativeGetter, url).toBe(true) // the identity script never ran here
+      expect(p.brands!.some((b: string) => /Google Chrome/.test(b)), url).toBe(true) // native Chrome identity (uaOverride.ts)
       expect(p.chrome, url).toBe('object')
       expect(p.vendor, url).toBe('Google Inc.')
       expect(p.extraGlobals, url).toEqual([])

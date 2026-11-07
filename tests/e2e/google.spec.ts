@@ -93,7 +93,10 @@ for (const mode of ['chrome', 'firefox'] as const) {
   })
 }
 
+// Live Google SEARCHES only run with LUMEN_E2E_GOOGLE_PROFILE set (one search per run): repeated test searches
+// are part of what gets a network bot-checked. Normal runs only load pages.
 test('a search runs, and clicking a result navigates away (normal, ⌘ and middle click)', async () => {
+  test.skip(!process.env.LUMEN_E2E_GOOGLE_PROFILE, 'live Google search: set LUMEN_E2E_GOOGLE_PROFILE to run it')
   await goto('https://www.google.com/search?q=wikipedia')
   test.skip((await href()).includes('/sorry/'), 'Google served its bot check to this network; cannot test results here')
   await expect.poll(() => tab.ev<number>('document.querySelectorAll("a h3").length'), { timeout: 15_000 }).toBeGreaterThan(2)
@@ -119,8 +122,74 @@ test('accounts.google.com loads the sign-in page with the Chrome identity (mode 
   expect(await tab.ev<string>('navigator.userAgentData.brands.map((b) => b.brand).join("|")')).toContain('Google Chrome')
 })
 
-test('the identity script stays on accounts.google.com (google.com keeps the plain identity)', async () => {
+test('the identity script stays on accounts.google.com (google.com gets only the native identity)', async () => {
+  await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'firefox' } })
   await goto('https://www.google.com/')
-  expect(await tab.ev<string>('(navigator.userAgentData?.brands ?? []).map((b) => b.brand).join("|")')).not.toContain('Google Chrome')
-  expect(await tab.ev<string>('navigator.userAgent')).not.toMatch(/Firefox|Chrome\/156\.0\.0\.0/)
+  // Firefox mode must not leak off accounts.google.com, and nothing is injected (native getter).
+  expect(await tab.ev<string>('navigator.userAgent')).not.toMatch(/Firefox/)
+  expect(await tab.ev<boolean>(`/native code/.test(Function.prototype.toString.call(Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgentData').get))`)).toBe(true)
+  expect(await tab.ev<string>('Object.prototype.toString.call(navigator.userAgentData)')).toBe('[object NavigatorUAData]')
+  await setSettings({ advanced: { googleSignInMode: 'chrome' } })
+})
+
+// ── client hints: request headers agree with navigator.userAgentData (page loads only, no searches) ──
+
+/** Sent headers of the next main-document request (after Lumen's header pass), keyed lower case. */
+function nextDocumentHeaders(): Promise<Record<string, string>> {
+  return new Promise((resolve) => {
+    let docId: string | null = null
+    const early = new Map<string, Record<string, string>>()
+    tab.on((d) => {
+      if (d.method === 'Network.requestWillBeSent' && d.params.type === 'Document' && !docId) {
+        docId = d.params.requestId
+        if (early.has(docId!)) resolve(early.get(docId!)!)
+      }
+      if (d.method === 'Network.requestWillBeSentExtraInfo') {
+        const h = Object.fromEntries(Object.entries(d.params.headers as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]))
+        if (d.params.requestId === docId) resolve(h)
+        else early.set(d.params.requestId, h)
+      }
+    })
+  })
+}
+const fmt = (l: { brand: string; version: string }[]) => l.map((b) => `"${b.brand}";v="${b.version}"`).join(', ')
+const uaData = () =>
+  tab.ev<any>(`(async () => ({ ua: navigator.userAgent, brands: navigator.userAgentData.brands, mobile: navigator.userAgentData.mobile, platform: navigator.userAgentData.platform,
+    he: await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion', 'architecture', 'bitness', 'model', 'wow64']),
+    native: Object.prototype.toString.call(navigator.userAgentData) }))()`)
+
+async function expectConsistent(url: string): Promise<void> {
+  // Load twice: the first response's Accept-CH decides which high-entropy hints the second request carries.
+  await goto(url)
+  const pending = nextDocumentHeaders()
+  await goto(url)
+  const h = await pending
+  const j = await uaData()
+  expect(j.native).toBe('[object NavigatorUAData]')
+  expect(j.brands.map((b: any) => b.brand)).toContain('Google Chrome')
+  expect(h['user-agent']).toBe(j.ua)
+  expect(h['sec-ch-ua']).toBe(fmt(j.brands))
+  expect(h['sec-ch-ua-mobile']).toBe('?0')
+  expect(h['sec-ch-ua-platform']).toBe(`"${j.platform}"`)
+  // Whatever high-entropy hints Google asked for must equal the JS values.
+  const he: Record<string, string> = {
+    'sec-ch-ua-full-version-list': fmt(j.he.fullVersionList),
+    'sec-ch-ua-platform-version': `"${j.he.platformVersion}"`,
+    'sec-ch-ua-arch': `"${j.he.architecture}"`,
+    'sec-ch-ua-bitness': `"${j.he.bitness}"`,
+    'sec-ch-ua-model': `"${j.he.model}"`,
+    'sec-ch-ua-wow64': j.he.wow64 ? '?1' : '?0',
+  }
+  const sent = Object.keys(he).filter((k) => h[k] !== undefined)
+  for (const k of sent) expect(h[k], `${url} ${k}`).toBe(he[k])
+  test.info().annotations.push({ type: 'high-entropy hints sent', description: `${url}: ${sent.join(', ') || 'none requested'}` })
+}
+
+test('google.com: request headers and navigator.userAgentData agree (Chrome on this OS)', async () => {
+  await expectConsistent('https://www.google.com/')
+})
+
+test('accounts.google.com (mode A): request headers and navigator.userAgentData agree', async () => {
+  await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'chrome' } })
+  await expectConsistent('https://accounts.google.com/')
 })

@@ -13,6 +13,11 @@ export interface IdentityInput {
   chromeUA: string
   hints: UaDataPayload
   platform: string
+  /**
+   * The asking WebContents already carries the native Chrome identity (uaOverride.ts). Chrome mode then
+   * injects nothing: the native NavigatorUAData is already exactly right, and a JS imitation would be a tell.
+   */
+  nativeChrome?: boolean
 }
 
 const NAV_PLATFORM: Record<string, string> = { darwin: 'MacIntel', win32: 'Win32', linux: 'Linux x86_64' }
@@ -34,6 +39,7 @@ export function resolveIdentity(i: IdentityInput): IdentityResponse | null {
       },
     }
   }
+  if (i.nativeChrome) return null
   const chromeUA = reduceChromeUA(i.chromeUA)
   return {
     mode: 'chrome',

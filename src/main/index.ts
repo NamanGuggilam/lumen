@@ -1,15 +1,18 @@
-import { app, BrowserWindow, components } from 'electron'
+import { app, BrowserWindow, components, session } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
 import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
-import { cleanUserAgent } from './compat/userAgent'
+import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
+import { applyChromeIdentity } from './compat/uaOverride'
+import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
+import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
 import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads } from './privacy'
 import { PermissionStore } from './privacy/permissions'
 import { PermissionManager } from './privacy/permissionManager'
 import { originOf } from '../shared/permissions'
-import { getSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
+import { getSession, getUaPolicy, isWebSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
@@ -25,19 +28,32 @@ import { WELCOME_URL } from '../shared/onboarding'
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
 
 // Sites sniff "Electron/" and the app name to block embedded browsers; present as plain Chrome.
-app.userAgentFallback = cleanUserAgent(app.userAgentFallback, [app.getName(), 'Lumen', 'Electron'])
+// Reduced form ("Chrome/156.0.0.0"), exactly what Google Chrome sends.
+app.userAgentFallback = reduceChromeUA(cleanUserAgent(app.userAgentFallback, [app.getName(), 'Lumen', 'Electron']))
+const chromeHintsPayload = chromeHints({
+  chromeVersion: process.versions.chrome,
+  platform: process.platform,
+  arch: process.arch,
+  platformVersion: process.getSystemVersion(),
+})
 setUaPolicy({
   chromeUA: app.userAgentFallback,
   compat: () => core?.settings.advanced.googleSignInCompat ?? true,
   platform: process.platform,
   mode: () => core?.settings.advanced.googleSignInMode ?? 'chrome',
   doNotTrack: () => core?.settings.privacy.doNotTrack ?? false,
-  hints: chromeHints({
-    chromeVersion: process.versions.chrome,
-    platform: process.platform,
-    arch: process.arch,
-    platformVersion: process.getSystemVersion(),
-  }),
+  acceptChStorage: {
+    load: (partition) => core?.db.kv.getRaw(`accept_ch:${partition}`) ?? null,
+    save: (partition, map) => core?.db.kv.setRaw(`accept_ch:${partition}`, map),
+  },
+  hints: chromeHintsPayload,
+})
+
+// Every web page (tabs, panels, Peek, popups) gets the native Chrome identity before it can load anything:
+// UA string, Sec-CH-UA* headers (incl. Accept-CH high-entropy) and navigator.userAgentData from one place.
+// Lumen's own UI (default + internal partitions) is left alone.
+app.on('web-contents-created', (_e, wc) => {
+  if (isWebSession(wc.session)) applyChromeIdentity(wc, { userAgent: app.userAgentFallback, hints: chromeHintsPayload, platform: process.platform }, (m) => console.warn(m))
 })
 
 process.on('uncaughtException', (err) => console.error('[main] uncaught', err))
@@ -114,6 +130,10 @@ if (!process.env.LUMEN_TEST) {
 
 void app.whenReady().then(async () => {
   await prepareWidevine()
+  // Lumen's own UI also makes requests sites see (the sidebar loads favicons; internal pages too), so those
+  // sessions send the same Chrome UA and client hints as web pages. They get no ad blocker, downloads or permissions.
+  const ua = getUaPolicy()
+  if (ua) for (const s of [session.defaultSession, session.fromPartition(INTERNAL_PARTITION)]) configureSessionUserAgent(s, ua)
   // Ad & tracker blocking (network-level, per session; lists cached in userData, never blocks startup).
   blocker = new ContentBlocker({ cacheDir: join(app.getPath('userData'), 'adblock') })
   setSessionHooks((s, partition) => {
@@ -160,7 +180,13 @@ void app.whenReady().then(async () => {
     for (const w of windows) w.pushPaletteIndex(index)
   })
   // Web suggestions: fetched in main without cookies (Node fetch), previous request cancelled per keystroke.
-  const suggestions = new SuggestionService({ fetch: (u, init) => fetch(u, init), settings: () => core.settings })
+  // e2e runs never hit live search-suggestion endpoints (repeated test queries get a network bot-checked);
+  // only an explicit LUMEN_E2E_GOOGLE_PROFILE run may. Unit tests cover the service with a fake fetch.
+  const liveSuggest = !process.env.LUMEN_TEST || !!process.env.LUMEN_E2E_GOOGLE_PROFILE
+  const suggestions = new SuggestionService({
+    fetch: liveSuggest ? (u, init) => fetch(u, init) : async () => ({ ok: true, json: async () => [] }),
+    settings: () => core.settings,
+  })
   blocker.setEnabled(core.settings.privacy.adblock)
   blocker.setExceptions(core.settings.privacy.adblockExceptions)
   if (!process.env.LUMEN_TEST) blocker.start() // tests stay offline-deterministic
@@ -191,6 +217,8 @@ void app.whenReady().then(async () => {
         sessions: () => [...new Set([...core.model.spaces.map((s) => s.partition), 'persist:panels'])].map((p) => getSession(p)),
       }).then(() => {
         core.historyChanged()
+        // Client-hint opt-ins are site data too (only a full clear of cookies forgets them, like Chrome's "all time").
+        if (opts.cookies && opts.range === 'all') for (const p of new Set([...core.model.spaces.map((x) => x.partition), 'persist:panels'])) clearAcceptCh(getSession(p))
       }),
     chooseDirectory: (w) => chooseDirectory(w.win as unknown as Electron.BrowserWindow, core.settings.downloads.directory || undefined),
     listPermissions: () => permissionStore.list(),
