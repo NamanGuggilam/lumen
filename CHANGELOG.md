@@ -1,5 +1,16 @@
 # Changelog
 
+## Fixes — Chrome identity everywhere, Vivaldi Trash, test hygiene (2026-11-06)
+
+- **Every site now sees Google Chrome 156 on this OS, consistently.**
+  - **JS side:** a creation-time CDP `Emulation.setUserAgentOverride` with full metadata (`webContents.debugger`) gives a native `navigator.userAgentData`, including high-entropy values, plus `navigator.platform` and the reduced UA. It's applied before any navigation and never changed.
+  - **Request side:** Electron sends no `Sec-CH-UA*` on navigations and never honours Accept-CH, so one header pass adds the canonical low-entropy hints to every request, and the requested high-entropy hints after an Accept-CH opt-in (same-origin, persisted per Space, never for private Spaces).
+  - **Verified equal** on a local site, google.com and accounts.google.com. Google requests all six high-entropy hints, and they match the JS values. `navigator.webdriver` stays false.
+  - **accounts.google.com Chrome mode** no longer injects a JS imitation of `userAgentData`; the native one is used. Firefox mode is unchanged.
+- **Vivaldi Trash:** an opt-in checkbox on the import step brings Trash bookmarks into an "Imported from Vivaldi" folder.
+- **Not done: Vivaldi open tabs and Workspaces.** Open tabs exist only in Vivaldi's binary session log, so a parser would be too fragile.
+- **Tests:** the live Google search runs only with `LUMEN_E2E_GOOGLE_PROFILE`, and e2e runs never fetch live search suggestions. New `clientHints.spec.ts`; `google.spec.ts` gains header/JS consistency checks (page loads only).
+
 ## Fixes — Google links, Vivaldi import (2026-11-06)
 
 - **Google: "nothing opens."** With Google sign-in compatibility on (the default), every navigation that redirected through accounts.google.com was aborted (`ERR_ABORTED`) and snapped back to the previous page. That covers signed-out Gmail, Classroom and Docs, plus the search results and links that open them.
