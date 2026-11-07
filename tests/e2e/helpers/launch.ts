@@ -4,14 +4,31 @@
  * `globalThis.__lumen` is available in main either way.
  */
 import { _electron as electron, expect, type ElectronApplication } from '@playwright/test'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 export const PACKAGED_EXE = process.env.LUMEN_E2E_EXE ? resolve(process.env.LUMEN_E2E_EXE) : undefined
 
+/** Throwaway profiles made by this test process; deleted when it exits (they filled the disk: ~8MB each). */
+const created: string[] = []
+let cleanupHooked = false
 export function freshUserData(prefix = 'lumen-e2e-'): string {
-  return mkdtempSync(join(tmpdir(), prefix))
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  created.push(dir)
+  if (!cleanupHooked) {
+    cleanupHooked = true
+    process.on('exit', () => {
+      for (const d of created) {
+        try {
+          rmSync(d, { recursive: true, force: true })
+        } catch {
+          // best effort
+        }
+      }
+    })
+  }
+  return dir
 }
 
 export async function launchLumen(opts: { userData: string; env?: Record<string, string>; startUrl?: string }): Promise<ElectronApplication> {

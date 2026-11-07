@@ -342,3 +342,28 @@ test('one strong swipe with a wobbly momentum tail moves exactly one Space (neve
   expect(await acts()).toEqual([list[1]!.id])
   expect(await activeId()).toBe(list[1]!.id)
 })
+
+test('the model switches when the fingers lift (page loads during the snap), the sidebar adopts it when the snap ends', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  await app.evaluate(() => {
+    const core = (globalThis as any).__lumen.core
+    ;(globalThis as any).__actAt = 0
+    const o = core.model.activateSpace.bind(core.model)
+    core.model.activateSpace = (...a: unknown[]) => {
+      if (!(globalThis as any).__actAt) (globalThis as any).__actAt = Date.now()
+      return o(...a)
+    }
+  })
+  const n = Math.ceil((w * 0.8) / GAIN / 14)
+  const t0 = Date.now()
+  await wheels([...repeat(n, 14), [6, 0], [5, 0], [5, 0], [4, 0], [4, 0], [3, 0]])
+  const sentAt = Date.now()
+  await expect.poll(activeId).toBe(list[1]!.id)
+  const actAt = await app.evaluate(() => (globalThis as any).__actAt as number)
+  // Switched within the gesture's own events (at lift), not a full snap (380ms) after them.
+  expect(actAt - t0).toBeLessThan(sentAt - t0 + 150)
+  await settled()
+  expect(await chrome<string>(`document.querySelector('.dock .sb-cur').dataset.spaceId`)).toBe(list[1]!.id)
+})

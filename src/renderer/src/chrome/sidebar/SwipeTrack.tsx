@@ -16,7 +16,12 @@ const NO_SWIPE = 'input,textarea,select,[contenteditable],.sb-menu,.sb-pop,.sb-d
 
 export interface SwipeLatest {
   spaces: Space[]
+  /** The Space the sidebar is showing as current (the held one while a swipe lands). */
   activeSpaceId: string
+  /** The model's active Space (already the new one while the swipe's snap is still animating). */
+  realActiveSpaceId: string
+  /** Keep showing this Space as current (null = follow the model). */
+  setHeld: (id: string | null) => void
   actions: SidebarActions
   /** A drag, menu, picker, dialog or inline rename is open: wheel is not ours. */
   blocked: boolean
@@ -36,10 +41,17 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
   const engaged = useRef(false)
   const activeId = latest.current.activeSpaceId
 
-  // The model confirmed the switch (or something else changed the Space): drop the track, no transition.
+  // The sidebar now shows a different Space (the hold was released, or something else switched): drop the track in
+  // the same commit, before paint, so the reused pane takes over with no jump.
   useLayoutEffect(() => {
     if (engaged.current) cleanupRef.current?.()
   }, [activeId])
+  // The model confirmed the switch while the snap may still be animating.
+  const realActive = latest.current.realActiveSpaceId
+  const confirmRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    confirmRef.current?.()
+  }, [realActive])
   useEffect(() => {
     swipedTo.current = null
   }, [activeId])
@@ -85,6 +97,7 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       // A swipe that began while this one was landing starts fresh from the new Space.
       if (awaiting) model.reset()
       awaiting = false
+      latest.current.setHeld(null) // never leave the sidebar held on the old Space
       const t = track()
       if (t) {
         t.classList.remove('is-settling')
@@ -118,20 +131,43 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       if (idx >= 0) for (const n of [list[idx - 1], list[idx + 1]]) if (n) void latest.current.actions.prewarmSpace?.(n.id)
     }
 
-    // The switch happens after the snap (switching mid-snap would re-render the track around the new Space and
-    // jump). It is fast because begin() prewarmed the neighbour's page: main only swaps a ready view (~15–30ms).
-    const finish = (r: SwipeRelease) => {
-      window.clearTimeout(settleTimer)
-      if (r.target === 0) return cleanup()
+    // The model switches the moment the fingers lift (the page appears while the snap animates; begin() prewarmed
+    // it). The sidebar holds the old Space as "current" until the snap ends, then adopts the new one in one commit.
+    let switchedTo: string | null = null
+    let snapped = false
+    const release = () => {
+      window.clearTimeout(confirmTimer)
+      confirmRef.current = null
+      if (!switchedTo) return cleanup()
+      switchedTo = null
+      latest.current.setHeld(null) // re-render with the new Space; the activeId layout effect drops the track
+    }
+    const tryRelease = () => {
+      if (snapped && switchedTo && latest.current.realActiveSpaceId === switchedTo) release()
+    }
+    const startSwitch = (r: SwipeRelease) => {
+      switchedTo = null
+      snapped = false
+      if (r.target === 0) return
       const { spaces, activeSpaceId, actions } = latest.current
       const list = normalSpaces(spaces)
       const next = list[list.findIndex((s) => s.id === activeSpaceId) + r.target]
-      if (!next) return cleanup()
+      if (!next) return
+      switchedTo = next.id
       swipedTo.current = next.id
       awaiting = true
+      latest.current.setHeld(activeSpaceId)
+      confirmRef.current = tryRelease
       void actions.activateSpace(next.id)
-      // Hold the neighbour on screen until the snapshot says it is active (see the layout effect above).
-      confirmTimer = window.setTimeout(cleanup, CONFIRM_MS)
+    }
+    const finish = (r: SwipeRelease) => {
+      window.clearTimeout(settleTimer)
+      settling = false
+      snapped = true
+      if (r.target === 0 || !switchedTo) return cleanup()
+      tryRelease()
+      // Never stay stuck if the confirmation is lost.
+      if (switchedTo) confirmTimer = window.setTimeout(release, CONFIRM_MS)
     }
 
     const settle = (r: SwipeRelease) => {
@@ -140,6 +176,7 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       settling = true
       t.classList.add('is-settling')
       root.dataset.swipeSettle = '1'
+      startSwitch(r)
       apply(r.target)
       const ms = parseFloat(getComputedStyle(t).transitionDuration) * 1000 || 0
       let done = false
@@ -202,6 +239,7 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
       window.clearTimeout(settleTimer)
       window.clearTimeout(confirmTimer)
       cleanupRef.current = null
+      confirmRef.current = null
     }
   }, [rootRef, trackRef, latest, enabled])
 

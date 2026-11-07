@@ -53,7 +53,11 @@ function useWindowFocus(override?: boolean): boolean {
 const NO_EXTENSIONS: ExtensionInfo[] = []
 
 export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused, railOnly, hideRail }: SidebarProps) {
-  const { settings, sidebar, spaces, activeSpaceId } = snapshot
+  const { settings, sidebar, spaces, activeSpaceId: realActiveSpaceId } = snapshot
+  // While a swipe's snap animates, the model has already switched (the page loads meanwhile) but the sidebar keeps
+  // showing the Space it is sliding away from as "current"; the swipe hook releases the hold when the snap ends.
+  const [held, setHeld] = useState<string | null>(null)
+  const activeSpaceId = held && spaces.some((s) => s.id === held) ? held : realActiveSpaceId
   const rootRef = useRef<HTMLElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
   const isFocused = useWindowFocus(focused)
@@ -75,8 +79,8 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   // Two-finger swipe between Spaces (see SwipeTrack.tsx). Declared before the slide direction: a swiped-to Space
   // arrives without the slide-in nudge because the track already showed it.
   const trackRef = useRef<HTMLDivElement>(null)
-  const latest = useRef({ spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId, blocked: false })
-  latest.current = { spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId, blocked: !!drag || !!menu || !!picker || !!editor || !!editing }
+  const latest = useRef({ spaces, activeSpaceId, realActiveSpaceId, setHeld, actions, activeTabId: snapshot.activeTabId, blocked: false })
+  latest.current = { spaces, activeSpaceId, realActiveSpaceId, setHeld, actions, activeTabId: snapshot.activeTabId, blocked: !!drag || !!menu || !!picker || !!editor || !!editing }
   const { live: swiping, swipedTo } = useSpaceSwipe(rootRef, trackRef, latest, !railOnly && !sidebar.collapsed)
 
   // Slide direction, derived during render from the previous active Space.

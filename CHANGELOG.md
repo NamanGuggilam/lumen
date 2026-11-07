@@ -1,5 +1,11 @@
 # Changelog
 
+## Space swipe: the page switches when you lift your fingers (2026-11-07)
+
+- The model used to switch only after the 380ms snap animation, so the new Space's page (and final list) appeared late. Now `space:activate` fires at release; the sidebar holds the old Space as "current" while the snap animates and adopts the new one in the same commit when it ends (the reused pane takes over, no jump). `SwipeLatest.realActiveSpaceId` / `setHeld`.
+- Tests: the switch happens at lift (not a snap later); the pane-reuse and chaining tests still pass.
+- e2e helper deletes its throwaway profiles on exit (2,000+ left over had used 17GB of disk).
+
 ## Import all sign-ins (not only Google) (2026-11-07)
 
 - Settings → Profiles → "Import sign-ins": **All sites** copies every site's sign-in cookies from the chosen Vivaldi/Chrome profile (GitHub, Outlook, school sites…), **Google only** keeps the old behaviour. Same Keychain prompt and decryption; open web tabs of that profile reload. (`googleImport:run` `scope: 'all' | 'google'`.)
