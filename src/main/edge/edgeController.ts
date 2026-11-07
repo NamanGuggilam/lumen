@@ -22,6 +22,8 @@ export interface EdgeControllerOptions {
    */
   fallbackIntervalMs?: number
   staleAfterMs?: number
+  /** Opt-in diagnostics: every pointer sample, hold, hover report and view change, with the machine's state. */
+  trace?: (entry: Record<string, unknown>) => void
 }
 
 /** Velocity window for flick detection. */
@@ -48,9 +50,12 @@ export class EdgeController {
   private eventCursor: Point | null = null
   private lastEventAt = -Infinity
   private samples: { t: number; x: number; y: number }[] = []
+  private readonly trace?: (entry: Record<string, unknown>) => void
+  private traceTicks = 0
 
   constructor(opts: EdgeControllerOptions) {
     this.env = opts.env
+    this.trace = opts.trace
     this.fallbackMs = opts.fallbackIntervalMs ?? 100
     this.staleMs = opts.staleAfterMs ?? 300
     const timing = opts.timing ?? (() => DEFAULT_EDGE_TIMING)
@@ -76,6 +81,9 @@ export class EdgeController {
       this.timer = null
       if (this.disposed) return
       if (this.env.now() - this.lastEventAt >= this.staleMs) this.tick()
+      // Trace: while a side is shown floating, its full state once a second (to catch "won't close").
+      if (this.trace && ++this.traceTicks % Math.max(1, Math.round(1000 / this.fallbackMs)) === 0)
+        for (const s of SIDES) if (this.machines[s].view().floating) this.trace({ ev: 'state', side: s, state: this.machines[s].debug(), holds: Object.fromEntries(this.holds[s]) })
       this.schedule()
     }, this.fallbackMs)
   }
@@ -97,6 +105,7 @@ export class EdgeController {
   pointer(p: Point | null, opts: { leaving?: Point } = {}): void {
     if (this.disposed) return
     const now = this.env.now()
+    this.trace?.({ ev: 'ptr', p, leaving: opts.leaving })
     this.lastEventAt = now
     this.eventCursor = p
     // A leave keeps its position as a velocity sample: crossing from one view into another
@@ -168,6 +177,7 @@ export class EdgeController {
   }
   /** Reference-counted by reason. Releasing the last hold starts the hide timer. */
   hold(side: EdgeSide, reason: string, on: boolean): void {
+    this.trace?.({ ev: 'hold', side, reason, on })
     const map = this.holds[side]
     const n = map.get(reason) ?? 0
     if (on) map.set(reason, n + 1)
@@ -185,7 +195,8 @@ export class EdgeController {
     this.machines[side].endPeek()
     this.tick()
   }
-    pointerInside(side: EdgeSide, inside: boolean): void {
+  pointerInside(side: EdgeSide, inside: boolean): void {
+    this.trace?.({ ev: 'inside', side, inside })
     this.machines[side].setPointerInside(inside)
     this.tick()
   }
@@ -237,6 +248,7 @@ export class EdgeController {
 
   private syncEnv(): void {
     const cursor = this.currentCursor()
+    if (this.trace && this.env.now() - this.lastEventAt >= this.staleMs) this.trace({ ev: 'poll', cursor })
     const size = this.env.contentSize()
     const focused = this.env.windowFocused()
     for (const s of SIDES) {
@@ -266,6 +278,7 @@ export class EdgeController {
       const key = JSON.stringify(this.machines[s].view())
       if (key === this.last[s]) continue
       this.last[s] = key
+      this.trace?.({ ev: 'view', side: s, view: this.machines[s].view(), state: this.machines[s].debug(), holds: Object.fromEntries(this.holds[s]) })
       for (const cb of this.changeCbs) cb(s, this.machines[s].view())
     }
   }

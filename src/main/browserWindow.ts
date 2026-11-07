@@ -1,5 +1,6 @@
-import { BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { app, BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
+import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type SplitLayout, type Tab, type TabRuntime } from '../shared/model'
@@ -375,13 +376,17 @@ export class BrowserWindowController {
       saveBounds()
     })
     this.win.on('moved', saveBounds)
-    this.win.on('focus', () => this.broadcastState())
+    this.win.on('focus', () => {
+      this.edgeTrace?.({ ev: 'focus' })
+      this.broadcastState()
+    })
     // macOS "swipe between pages" (two/three-finger, the system trackpad setting): left = Back, right = Forward.
     this.win.on('swipe', (_e, direction) => {
       if (direction === 'left') this.run('nav.back')
       else if (direction === 'right') this.run('nav.forward')
     })
     this.win.on('blur', () => {
+      this.edgeTrace?.({ ev: 'blur' })
       closeExtensionPopup(this.win.id) // popups are transient: leaving the window dismisses them
       this.broadcastState()
     })
@@ -419,6 +424,7 @@ export class BrowserWindowController {
     // ── edge reveal (auto-hide / pinned) for both window edges ──
     const session = core.session
     this.edges = new EdgeController({
+      trace: this.edgeTrace ?? undefined,
       env: {
         now: () => Date.now(),
         cursor: () => {
@@ -597,6 +603,7 @@ export class BrowserWindowController {
   private onEdgesChanged(): void {
     const tabs = this.edges.view(this.tabsSide)
     const k = this.overlayHost.kind
+    this.edgeTrace?.({ ev: 'edges', tabs, overlay: k, exiting: this.exiting })
     if (tabs.visible && tabs.floating) {
       if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
       else if (k === null || k === 'toast') this.openOverlay('sidebar')
@@ -1509,6 +1516,11 @@ export class BrowserWindowController {
       if (this.overlayHost.kind === 'sidebar') this.layout()
     }
   }
+  /**
+   * Opt-in diagnostics (launch with LUMEN_EDGE_TRACE=1): every pointer sample, hover/hold report and edge decision with
+   * the machine's state, appended to <userData>/edge-trace.log (rotated at 8MB). Off by default; nothing is recorded.
+   */
+  private readonly edgeTrace: ((e: Record<string, unknown>) => void) | null = createEdgeTrace()
   /** A context menu is open in the floating sidebar: its overlay view is wider (see MENU_ROOM_PX). */
   private menuRoom = false
   edgePointer(side: EdgeSide, inside: boolean): void {
@@ -2162,5 +2174,30 @@ export class BrowserWindowController {
       if (lt?.internal && lt.wc === sender) return true
     }
     return false
+  }
+}
+
+/** The LUMEN_EDGE_TRACE sink: buffered, flushed once a second, one JSON object per line. */
+function createEdgeTrace(): ((e: Record<string, unknown>) => void) | null {
+  if (!process.env.LUMEN_EDGE_TRACE) return null
+  const file = join(app.getPath('userData'), 'edge-trace.log')
+  let buf: string[] = []
+  let last = ''
+  setInterval(() => {
+    if (!buf.length) return
+    const out = buf.join('')
+    buf = []
+    try {
+      if (existsSync(file) && statSync(file).size > 8 * 1024 * 1024) renameSync(file, file + '.1')
+      appendFileSync(file, out)
+    } catch {
+      // diagnostics only
+    }
+  }, 1000).unref()
+  return (e) => {
+    const line = JSON.stringify(e)
+    if (line === last && e.ev === 'poll') return // an idle poll repeats itself
+    last = line
+    buf.push(JSON.stringify({ t: Date.now(), ...e }) + '\n')
   }
 }

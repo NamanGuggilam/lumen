@@ -257,6 +257,27 @@ export class EdgeMachine {
     return this.edgeDistance(q) <= depth && (this.edgeDistance(q) <= 8 || q.y <= 8 || q.y >= this.size.height - 8)
   }
 
+  /** Internal state for the opt-in edge trace (LUMEN_EDGE_TRACE). */
+  debug(): Record<string, unknown> {
+    return {
+      mode: this._mode,
+      revealed: this.revealed,
+      peeked: this.peeked,
+      keyHeld: this.keyHeld,
+      pointerIn: this.pointerIn,
+      holds: this.holds,
+      focused: this.focused,
+      forced: this.forced,
+      cursor: this.cursor,
+      lastSeen: this.lastSeen,
+      approach: Math.round(this.approach * 1000) / 1000,
+      along: Math.round(this.along * 1000) / 1000,
+      dwellSince: this.dwellSince,
+      leftAt: this.leftAt,
+      occupied: this.revealed ? this.occupied(this.cursor) : undefined,
+    }
+  }
+
   /** Advance time. Returns true if the view changed. */
   tick(now: number): boolean {
     const before = this.view()
