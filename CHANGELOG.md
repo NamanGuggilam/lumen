@@ -1,5 +1,14 @@
 # Changelog
 
+## Feedback round 1: settings apply, faster sidebars, Sigma-style sidebar renderer (2026-11-07)
+
+- **Settings root cause:** values always saved; several never applied. Fixed live apply for the left sidebar and right panel mode/width (seeded from the window session, never re-read; now pushed live and mirrored back on ⌘S / ⌥⌘S / drag), the Window-menu shortcuts (the menu group was never built), `tabs.restoreOnLaunch` (dead code), `archive.*` (waited for the next sweep), window vibrancy/material. New audit specs drive every key through the Settings UI and check the effect live and after relaunch, in the dev and packaged app.
+- **Faster sidebars (settings v14):** instant reveal when moving toward an edge, sliding along it is ignored, resting waits `revealDelayMs`; the whole gutter triggers; 140/120 ms slides; glass backdrop captured while primed and the state broadcast deferred until the slide ends (no capture, IPC or React render mid-slide).
+- **Sigma-style sidebar renderer:** Space rail (colour circles or emoji, active ring, tooltips, drag reorder, tab drop, right-click Edit/Delete with Undo, +, Quick Search, Inbox, Settings) and tab column (header with nav, Space name, +, per-Space extension pins, profile avatar; Pinned grid with lock badges; Tabs with folders "Mail (3 tabs)" and subpages; rename, Done strike-and-fade, ⋮/lock/Done hover actions, + New Tab, full menus, drag into/out of folders and onto Spaces). Extensions popover per-Space pin; password manager picker in Settings.
+- **Fix:** the page card frame now includes the 48px rail (it painted over the column's right edge).
+- **Shortcuts (settings v17):** Snooze ⌥⌘H → ⌥⇧⌘H (⌥⌘H is macOS Hide Others); a unit test rejects bare-key defaults, duplicates and macOS system shortcuts.
+- Rebuilt and VMP-signed the .dmg; packaged smoke 9/9.
+
 ## Google sign-in: import from Vivaldi / Chrome (2026-11-07)
 
 - **Removed** the identity-faking code that did not help: Firefox mode, the injected Google identity script (`lumen:identity`), the Google sign-in header rewrite and the clean sign-in takeover. Settings v16 drops `advanced.googleSignInCompat` / `googleSignInMode`.
