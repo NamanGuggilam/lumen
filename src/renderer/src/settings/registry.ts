@@ -243,10 +243,10 @@ add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is of
 toggle('privacy.doNotTrack', 'privacy', { label: 'Ask sites not to track you', description: 'Sends Do Not Track and Global Privacy Control signals. Sites decide whether to honour them.', keywords: ['dnt', 'gpc', 'global privacy control', 'tracking', 'sell'] })
 toggle('network.autoRetryOffline', 'advanced', { label: 'Retry when back online', description: 'On the offline page, reload quietly as soon as your connection returns.', keywords: ['offline', 'network', 'reconnect', 'internet'] })
 slider('network.offlinePollSeconds', 'advanced', { label: 'Check connection every', description: 'How often Lumen looks for your connection while the offline page is showing.', keywords: ['offline', 'network', 'poll', 'interval'], visibleIf: (s) => s.network.autoRetryOffline }, { step: 1, format: (v) => `${Math.round(v)} s` })
-toggle('advanced.googleSignInCompat', 'privacy', { label: 'Google sign-in compatibility', description: 'Google blocks sign-in from embedded browsers; this makes accounts.google.com see a different browser.', keywords: ['google', 'login', 'account', 'user agent', 'firefox'] })
-select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents as', description: 'Chrome matches Google Chrome exactly; Firefox is the fallback if Chrome mode is still blocked.', keywords: ['google', 'login', 'account', 'chrome', 'firefox', 'user agent'], visibleIf: (s) => s.advanced.googleSignInCompat }, {
-  chrome: 'Google Chrome',
+toggle('advanced.googleSignInCompat', 'privacy', { label: 'Google sign-in compatibility', description: 'Google blocks sign-in from embedded browsers. With this on, Google sign-in runs in a clean, separate session (no extensions or add-ons), then your sign-in is copied into this Space.', keywords: ['google', 'login', 'account', 'user agent', 'firefox'] })
+select('advanced.googleSignInMode', 'privacy', { label: 'Google sign-in presents as', description: 'Firefox gets past Google’s browser check; Chrome is the fallback.', keywords: ['google', 'login', 'account', 'chrome', 'firefox', 'user agent'], visibleIf: (s) => s.advanced.googleSignInCompat }, {
   firefox: 'Firefox',
+  chrome: 'Google Chrome',
 })
 
 // ── Advanced ────────────────────────────────────────────────────────────────

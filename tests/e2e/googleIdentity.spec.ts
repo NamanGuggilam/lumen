@@ -63,7 +63,8 @@ const probe = () =>
     })()`)
   })
 
-test('chrome mode (default): Chrome brands in JS, consistent with the real-Chrome header policy', async () => {
+test('chrome mode (fallback): Chrome brands in JS, consistent with the real-Chrome header policy', async () => {
+  await setMode({ googleSignInCompat: true, googleSignInMode: 'chrome' })
   await go('https://accounts.google.com/signin')
   const p = await probe()
   expect(p.hasUAD).toBe(true)

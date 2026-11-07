@@ -41,9 +41,10 @@ export class CdpApp {
     readonly port: number,
   ) {}
 
-  static async launch(env: Record<string, string> = {}): Promise<CdpApp> {
+  /** `executable`: launch a packaged app (…/Lumen.app/Contents/MacOS/Lumen) instead of the dev build. */
+  static async launch(env: Record<string, string> = {}, executable?: string): Promise<CdpApp> {
     const port = await freePort()
-    const proc = spawn(String(electronPath), ['.', `--remote-debugging-port=${port}`], {
+    const proc = spawn(executable ?? String(electronPath), executable ? [`--remote-debugging-port=${port}`] : ['.', `--remote-debugging-port=${port}`], {
       env: { ...process.env, LUMEN_TEST: '1', LUMEN_USER_DATA: mkdtempSync(join(tmpdir(), 'lumen-cdp-')), ...env },
       stdio: 'ignore',
     })

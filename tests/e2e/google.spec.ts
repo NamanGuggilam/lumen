@@ -83,12 +83,18 @@ for (const mode of ['chrome', 'firefox'] as const) {
     tab.on((d) => {
       if (d.method === 'Network.loadingFailed' && d.params.type === 'Document') aborted.push(d.params.errorText)
     })
-    // Signed out, each of these redirects through accounts.google.com before landing.
+    // Signed out, each of these redirects through accounts.google.com before landing. A redirect into the
+    // sign-in pages is handed to the clean sign-in view (its own target, a bare session); the tab stays put
+    // and loads the destination after sign-in. Anything else must arrive without an abort.
     for (const url of ['https://mail.google.com/', 'https://classroom.google.com/', 'https://docs.google.com/']) {
       aborted.length = 0
       await clickLinkTo(url)
-      await arrives(/^https:\/\/[a-z.]*google\.com\//)
-      expect(aborted, url).not.toContain('net::ERR_ABORTED')
+      const signIn = async () => (await app.targets()).some((t) => t.type === 'page' && t.url.startsWith('https://accounts.google.com/'))
+      await expect.poll(async () => (await signIn()) || /^https:\/\/[a-z.]*google\.com\//.test(await href()), { timeout: 20_000 }).toBe(true)
+      if (!(await signIn())) {
+        await arrives(/^https:\/\/[a-z.]*google\.com\//)
+        expect(aborted, url).not.toContain('net::ERR_ABORTED')
+      }
     }
   })
 }
@@ -113,14 +119,36 @@ test('a search runs, and clicking a result navigates away (normal, ⌘ and middl
   await arrives(/^https:\/\/(?!www\.google\.com\/search)/)
 })
 
-test('accounts.google.com loads the sign-in page with the Chrome identity (mode A)', async () => {
-  await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'chrome' } })
-  await goto('https://accounts.google.com/')
-  await sleep(1000)
-  expect(await href()).toMatch(/^https:\/\/accounts\.google\.com\//)
-  expect(await tab.ev<string>('document.title')).toMatch(/Sign in/i)
-  expect(await tab.ev<string>('navigator.userAgentData.brands.map((b) => b.brand).join("|")')).toContain('Google Chrome')
-})
+for (const mode of ['firefox', 'chrome'] as const) {
+  test(`accounts.google.com opens in the clean sign-in view (${mode}), never in the tab`, async () => {
+    await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: mode } })
+    await goto('https://www.google.com/')
+    await tab.ev(`location.href = 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F'; 1`)
+    const view = await (async () => {
+      for (let i = 0; i < 60; i++) {
+        try {
+          return await app.attach((u) => u.startsWith('https://accounts.google.com/'))
+        } catch {
+          await sleep(300)
+        }
+      }
+      throw new Error('no clean sign-in view')
+    })()
+    await expect.poll(() => view.ev<string>('document.readyState').catch(() => ''), { timeout: 20_000 }).toBe('complete')
+    expect(await href()).toMatch(/^https:\/\/www\.google\.com\//) // the tab stayed where it was
+    await expect.poll(() => view.ev<string>('document.title').catch(() => ''), { timeout: 20_000 }).toMatch(/Sign in/i)
+    expect(await view.ev<string>('typeof window.browserAPI')).toBe('undefined')
+    expect(await view.ev<boolean>('navigator.webdriver')).toBe(false)
+    if (mode === 'firefox') {
+      expect(await view.ev<string>('navigator.userAgent')).toMatch(/Firefox\/\d+/)
+      expect(await view.ev<string>('typeof window.chrome')).toBe('undefined')
+      expect(await view.ev<boolean>('"userAgentData" in navigator')).toBe(false)
+    } else {
+      expect(await view.ev<string>('navigator.userAgent')).toMatch(/Chrome\/\d+\.0\.0\.0 Safari/)
+    }
+    view.close()
+  })
+}
 
 test('the identity script stays on accounts.google.com (google.com gets only the native identity)', async () => {
   await setSettings({ advanced: { googleSignInCompat: true, googleSignInMode: 'firefox' } })

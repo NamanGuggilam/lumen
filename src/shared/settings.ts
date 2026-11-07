@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 12
+export const SETTINGS_VERSION = 13
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -201,7 +201,7 @@ export const SettingsSchema = z.object({
        * How compat mode presents on accounts.google.com: 'chrome' = exactly Google Chrome (headers,
        * client hints and JS agree); 'firefox' = Firefox UA, no client hints, Chromium-only globals hidden.
        */
-      googleSignInMode: z.enum(['chrome', 'firefox']).default('chrome'),
+      googleSignInMode: z.enum(['chrome', 'firefox']).default('firefox'),
     })
     .prefault({}),
   startup: z
@@ -261,6 +261,14 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v11 → v12: adds appearance.appIcon (defaults fill it in).
   11: (s) => ({ ...s, version: 12 }),
+  // v12 → v13: Google sign-in now runs in a clean, bare session and presents as Firefox by default
+  // (measured: Chrome identity is rejected at the identifier step, Firefox passes). The old default
+  // ('chrome') becomes 'firefox'; Chrome stays available as the fallback.
+  12: (s) => {
+    const advanced = { ...((s.advanced as Record<string, unknown>) ?? {}) }
+    if (advanced.googleSignInMode === 'chrome') advanced.googleSignInMode = 'firefox'
+    return { ...s, advanced, version: 13 }
+  },
 }
 
 /**

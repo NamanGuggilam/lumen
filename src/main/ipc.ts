@@ -452,7 +452,7 @@ export function registerIpc(
     // Assigning returnValue replies immediately, so assign exactly once.
     const policy = getUaPolicy()
     const frameUrl = event.senderFrame?.url
-    const known = [...windows()].some((w) => w.mediaSourceFor(event.sender.id) || w.peek.webContents()?.id === event.sender.id)
+    const known = [...windows()].some((w) => w.mediaSourceFor(event.sender.id) || w.peek.webContents()?.id === event.sender.id || w.isSignInView(event.sender.id))
     event.returnValue =
       policy && frameUrl && known
         ? resolveIdentity({
