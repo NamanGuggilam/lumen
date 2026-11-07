@@ -10,7 +10,7 @@ import { SpaceHeadRow } from './TabHeader'
 /** Beyond the animation itself, how long to wait for the model to confirm a Space switch before giving up (ms). */
 const CONFIRM_MS = 1500
 /** Slack (ms) after the settle duration before the fallback timer finishes the animation. */
-const SETTLE_SLACK_MS = 60
+const SETTLE_SLACK_MS = 20
 /** Targets that must not start a swipe: text entry and floating UI. */
 const NO_SWIPE = 'input,textarea,select,[contenteditable],.sb-menu,.sb-pop,.sb-dialog-wrap,.sb-resize'
 
@@ -144,9 +144,9 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
         if (e.target === t && e.propertyName === 'transform') end()
       }
       t.addEventListener('transitionend', onEnd)
-      // No change to animate (or motion off): `transitionend` never comes.
+      // No change to animate (already at the target, or motion off): `transitionend` never comes, so don't wait.
+      if (ms === 0 || Math.abs(r.from - r.target) < 0.02) return end()
       settleTimer = window.setTimeout(end, ms + SETTLE_SLACK_MS)
-      if (ms === 0) end()
     }
 
     const onWheel = (e: WheelEvent) => {
@@ -195,7 +195,10 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
 export function SpaceSlide({ space, side }: { space: Space; side: 'prev' | 'next' }) {
   const ctx = useSidebar()
   const { snapshot } = ctx
-  const sub = useMemo(() => ({ ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id }, editing: null }), [ctx, snapshot, space.id])
+  const sub = useMemo(
+    () => ({ ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id, activeTabId: snapshot.activeTabBySpace?.[space.id] ?? null }, editing: null }),
+    [ctx, snapshot, space.id],
+  )
   const view = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
   return (
     <div className="sb-nb" data-side={side} data-testid="swipe-neighbor" data-space-id={space.id} aria-hidden="true" inert>

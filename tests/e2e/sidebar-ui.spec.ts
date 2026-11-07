@@ -409,10 +409,10 @@ test('titleDisplay "favicon-only" hides tab titles', async () => {
 
 test('showSpaceNames off leaves only the icon in the header instead of the name', async () => {
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: false } } })
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-name-text').length`)).toBe(0)
-  expect(await chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-head-glyph').length`)).toBe(1)
+  await expect.poll(() => chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-name-text')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(0)
+  expect(await chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-head-glyph')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(1)
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: true } } })
-  await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="space-name"] .sb-name-text').length`)).toBe(1)
+  await expect.poll(() => chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-name-text')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(1)
 })
 
 test('no modifier-less key handlers: Delete / Backspace / letters on a focused row do nothing', async () => {

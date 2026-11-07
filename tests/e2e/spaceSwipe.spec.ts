@@ -70,7 +70,7 @@ const READ = `(() => {
   const im = i ? new DOMMatrix(getComputedStyle(i).transform) : null
   return {
     tx: m.m41, swiping: document.querySelector('.sb-root').hasAttribute('data-swiping'),
-    neighbors: document.querySelectorAll('[data-testid="swipe-neighbor"]').length,
+    neighbors: [...document.querySelectorAll('[data-testid="swipe-neighbor"]')].filter((n) => getComputedStyle(n).visibility !== 'hidden').length, // shown neighbours (they stay mounted, hidden, between swipes)
     ind: i ? { ty: im.m42, opacity: parseFloat(getComputedStyle(i).opacity) } : null,
     tops: [...document.querySelectorAll('.sb-rail-stack [data-space-id]')].map((b) => b.offsetTop),
     prevented: window.__wp.splice(0),
@@ -158,7 +158,7 @@ test('a drag past half snaps to the next Space with exactly one space:activate',
   // the rail's own square took over; the moving one is hidden again
   expect(await chrome<number>(`parseFloat(getComputedStyle(document.querySelector('.sb-rail-ind')).opacity)`)).toBe(0)
   expect(await chrome<boolean>(`document.querySelector('.sb-rail-btn.active').dataset.spaceId === ${JSON.stringify(want)}`)).toBe(true)
-  expect(await chrome<number>(`document.querySelectorAll('[data-testid="swipe-neighbor"]').length`)).toBe(0)
+  expect(await chrome<number>(`[...document.querySelectorAll('[data-testid="swipe-neighbor"]')].filter((n) => getComputedStyle(n).visibility !== 'hidden').length`)).toBe(0) // neighbours hidden again (they stay mounted, ready)
 })
 
 test('swiping back (fingers right) goes to the previous Space', async () => {

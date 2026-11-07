@@ -257,6 +257,8 @@ export interface BrowserSnapshot {
   rail?: { width: number; keptVisible: boolean }
   /** Active tab of the active Space, or null if the Space is empty. */
   activeTabId: ID | null
+  /** Each Space's remembered active tab (the swipe preview of a neighbouring Space highlights the right row). */
+  activeTabBySpace?: Record<ID, ID>
   toasts: Toast[]
   // Phase 2.75
   edges: { left: EdgeView; right: EdgeView }

@@ -201,3 +201,30 @@ describe('gesture model', () => {
     expect(m.flush()!.release!.from).toBeCloseTo(lastPos)
   })
 })
+
+describe('momentum with repeated integer deltas (real macOS)', () => {
+  it('a decaying tail like 6,5,5,4,4,3,3 releases within a few events, not when the tail ends', async () => {
+    const { createSpaceSwipe } = await import('../../../src/shared/spaceSwipe')
+    const m = createSpaceSwipe()
+    const ctx = { hasPrev: true, hasNext: true, width: 248 }
+    let t = 0
+    for (let i = 0; i < 12; i++) m.push(-14, 0, (t += 16), ctx) // fingers dragging
+    const tail = [-6, -5, -5, -4, -4, -3, -3, -2, -2, -2, -1, -1, -1]
+    let releasedAt = -1
+    tail.forEach((d, i) => {
+      const u = m.push(d, 0, (t += 16), ctx)
+      if (u.release && releasedAt < 0) releasedAt = i
+    })
+    expect(releasedAt).toBeGreaterThanOrEqual(0)
+    expect(releasedAt).toBeLessThanOrEqual(5)
+  })
+  it('a steady drag with repeated equal deltas does not release', async () => {
+    const { createSpaceSwipe } = await import('../../../src/shared/spaceSwipe')
+    const m = createSpaceSwipe()
+    const ctx = { hasPrev: true, hasNext: true, width: 248 }
+    let t = 0
+    let released = false
+    for (let i = 0; i < 20; i++) if (m.push(-8, 0, (t += 16), ctx).release) released = true
+    expect(released).toBe(false)
+  })
+})

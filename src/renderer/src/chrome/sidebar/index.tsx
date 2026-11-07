@@ -86,8 +86,11 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
   }
   const sequence = normalSpaces(spaces)
   const at = sequence.findIndex((s) => s.id === activeSpaceId)
-  const prevSpace = swiping && at > 0 ? sequence[at - 1] : undefined
-  const nextSpace = swiping && at >= 0 ? sequence[at + 1] : undefined
+  // Neighbours stay mounted (off to the side, clipped): their rows and favicons are ready before a swipe starts, so
+  // nothing pops in when one slides into view or when it becomes the current Space.
+  const prevSpace = at > 0 ? sequence[at - 1] : undefined
+  const nextSpace = at >= 0 ? sequence[at + 1] : undefined
+  void swiping
 
   const newFolder = useCallback((tabIds?: string[]) => {
     void Promise.resolve(latest.current.actions.createFolder(tabIds?.length ? { tabIds } : undefined)).then((id) => {

@@ -597,6 +597,13 @@ export class BrowserModel {
     this.reorderSpaces(list)
   }
 
+  /** Every Space's remembered active tab (for the sidebar's swipe preview). */
+  activeTabsBySpace(): Record<ID, ID> {
+    const out: Record<ID, ID> = {}
+    for (const [sid, tid] of Object.entries(this._activeTabBySpace)) if (tid && this._tabs.has(tid)) out[sid] = tid
+    return out
+  }
+
   /** The tab a Space shows when activated (its remembered active tab), or null. */
   activeTabOf(spaceId: ID): ID | null {
     const id = this._activeTabBySpace[spaceId]

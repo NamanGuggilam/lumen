@@ -109,6 +109,10 @@ body.sb-dragging * {
   pointer-events: none;
   user-select: none;
 }
+/* Off to the side and clipped; hidden until a swipe needs it (it stays mounted so its favicons are ready). */
+.sb-root:not([data-swiping]) .sb-nb {
+  visibility: hidden;
+}
 .sb-nb[data-side='prev'] {
   left: -100%;
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Swipe between Spaces lands without the late "pop-in" (2026-11-07)
+
+- Measured a real-input swipe frame by frame: the track reached the next Space at ~270ms but the switch was only requested at ~650ms. Causes: (1) finger-lift detection wanted strictly shrinking deltas, but macOS momentum repeats integer deltas (5, 4, 4, 3, 3…), so it often waited for the whole momentum tail (~1s); now a decayed run of non-increasing deltas counts (`momentumDecay`); (2) when the swipe was already at its target the snap still waited out its timer; now it finishes at once.
+- The neighbouring Spaces' previews stay mounted (hidden, clipped) so their rows and favicons are ready before a swipe, and the preview highlights each Space's real active tab (`activeTabBySpace` in the snapshot).
+- After: the new Space is final ~35ms after the snap ends.
+
 ## Spotify pill, real right-panel close slide, drag-resize the right panel, quicker left close (2026-11-07)
 
 - **Spotify gets the Now Playing pill:** players that play through an `Audio()` element not in the page and never set the media session state (Spotify web) looked silent to the preload. Chromium's audible state (`audio-state-changed`) now fills in "playing" (`NowPlayingHub.setAudible`).

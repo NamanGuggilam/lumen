@@ -22,6 +22,12 @@ export const SPACE_SWIPE = {
   momentumMaxRatio: 0.995,
   /** Deltas smaller than this (px) never count toward momentum detection. */
   momentumMinDelta: 1,
+  /**
+   * Real macOS momentum repeats integer deltas (5, 4, 4, 3, 3, 2, 2…), which a strictly-shrinking test misses (the
+   * gesture then waited for the whole momentum tail, ~1s). A run of non-increasing deltas also counts once it has
+   * decayed to at most this fraction of the run's peak.
+   */
+  momentumDecay: 0.75,
   /** After release, a delta this many times the previous one (and at least reengageMin px) is a new touch. */
   reengageRatio: 2.5,
   reengageMin: 8,
@@ -113,6 +119,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
   let lastT = -Infinity
   let prevDx = 0
   let run = 0
+  let runPeak = 0
+  let looseRun = 0
   let samples: { t: number; dx: number }[] = []
   let lastCtx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
 
@@ -122,6 +130,8 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
     ay = 0
     prevDx = 0
     run = 0
+    looseRun = 0
+    runPeak = 0
     samples = []
   }
 
@@ -182,10 +192,16 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
       // Momentum signature: same-direction deltas shrinking smoothly.
       const a = Math.abs(dx)
       const p = Math.abs(prevDx)
-      if (a >= o.momentumMinDelta && p > 0 && Math.sign(dx) === Math.sign(prevDx) && a >= p * o.momentumMinRatio && a <= p * o.momentumMaxRatio) run++
+      // Strict: every step shrinks smoothly. Loose: non-increasing steps (repeats allowed) that have clearly decayed.
+      const sameDir = p > 0 && Math.sign(dx) === Math.sign(prevDx)
+      if (a >= o.momentumMinDelta && sameDir && a >= p * o.momentumMinRatio && a <= p * o.momentumMaxRatio) run++
       else run = 0
+      if (a >= o.momentumMinDelta && sameDir && a <= p) {
+        if (looseRun === 0) runPeak = p
+        looseRun++
+      } else looseRun = 0
       prevDx = dx
-      if (run >= o.momentumRun) return { ...release(ctx), started }
+      if (run >= o.momentumRun || (looseRun >= o.momentumRun && a <= runPeak * o.momentumDecay)) return { ...release(ctx), started }
       return { consume: true, started, pos: renderPos(ax / ctx.width, ctx, o) }
     },
     /** The event stream went quiet: release a gesture that is still tracking. */

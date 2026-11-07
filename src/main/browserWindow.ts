@@ -1384,6 +1384,7 @@ export class BrowserWindowController {
       activeSpaceId: m.activeSpaceId ?? '',
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
       activeTabId: m.activeTabId,
+      activeTabBySpace: m.activeTabsBySpace(),
       toasts: this.core.toasts,
       // Phase 2.75 placeholders until the edge/panel/split modules are integrated
       edges: { left: this.edges.view('left'), right: this.edges.view('right') },
