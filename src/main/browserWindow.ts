@@ -353,6 +353,9 @@ export class BrowserWindowController {
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
         if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
+        // The right panel's mode/width live in the edge controller (seeded from the saved session): push Settings changes in.
+        if (next.rightPanel.mode !== prev.rightPanel.mode) this.edges.setMode(this.panelSide, next.rightPanel.mode)
+        if (next.rightPanel.width !== prev.rightPanel.width) this.edges.setWidth(this.panelSide, next.rightPanel.width)
         this.layout()
       }),
     )
@@ -389,6 +392,10 @@ export class BrowserWindowController {
     this.unsubs.push(this.edges.onPrime((side, on) => this.onEdgePrimed(side, on)))
     this.unsubs.push(
       this.edges.onPersist(() => {
+        // ⌥⌘S (and a drag) change the panel's mode/width here: mirror them into Settings so the page never lies.
+        const pv = this.edges.view(this.panelSide)
+        if (core.settings.rightPanel.mode !== pv.mode || core.settings.rightPanel.width !== pv.width)
+          core.setSettings({ rightPanel: { mode: pv.mode, width: pv.width } })
         core.updateSession({
           edges: {
             left: { mode: this.edges.view('left').mode, width: this.edges.view('left').width },

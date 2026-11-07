@@ -94,15 +94,9 @@ export class AppCore {
     this.model.ensureInbox()
     if (firstRun) this.model.createTab({ url: this.opts.startUrl || this.settings.startup.homeUrl })
 
-    // Auto-archive at launch, before any view exists, so stale tabs never load.
-    const now = Date.now()
-    const adjusted = adjustForClosedTime(this.model.tabs, {
-      lastSeenAt: this.session.lastSeenAt,
-      now,
-      countClosedTime: this.settings.archive.countClosedTime,
-    })
-    this.model.applyLastFocused(adjusted)
-    this.runArchive([this.model.activeTabId].filter((x): x is ID => !!x), [])
+    // tabs.restoreOnLaunch off: start fresh. Open tabs go to the Archive (restorable); Locked tabs stay.
+    if (!firstRun && !this.settings.tabs.restoreOnLaunch) this.startFresh()
+    this.archiveOnLaunch(this.session.lastSeenAt, Date.now())
     this.purgeArchive()
     this.flush()
 
@@ -113,14 +107,36 @@ export class AppCore {
     })
     this.snoozer.start()
 
+    // Archive settings apply now, not at the next 5-minute sweep or the next launch.
+    this.onSettings((next, prev) => {
+      if (JSON.stringify(next.archive) === JSON.stringify(prev.archive)) return
+      this.purgeArchive()
+      this.sweepArchive()
+    })
+
     this.timers.push(
-      setInterval(() => {
-        const info = this.opts.liveInfo?.() ?? { activeTabIds: [], audibleTabIds: [] }
-        this.runArchive(info.activeTabIds, info.audibleTabIds)
-      }, ARCHIVE_CHECK_MS),
+      setInterval(() => this.sweepArchive(), ARCHIVE_CHECK_MS),
       setInterval(() => this.heartbeat(), HEARTBEAT_MS),
       setInterval(() => this.purgeArchive(), 6 * 60 * 60_000),
     )
+  }
+
+  /** Launch-time auto-archive, before any view exists, so stale tabs never load. */
+  archiveOnLaunch(lastSeenAt: number, now: number): ID[] {
+    const adjusted = adjustForClosedTime(this.model.tabs, {
+      lastSeenAt,
+      now,
+      countClosedTime: this.settings.archive.countClosedTime,
+    })
+    this.model.applyLastFocused(adjusted)
+    return this.runArchive([this.model.activeTabId].filter((x): x is ID => !!x), [])
+  }
+
+  /** Archive every open, unlocked tab and leave a single start-page tab (tabs.restoreOnLaunch = false). */
+  private startFresh(): void {
+    const ids = this.model.openTabs.filter((t) => !t.pinned).map((t) => t.id)
+    if (ids.length) this.storeArchived(archiveTabs(this.model, ids, 'manual'))
+    if (this.model.openTabs.length === 0) this.model.createTab({ url: this.opts.startUrl || this.settings.startup.homeUrl })
   }
 
   /** Snooze a tab until `until` (epoch ms). Throws ModelError('locked') for locked tabs. Returns the newly active tab, if it changed. */
@@ -160,6 +176,11 @@ export class AppCore {
     this.flush()
     const toast = buildWakeToast(ids, titles, Date.now())
     if (toast) this.pushToast(toast)
+  }
+
+  private sweepArchive(): void {
+    const info = this.opts.liveInfo?.() ?? { activeTabIds: [], audibleTabIds: [] }
+    this.runArchive(info.activeTabIds, info.audibleTabIds)
   }
 
   /** Archive eligible tabs now; shows the "N tabs archived · Restore" toast if any. */

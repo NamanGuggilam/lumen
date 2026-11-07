@@ -105,6 +105,8 @@ let blocker: ContentBlocker | null = null
 /** Every web session Lumen owns: each profile plus the in-memory partitions of private Spaces. */
 const allPartitions = (): string[] => [...new Set([...core.profiles.list().map((p) => p.partition), ...core.model.spaces.filter((s) => s.private).map((s) => s.partition)])]
 let downloads!: DownloadManager
+/** LUMEN_TEST only: suggestion URLs the (stubbed) service tried to fetch. */
+const suggestFetches: string[] = []
 
 // ── Links opened from other apps land in the Inbox (default-browser behaviour) ──
 // macOS sends 'open-url' (possibly before ready); Windows/Linux start a second instance with the URL in argv.
@@ -209,7 +211,12 @@ void app.whenReady().then(async () => {
   // only an explicit LUMEN_E2E_GOOGLE_PROFILE run may. Unit tests cover the service with a fake fetch.
   const liveSuggest = !process.env.LUMEN_TEST || !!process.env.LUMEN_E2E_GOOGLE_PROFILE
   const suggestions = new SuggestionService({
-    fetch: liveSuggest ? (u, init) => fetch(u, init) : async () => ({ ok: true, json: async () => [] }),
+    fetch: liveSuggest
+      ? (u, init) => fetch(u, init)
+      : async (u) => {
+          suggestFetches.push(String(u)) // LUMEN_TEST seam: e2e asserts whether a fetch was attempted (never sent)
+          return { ok: true, json: async () => [] }
+        },
     settings: () => core.settings,
   })
   blocker.setEnabled(core.settings.privacy.adblock)
@@ -293,7 +300,7 @@ void app.whenReady().then(async () => {
     windows: () => windows,
   })
   setExtensionsApi(extensions)
-  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { appIcon: currentAppIcon, windows, focused, core, blocker, downloads, extensions }
+  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { appIcon: currentAppIcon, windows, focused, core, blocker, downloads, extensions, suggestFetches }
   createWindow()
   extensions.start({ updates: !process.env.LUMEN_TEST })
   // First run (or "Show again"): a calm welcome page in its own tab. Tests skip it unless LUMEN_ONBOARDING=1.
