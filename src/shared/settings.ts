@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 23
+export const SETTINGS_VERSION = 24
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -83,6 +83,8 @@ export const SettingsSchema = z.object({
       hideDelayMs: z.number().min(0).max(3000).default(320),
       /** A revealed sidebar stays open while the pointer is within this many px past its edge. */
       leaveMarginPx: z.number().min(0).max(120).default(32),
+      /** Moving toward an edge reveals within this distance (px) of it, and when the pointer flies out through it. */
+      approachZonePx: z.number().min(0).max(120).default(32),
       /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
       flickPxPerMs: z.number().min(0.01).max(10).default(0.05),
       /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
@@ -345,6 +347,9 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (rightPanel.closeMs === 180) rightPanel.closeMs = 260
     return { ...s, rightPanel, version: 23 }
   },
+  // v23 → v24: edges.approachZonePx (default 32) is new: heading for an edge reveals before the thin hot strip,
+  // and flying out of the window through it counts. Defaults fill it in.
+  23: (s) => ({ ...s, version: 24 }),
 }
 
 /**

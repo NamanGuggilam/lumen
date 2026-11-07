@@ -107,11 +107,13 @@ export class EdgeController {
       while (this.samples.length > 1 && now - this.samples[0]!.t > VELOCITY_WINDOW_MS) this.samples.shift()
     } else this.samples = []
     const first = this.samples[0]
-    const dt = first && p ? now - first.t : 0
-    const vx = dt >= MIN_VELOCITY_DT_MS ? (p!.x - first!.x) / dt : 0
-    const vy = dt >= MIN_VELOCITY_DT_MS ? (p!.y - first!.y) / dt : 0
+    // The velocity includes a leave's position: flying out of the window toward an edge is still "toward" it.
+    const dt = first && sample ? now - first.t : 0
+    const vx = dt >= MIN_VELOCITY_DT_MS ? (sample!.x - first!.x) / dt : 0
+    const vy = dt >= MIN_VELOCITY_DT_MS ? (sample!.y - first!.y) / dt : 0
     this.machines.left.setApproachSpeed(-vx, vy)
     this.machines.right.setApproachSpeed(vx, vy)
+    if (!p && opts.leaving) for (const s of SIDES) this.machines[s].noteLeaving(opts.leaving)
     this.tick()
   }
 

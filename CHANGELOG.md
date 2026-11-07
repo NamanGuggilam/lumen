@@ -1,5 +1,11 @@
 # Changelog
 
+## Sidebar detects "heading for the edge" sooner (2026-11-07)
+
+- The reveal used to wait until the pointer was inside a ~10px strip at the edge. A quick move left often crosses that strip between two mouse events, and when the window doesn't touch the screen edge the pointer flies straight out of the window, so nothing opened until you came back and hovered.
+- Now (settings v24, `edges.approachZonePx`, default 32px, Settings → Sidebars → "Approach zone"): moving toward an edge opens its sidebar as soon as the pointer is within 32px, and flying out of the window through that edge counts too. Sliding along the edge or moving away still doesn't open it.
+- Tests: 5 unit cases + a real-input e2e (move left, skip the strip, leave the window → opens).
+
 ## Now Playing pill is back; smoother right-panel close (2026-11-07)
 
 - **Bug:** with music in the right panel, sliding the panel away left an empty space where the Now Playing pill should be. The pill reused the panel's frame view, and after the native slide-out animation that view stayed unpainted on macOS (verified with screen captures; no-slide worked). The pill now has its own small view that is never animated, above the page at the bottom corner.

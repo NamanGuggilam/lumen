@@ -443,3 +443,62 @@ describe('forgiving exits (settings.edges.leaveMarginPx, overshooting the edge)'
     expect(c.view('left').visible).toBe(false)
   })
 })
+
+describe('approach zone (edges.approachZonePx)', () => {
+  afterEach(() => vi.useRealTimers())
+  function setup(approachZonePx: number) {
+    vi.useFakeTimers()
+    const st = { t: 1000, cursor: MID as { x: number; y: number } | null }
+    const env: EdgeEnv = { now: () => st.t, cursor: () => st.cursor, contentSize: () => ({ width: 1200, height: 800 }), windowFocused: () => true }
+    const c = new EdgeController({ env, timing: () => ({ revealDelayMs: 40, hideDelayMs: 320, hotZonePx: 10, flickPxPerMs: 0.05, leaveMarginPx: 32, approachZonePx }) })
+    c.start()
+    const advance = (ms: number) => {
+      for (let i = 0; i < ms; i++) {
+        st.t += 1
+        vi.advanceTimersByTime(1)
+      }
+    }
+    return { st, c, advance }
+  }
+  it('heading left within the zone reveals at once, before the thin strip', () => {
+    const { c, advance } = setup(32)
+    c.pointer({ x: 120, y: 300 })
+    advance(8)
+    c.pointer({ x: 70, y: 300 })
+    advance(8)
+    c.pointer({ x: 28, y: 300 }) // 28px from the edge, moving left fast
+    expect(c.view('left').visible).toBe(true)
+  })
+  it('a flick that crosses the strip between events and leaves the window still reveals', () => {
+    const { c, advance } = setup(32)
+    c.pointer({ x: 90, y: 300 })
+    advance(8)
+    c.pointer({ x: 40, y: 300 }) // outside the zone yet
+    advance(8)
+    c.pointer(null, { leaving: { x: -3, y: 300 } }) // next event: already out of the window
+    expect(c.view('left').visible).toBe(true)
+  })
+  it('sliding along the edge inside the zone does not reveal', () => {
+    const { c, advance } = setup(32)
+    c.pointer({ x: 25, y: 100 })
+    for (let y = 110; y <= 300; y += 10) {
+      advance(8)
+      c.pointer({ x: 25, y })
+    }
+    expect(c.view('left').visible).toBe(false)
+  })
+  it('moving away from the edge inside the zone does not reveal', () => {
+    const { c, advance } = setup(32)
+    c.pointer({ x: 12, y: 300 })
+    advance(8)
+    c.pointer({ x: 30, y: 300 })
+    expect(c.view('left').visible).toBe(false)
+  })
+  it('leaving the window through the far side does not reveal the left sidebar', () => {
+    const { c, advance } = setup(32)
+    c.pointer({ x: 1100, y: 300 })
+    advance(8)
+    c.pointer(null, { leaving: { x: 1203, y: 300 } })
+    expect(c.view('left').visible).toBe(false)
+  })
+})

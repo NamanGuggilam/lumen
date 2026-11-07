@@ -105,3 +105,17 @@ test('right edge: the panel slides in from a single resting event after the rest
   await chromeMove(W - 1)
   await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 600, intervals: [10] }).toBe(true)
 })
+
+test('a quick move left that skips the strip and leaves the window still opens the sidebar (approach zone)', async () => {
+  await ev(`w => w.overlay.webContents.sendInputEvent({ type: 'mouseLeave', x: 400, y: ${y} })`)
+  await pageMove(700)
+  await expect.poll(() => ev<boolean>('w => w.edges.view(w.tabsSide).visible'), { timeout: 3000 }).toBe(false)
+  await sleep(120)
+  await pageMove(160)
+  await sleep(8)
+  await pageMove(60) // still outside the approach zone (32px)
+  await sleep(8)
+  // The next thing the OS reports is the pointer leaving the window through the left edge.
+  await ev(`w => { const b = w.activeLive().view.getBounds(); w.activeLive().wc.sendInputEvent({ type: 'mouseLeave', x: -2 - b.x, y: ${y} - b.y }) }`)
+  await expect.poll(() => ev<boolean>('w => w.edges.view(w.tabsSide).visible'), { timeout: 500, intervals: [10] }).toBe(true)
+})

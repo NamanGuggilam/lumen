@@ -16,6 +16,11 @@ export interface EdgeTiming {
   flickPxPerMs: number
   /** A revealed sidebar stays while the pointer is within this many px past its card (forgiving exits). */
   leaveMarginPx?: number
+  /**
+   * Moving toward the edge reveals as soon as the pointer is this close (px), even before the hot strip, and when
+   * it flies out of the window through that edge (a quick flick often crosses a thin strip between two events).
+   */
+  approachZonePx?: number
 }
 
 /** Fallback only (the app always passes settings.edges); kept minimal so unit tests read plainly. */
@@ -93,6 +98,10 @@ export class EdgeMachine {
   }
   /** Last in-window pointer position (to tell "left through the sidebar's own edge" from "left elsewhere"). */
   private lastSeen: Point | null = null
+  /** The pointer left the window (or crossed between views) at this point. */
+  noteLeaving(p: Point): void {
+    this.lastSeen = p
+  }
   setWindowSize(s: Size): void {
     this.size = s
   }
@@ -258,7 +267,17 @@ export class EdgeMachine {
     } else if (!this.revealed) {
       this.leftAt = null
       const hot = this.focused && this.inColumn(this.cursor, t.hotZonePx)
-      if (!hot) this.dwellSince = null
+      // Heading for the edge and already close (or just flew out through it): reveal now, before the thin strip.
+      const zone = Math.max(t.hotZonePx, t.approachZonePx ?? 0)
+      const slidingNow = this.along >= SLIDE_MIN_PX_PER_MS && this.along > 2 * Math.max(0, this.approach)
+      const heading = this.focused && !slidingNow && this.approach >= t.flickPxPerMs
+      const near =
+        this.inColumn(this.cursor, zone) ||
+        (this.cursor === null && this.lastSeen !== null && this.lastSeen.y >= 0 && this.lastSeen.y <= this.size.height && this.edgeDistance(this.lastSeen) <= zone)
+      if (heading && near) {
+        this.revealed = true
+        this.dwellSince = null
+      } else if (!hot) this.dwellSince = null
       else {
         // Toward the edge: reveal now (0 ms). Sliding along the edge (scrolling, reaching for the Dock):
         // ignored, the dwell restarts. Resting in the zone: reveal after revealDelayMs.
