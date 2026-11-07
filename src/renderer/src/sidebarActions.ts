@@ -91,6 +91,7 @@ export function useSidebarActions(): SidebarActions {
       openDownloads: () => api.invoke('command:run', { id: 'downloads.open' }),
       holdOpen: (reason, on) => void api.invoke('edge:hold', { side: tabsSide(), reason, on }),
       popupMenu: (items) => api.invoke('menu:popup', { items }),
+      saveReadLater: (tabId) => api.invoke('readLater:save', { tabId }),
     }),
     [],
   )

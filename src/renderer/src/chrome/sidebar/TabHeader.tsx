@@ -134,7 +134,19 @@ export function SpaceHeadRow() {
           onClick={() => editable && setRenaming(true)}
         >
           {showName && <span className="sb-name-text">{name}</span>}
-          {space && <SpaceGlyph space={space} className="sb-head-glyph" />}
+          {space && !editable && <SpaceGlyph space={space} className="sb-head-glyph" />}
+        </button>
+      )}
+      {/* The Space's icon: click to pick another (the Edit Space dialog's icon picker). */}
+      {space && editable && !renaming && (
+        <button
+          className="sb-head-icon-btn"
+          title="Change icon"
+          aria-label={`Change icon for ${name}`}
+          data-testid="space-icon-btn"
+          onClick={() => openSpaceEditor({ kind: 'edit', id: space.id })}
+        >
+          <SpaceGlyph space={space} className="sb-head-glyph" />
         </button>
       )}
       <PinnedExtensions items={pins} onActivate={(ext, anchor) => void actions.activateExtension(ext.id, anchor)} />

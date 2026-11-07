@@ -10,6 +10,7 @@ import { z } from 'zod'
 import type { Rect } from './ipc'
 import type { ID, MusicPreset, NowPlaying, PanelDef } from './model'
 import { looksLikeUrl } from './url'
+import type { ReadLaterItem } from './readLater'
 
 // ── music presets ───────────────────────────────────────────────────────────
 type FixedPreset = Exclude<MusicPreset, 'custom'>
@@ -184,6 +185,8 @@ export interface PanelUiState {
   /** Size the active panel is shown at right now (drives the Expand button). */
   activeSize: PanelSize
   nowPlaying: NowPlaying | null
+  /** The Read Later list (drawn when the Read Later panel is active). */
+  readLater: ReadLaterItem[]
 }
 
 export type PillAction = 'toggle' | 'next' | 'previous' | 'reveal'
@@ -204,6 +207,9 @@ export interface PanelInvokeMap {
   'panel:pill': [{ action: PillAction }, void]
   /** Expand button: show the active panel at this size (remembered per panel). */
   'panel:setSize': [{ size: PanelSize }, void]
+  /** Read Later: open a saved page in a new tab (current Space) / remove it from the list. */
+  'panel:readLaterOpen': [{ id: ID }, void]
+  'panel:readLaterRemove': [{ id: ID }, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -229,6 +235,8 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:resize': z.object({ width: z.number().finite() }),
   'panel:pill': z.object({ action: z.enum(['toggle', 'next', 'previous', 'reveal']) }),
   'panel:setSize': z.object({ size: z.enum(['mini', 'wide', 'full']) }),
+  'panel:readLaterOpen': z.object({ id }),
+  'panel:readLaterRemove': z.object({ id }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

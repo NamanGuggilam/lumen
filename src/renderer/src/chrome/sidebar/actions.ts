@@ -161,6 +161,8 @@ export interface SidebarActions {
   /** Click on the downloads indicator: open (or focus) lumen://downloads. */
   openDownloads(): Maybe<void>
   holdOpen(reason: string, on: boolean): void
+  /** Save a tab's page to Read Later (right panel). */
+  saveReadLater(tabId: ID): Maybe<void>
   /** Native context menu at the pointer; resolves with the picked item's path or null. */
   popupMenu(items: MenuSpec[]): Promise<number[] | null>
 }

@@ -4,6 +4,7 @@ import { useUi } from '../stores/ui'
 import { useTheme } from '../theme'
 import { NowPlayingPill } from './Pill'
 import { PanelStrip } from './Strip'
+import { ReadLaterList } from './ReadLater'
 
 const bridge = () => window.browserAPI as unknown as PanelBridge
 
@@ -61,6 +62,16 @@ export function PanelApp() {
       onResize={resize}
       size={state.activeSize}
       onSetSize={(size) => void api.invoke('panel:setSize', { size })}
+      body={
+        state.panels.find((d) => d.id === state.activeId)?.kind === 'readLater' ? (
+          <ReadLaterList
+            items={state.readLater}
+            hint={api.platform === 'darwin' ? '⇧⌘D' : 'Ctrl+Shift+D'}
+            onOpen={(id) => void api.invoke('panel:readLaterOpen', { id })}
+            onRemove={(id) => void api.invoke('panel:readLaterRemove', { id })}
+          />
+        ) : null
+      }
     />
   )
 }

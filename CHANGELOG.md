@@ -1,5 +1,10 @@
 # Changelog
 
+## Read Later in the right panel; change a Space icon from its header (2026-11-07)
+
+- **Read Later:** ⇧⌘D (`tab.readLater`, "Save to Read Later") or the tab menu saves the page; a toast confirms. The right panel has a built-in **Read Later** panel (bookmark icon, last in the strip; never stored with the user's panels, id `read-later`) drawn by the panel frame itself: saved pages with favicon, title and site, newest at the bottom; click opens it in a new tab, x removes it. Stored in the kv table (`read_later`, max 500, http(s) only); private Spaces are never saved. `src/shared/readLater.ts` (pure, tested), `AppCore.saveReadLater/removeReadLater`, panel channels `panel:readLaterOpen/Remove`, UI `src/renderer/src/panel/ReadLater.tsx` (+ gallery). `readLater.spec.ts`.
+- **Space icon:** the icon next to the Space name is now its own button that opens Edit Space with the icon picker (search "atom" etc.); clicking the name still renames.
+
 ## New tabs open at the bottom (2026-11-07)
 
 - Owner: "every time I open a new tab, it opens to the top. The tab should open at the bottom." `tabs.newTabPosition` now defaults to `bottom` (settings v28 moves the old default `top` over; a later explicit choice of top in Settings is kept). Applies to the list and to folders. Subpages still sit right under the page that opened them.

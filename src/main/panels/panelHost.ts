@@ -16,6 +16,7 @@ import {
   type PanelUiState,
   type PillAction,
 } from '../../shared/panels'
+import { READ_LATER_PANEL_ID, READ_LATER_PANEL_TITLE, type ReadLaterItem } from '../../shared/readLater'
 import type { MediaTarget } from '../media/nextTrack'
 import { controlMedia } from '../media/nextTrack'
 
@@ -94,6 +95,10 @@ export interface PanelHostOptions {
   onSizeChange?: (id: ID, size: PanelSize) => void
   /** "Open as tab" from the panel menu: open this URL in a new tab in the current Space. */
   onOpenAsTab?: (url: string) => void
+  /** The Read Later list and its actions (the built-in Read Later panel). */
+  getReadLater?: () => ReadLaterItem[]
+  onReadLaterOpen?: (id: ID) => void
+  onReadLaterRemove?: (id: ID) => void
 }
 
 const FRAME_HIDDEN: Rect = { x: 0, y: 0, width: 0, height: 0 }
@@ -157,18 +162,26 @@ export class PanelHost {
     return this.active
   }
   has(id: ID): boolean {
-    return this.defs.some((d) => d.id === id)
+    return this.defs.some((d) => d.id === id) || (id === READ_LATER_PANEL_ID && this.hasReadLater)
+  }
+  /** The built-in Read Later panel: always last in the strip, never saved with the user's panels. */
+  private get hasReadLater(): boolean {
+    return !!this.o.getReadLater
+  }
+  private readLaterDef(): PanelDef {
+    return { id: READ_LATER_PANEL_ID, title: READ_LATER_PANEL_TITLE, url: '', order: this.defs.length, kind: 'readLater' }
   }
 
   uiState(): PanelUiState {
     return {
       mode: this.mode,
-      panels: this.list(),
+      panels: this.hasReadLater ? [...this.list(), this.readLaterDef()] : this.list(),
       activeId: this.active,
       form: this.form,
       canAddMusic: !this.defs.some((d) => d.kind === 'music'), // all music panels removed: offer them back
       nowPlaying: this.nowPlaying,
       activeSize: this.o.shownSize?.() ?? this.activeSize(),
+      readLater: this.o.getReadLater?.() ?? [],
     }
   }
 
@@ -186,6 +199,16 @@ export class PanelHost {
     this.persist()
     this.pushState()
     if (changed) this.o.onSizeChange?.(d.id, size)
+  }
+
+  /** The Read Later list changed: show it. */
+  readLaterChanged(): void {
+    this.pushState()
+  }
+
+  /** Select the Read Later panel (e.g. after saving a page from the keyboard). */
+  selectReadLater(): void {
+    this.select(READ_LATER_PANEL_ID)
   }
 
   /** Re-send UI state (e.g. the shown size changed without the remembered size changing). */
@@ -435,6 +458,10 @@ export class PanelHost {
         return this.pill((p as { action: PillAction }).action)
       case 'panel:setSize':
         return this.setSize((p as { size: PanelSize }).size)
+      case 'panel:readLaterOpen':
+        return this.o.onReadLaterOpen?.((p as { id: ID }).id)
+      case 'panel:readLaterRemove':
+        return this.o.onReadLaterRemove?.((p as { id: ID }).id)
     }
   }
 

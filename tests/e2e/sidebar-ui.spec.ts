@@ -157,7 +157,7 @@ test('Space header: big name with its icon; the gear appears on hover', async ()
     const head2 = q('.sb-head2')
     const rest = getComputedStyle(gear).opacity
     return {
-      name: n.querySelector('.sb-name-text').textContent, icon: !!n.querySelector('.sb-head-glyph'), size: parseFloat(getComputedStyle(n).fontSize),
+      name: n.querySelector('.sb-name-text').textContent, icon: !!q('[data-testid="space-icon-btn"] .sb-head-glyph'), size: parseFloat(getComputedStyle(n).fontSize),
       body: parseFloat(getComputedStyle(document.body).fontSize), gearAtRest: rest,
       gearRight: gear.getBoundingClientRect().right >= head2.getBoundingClientRect().right - 24,
       nameLeft: n.getBoundingClientRect().left, gearLeft: gear.getBoundingClientRect().left,
@@ -267,6 +267,13 @@ test('New Space: "+" opens the dialog (name, colour, profile with New profile…
   await expect.poll(() => ev<string>('w => w.snapshot().activeSpaceId')).not.toBe(first) // the new Space is active
   await invoke('space:activate', { spaceId: first })
   await expect.poll(() => rowId('Parent tab')).not.toBeNull()
+})
+
+test('clicking the Space icon next to its name opens the Space editor with the icon picker', async () => {
+  await chrome(`document.querySelector('.sb-cur [data-testid="space-icon-btn"]').click()`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Edit Space"] [data-testid="icon-picker"]')`)).toBe(true)
+  await chrome(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+  await expect.poll(() => chrome<boolean>(`!!document.querySelector('[role="dialog"][aria-label="Edit Space"]')`)).toBe(false)
 })
 
 test('rail context menu offers Edit and Delete; Edit opens the Space editor', async () => {
@@ -413,7 +420,7 @@ test('titleDisplay "favicon-only" hides tab titles', async () => {
 test('showSpaceNames off leaves only the icon in the header instead of the name', async () => {
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: false } } })
   await expect.poll(() => chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-name-text')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(0)
-  expect(await chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-head-glyph')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(1)
+  expect(await chrome<number>(`[...document.querySelectorAll('[data-testid="space-icon-btn"] .sb-head-glyph')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(1)
   await invoke('settings:set', { patch: { sidebar: { showSpaceNames: true } } })
   await expect.poll(() => chrome<number>(`[...document.querySelectorAll('[data-testid="space-name"] .sb-name-text')].filter((e) => !e.closest('[data-testid="swipe-neighbor"]')).length`)).toBe(1)
 })

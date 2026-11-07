@@ -5,6 +5,7 @@
 import type { NowPlaying, PanelDef } from '../../../../shared/model'
 import { NowPlayingPill } from '../../panel/Pill'
 import { PanelStrip } from '../../panel/Strip'
+import { ReadLaterList } from '../../panel/ReadLater'
 import '../../panel/panel.css'
 
 const noop = () => {}
@@ -54,6 +55,23 @@ export function PanelSection() {
         <div style={{ width: 360, height: 48 }}>{strip(null, 'mini')}</div>
         <div style={{ width: 520, height: 48 }}>{strip(null, 'wide')}</div>
         <div style={{ width: 640, height: 48 }}>{strip(null, 'full')}</div>
+      </div>
+      <h2 className="caps">Read Later (built-in panel)</h2>
+      <div className="g-line">
+        <div style={{ position: 'relative', width: 360, height: 260 }}>
+          <ReadLaterList
+            hint="⇧⌘D"
+            items={[
+              { id: '1', url: 'https://arxiv.org/abs/2401.00001', title: 'ISCO of Kerr-Newman black holes', addedAt: 0 },
+              { id: '2', url: 'https://www.quantamagazine.org/er-epr', title: 'Wormholes and entanglement (ER = EPR)', addedAt: 0 },
+            ]}
+            onOpen={noop}
+            onRemove={noop}
+          />
+        </div>
+        <div style={{ position: 'relative', width: 360, height: 140 }}>
+          <ReadLaterList hint="⇧⌘D" items={[]} onOpen={noop} onRemove={noop} />
+        </div>
       </div>
       <h2 className="caps">Now Playing pill</h2>
       <div className="g-line">

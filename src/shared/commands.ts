@@ -29,6 +29,7 @@ export const COMMANDS = {
   /** Add the current tab to Favorites (or remove it when it already is one). ⌘D is Bookmark in other browsers, left free. */
   /** Arc-style pin: the site goes into the logo grid at the top of the sidebar (shared by the profile's Spaces). */
   'tab.favorite': { label: 'Pin / Unpin Tab', menu: 'File', accelerator: 'CmdOrCtrl+D' },
+  'tab.readLater': { label: 'Save to Read Later', menu: 'File', accelerator: 'Shift+CmdOrCtrl+D' },
   'tab.lock': { label: 'Lock / Unlock Tab', menu: 'File', accelerator: 'Alt+CmdOrCtrl+L' },
   /** ⌥⌘H is macOS "Hide Others"; Snooze uses ⌥⇧⌘H. */
   'tab.snooze': { label: 'Snooze Tab…', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+H' },

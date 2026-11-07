@@ -16,5 +16,7 @@ export const PANEL_INVOKE_CHANNELS = [
   'panel:resize',
   'panel:pill',
   'panel:setSize',
+  'panel:readLaterOpen',
+  'panel:readLaterRemove',
 ] as const
 export const PANEL_EVENT_CHANNELS = ['panel:state'] as const

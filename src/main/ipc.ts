@@ -89,6 +89,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'split:open': z.object({ tabId: id.optional() }),
   'split:swap': z.object({ a: id.optional(), b: id.optional() }),
   'split:close': z.object({ tabId: id.optional() }),
+  'readLater:save': z.object({ tabId: id }),
   'menu:popup': z.object({
     items: z
       .array(
@@ -289,6 +290,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'split:swap': ({ w }, p) => w.splitSwap(p.a, p.b),
   'split:close': ({ w }, p) => w.closeSplit(p.tabId),
   'menu:popup': ({ w }, p) => w.popupMenu(p.items),
+  'readLater:save': ({ w }, p) => w.saveReadLater(p.tabId),
   'split:resize': ({ w }, p) => w.splitResize(p.gutter, p.delta, p.axis),
   'drag:page': ({ w }, p) => w.dragOverPage(p.point),
   'drag:drop': ({ w }, p) => w.dropOnPage(p),

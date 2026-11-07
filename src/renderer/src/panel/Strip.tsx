@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { ID, PanelDef } from '../../../shared/model'
 import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
-import { IconAdd, IconCollapse, IconExpand, IconMusic, IconSite } from './icons'
+import { IconAdd, IconCollapse, IconExpand, IconMusic, IconReadLater, IconSite } from './icons'
+import type { ReactNode } from 'react'
 
 export interface StripProps {
   panels: PanelDef[]
@@ -21,6 +22,8 @@ export interface StripProps {
   /** Size the active panel is shown at; the Expand button cycles Mini → Wide → Full → Mini. */
   size?: PanelSize
   onSetSize?(size: PanelSize): void
+  /** Drawn under the strip when the active panel has no web view (the built-in Read Later list). */
+  body?: ReactNode
 }
 
 function Favicon({ def }: { def: PanelDef }) {
@@ -28,7 +31,7 @@ function Favicon({ def }: { def: PanelDef }) {
   if (def.faviconUrl && !failed) {
     return <img className="pn-fav" src={def.faviconUrl} alt="" onError={() => setFailed(true)} />
   }
-  return def.kind === 'music' ? <IconMusic /> : <IconSite />
+  return def.kind === 'music' ? <IconMusic /> : def.kind === 'readLater' ? <IconReadLater /> : <IconSite />
 }
 
 function UrlForm({ onSubmit, onCancel, canAddMusic, onAddMusic }: {
@@ -173,6 +176,7 @@ export function PanelStrip(p: StripProps) {
         <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />
       )}
       {renaming && <RenameForm def={renaming} onSubmit={(t) => p.onRename(renaming.id, t)} onCancel={p.onCloseForm} />}
+      {!p.form && p.body}
     </div>
   )
 }

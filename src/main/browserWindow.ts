@@ -317,6 +317,14 @@ export class BrowserWindowController {
       onOpenAsTab: (url) => {
         core.model.createTab({ url })
       },
+      // Read Later (built-in panel): open a saved page in a new tab in the current Space (it stays in the list until
+      // you remove it).
+      getReadLater: () => core.readLater,
+      onReadLaterOpen: (id) => {
+        const item = core.readLater.find((x) => x.id === id)
+        if (item) core.model.createTab({ url: item.url })
+      },
+      onReadLaterRemove: (id) => core.removeReadLater(id),
       onReveal: (source) => {
         if (source.kind === 'tab') core.model.activateTab(source.id)
         else if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
@@ -393,6 +401,7 @@ export class BrowserWindowController {
     })
 
     this.unsubs.push(core.onChange(() => this.sync()))
+    this.unsubs.push(core.onReadLater(() => this.panels.readLaterChanged()))
     this.unsubs.push(
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
@@ -1909,6 +1918,11 @@ export class BrowserWindowController {
         else this.addFavorite({ tabId: t.id })
         return
       }
+      case 'tab.readLater': {
+        const t = this.activeTab()
+        if (t) this.saveReadLater(t.id)
+        return
+      }
       case 'tab.lock': {
         const t = this.activeTab()
         if (t) t.pinned ? model.unlockTab(t.id) : model.lockTab(t.id)
@@ -2148,6 +2162,13 @@ export class BrowserWindowController {
       if (e instanceof ModelError) return null
       throw e
     }
+  }
+
+  /** Save a page to Read Later (right panel) and confirm with a toast. */
+  saveReadLater(tabId: ID): void {
+    const ok = this.core.saveReadLater(tabId)
+    const text = ok ? 'Saved to Read Later' : this.core.isPrivateTab(tabId) ? "Private Spaces aren't saved to Read Later" : "This page can't be saved"
+    this.core.pushToast({ id: `read-later-${Date.now()}`, kind: 'info', text, archivedIds: [] })
   }
 
   windowControl(action: 'minimize' | 'maximize' | 'close'): void {

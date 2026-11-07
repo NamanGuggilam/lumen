@@ -18,6 +18,7 @@ import {
   type SpaceBackup,
 } from './model'
 import { FavoritesStore } from './model/favorites'
+import { addReadLater, READ_LATER_KEY, removeReadLater, sanitizeReadLater, type ReadLaterItem } from '../shared/readLater'
 import { favoriteAway, homeDomain, type Favorite } from '../shared/favorites'
 import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
@@ -467,6 +468,35 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Read Later (right panel) ───────────────────────────────────────────────
+  private _readLater: ReadLaterItem[] | null = null
+  private readonly readLaterListeners = new Set<() => void>()
+  get readLater(): ReadLaterItem[] {
+    this._readLater ??= sanitizeReadLater(this.db.kv.getRaw(READ_LATER_KEY))
+    return this._readLater
+  }
+  /** Save a page (returns false when it can't be saved: private Space, not a web page). */
+  saveReadLater(tabId: string): boolean {
+    const t = this.model.getTab(tabId)
+    if (!t || this.isPrivateTab(tabId)) return false
+    const next = addReadLater(this.readLater, { url: t.url, title: t.customTitle ?? t.title, faviconUrl: t.faviconUrl ?? undefined }, { id: randomUUID(), now: Date.now() })
+    if (next === this.readLater) return false
+    this.setReadLater(next)
+    return true
+  }
+  removeReadLater(id: string): void {
+    this.setReadLater(removeReadLater(this.readLater, id))
+  }
+  private setReadLater(next: ReadLaterItem[]): void {
+    this._readLater = next
+    this.db.kv.setRaw(READ_LATER_KEY, next)
+    for (const l of this.readLaterListeners) l()
+  }
+  onReadLater(l: () => void): () => void {
+    this.readLaterListeners.add(l)
+    return () => this.readLaterListeners.delete(l)
+  }
+
   onHistory(l: () => void): () => void {
     this.historyListeners.add(l)
     return () => this.historyListeners.delete(l)

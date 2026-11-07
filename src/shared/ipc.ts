@@ -125,6 +125,8 @@ export interface InvokeMap {
   'split:swap': [{ a?: ID; b?: ID }, void]
   'split:close': [{ tabId?: ID }, void]
   'split:resize': [{ gutter: number; delta: number; axis?: 'col' | 'row' }, void]
+  /** Save a tab's page to Read Later (right panel). */
+  'readLater:save': [{ tabId: ID }, void]
   /** Show a native context menu at the pointer; resolves with the picked item's path ([i] or [i, j]) or null. */
   'menu:popup': [{ items: MenuSpec[] }, number[] | null]
   'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
@@ -340,6 +342,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'split:close',
   'split:resize',
   'menu:popup',
+  'readLater:save',
   'drag:page',
   'drag:drop',
   'settings:set',

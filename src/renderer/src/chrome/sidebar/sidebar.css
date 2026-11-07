@@ -1196,6 +1196,18 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   min-width: 0;
   font-size: var(--font-size-lg);
 }
+.sb-head-icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-left: calc(var(--space-3) - var(--space-1));
+  padding: var(--space-1);
+  border-radius: var(--radius-row);
+  transition: background var(--dur) var(--ease);
+}
+.sb-head-icon-btn:hover {
+  background: var(--hover);
+}
 .sb-head-glyph {
   flex: none;
   width: var(--head-glyph);
