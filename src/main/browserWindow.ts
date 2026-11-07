@@ -2,7 +2,8 @@ import { BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPr
 import { join } from 'node:path'
 import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
-import type { EdgeSide, EdgeView, ID, PanelDef, SplitLayout, Tab, TabRuntime } from '../shared/model'
+import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type SplitLayout, type Tab, type TabRuntime } from '../shared/model'
+import { recoverOnCrash } from './net/uiRecovery'
 import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { closeMs, openMs, reducedMotion } from '../shared/motion'
@@ -150,7 +151,7 @@ export class BrowserWindowController {
       },
       () => {
         const lt = this.activeLive()
-        return lt && !lt.runtime.crashed ? lt.wc : this.chrome.webContents
+        return lt && !showsCard(lt.runtime) ? lt.wc : this.chrome.webContents
       },
     )
 
@@ -159,7 +160,7 @@ export class BrowserWindowController {
         const prev = this.runtime.get(id) ?? IDLE_RUNTIME
         this.runtime.set(id, { ...prev, ...patch, live: true })
         // Crash state only changes view visibility; relayout (never a re-entrant sync).
-        if (patch.crashed !== undefined && patch.crashed !== prev.crashed) this.layout()
+        if (showsCard({ ...prev, ...patch }) !== showsCard(prev)) this.layout()
         this.broadcastState()
       },
       onMeta: (id, meta) => {
@@ -185,6 +186,7 @@ export class BrowserWindowController {
         this.openSplit(opener.id, tab.id, 'right')
       },
       attachInput: (wc) => this.wireInput(wc),
+      network: () => core.settings.network,
       onPeekIntent: (openerId, intent) => {
         const opener = core.model.getTab(openerId)
         if (!opener || !core.model.getSpace(opener.spaceId)) return false
@@ -231,6 +233,7 @@ export class BrowserWindowController {
       framePreload: join(__dirname, '../preload/index.js'),
       loadFrame: (wc) => {
         deps.shortcuts.attach(wc)
+        recoverOnCrash(wc, 'panel-frame')
         if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/panel.html`)
         else void wc.loadFile(join(__dirname, '../renderer/panel.html'))
       },
@@ -294,6 +297,8 @@ export class BrowserWindowController {
     this.trackPointer(this.chrome.webContents, () => this.chrome.getBounds())
     this.trackPointer(this.overlay.webContents, () => this.overlay.getBounds())
 
+    recoverOnCrash(this.chrome.webContents, 'chrome')
+    recoverOnCrash(this.overlay.webContents, 'overlay')
     rendererEntry(this.chrome, 'chrome')
     rendererEntry(this.overlay, 'overlay')
     // Anything shown before the overlay page finished loading (e.g. the launch archive toast) would be lost.
@@ -783,7 +788,7 @@ export class BrowserWindowController {
 
   private focusPage(): void {
     const lt = this.activeLive()
-    if (lt && !lt.runtime.crashed) lt.wc.focus()
+    if (lt && !showsCard(lt.runtime)) lt.wc.focus()
     else this.chrome.webContents.focus()
   }
 
@@ -1113,7 +1118,7 @@ export class BrowserWindowController {
     this.layout()
     const url = mode === 'navigate' ? (this.activeTab()?.url ?? '') : ''
     this.send(this.overlay, 'overlay:show', { kind, seq, mode, url, contentRect, style })
-    if (style === 'glass' && kind !== 'peek' && live && !live.runtime.crashed) void this.sendSnapshot(live, seq, contentRect, capture)
+    if (style === 'glass' && kind !== 'peek' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
   /** Animated overlay exit in progress (floating sidebar): hidden only after the renderer's transitionend. */
@@ -1517,6 +1522,14 @@ export class BrowserWindowController {
     else if (action === 'close') this.win.close()
     else if (this.win.isMaximized()) this.win.unmaximize()
     else this.win.maximize()
+  }
+
+  /** After a GPU process crash: relayout and ask every view for a fresh frame. */
+  repaintAll(): void {
+    this.layout()
+    const wcs = [this.chrome.webContents, this.overlay.webContents, ...this.views.liveIds().flatMap((id) => this.views.get(id)?.wc ?? [])]
+    for (const wc of wcs) if (!wc.isDestroyed()) wc.invalidate()
+    this.broadcastState()
   }
 
   /** UI renderers: chrome, overlay, and Lumen's internal pages (lumen://settings) in this window. */

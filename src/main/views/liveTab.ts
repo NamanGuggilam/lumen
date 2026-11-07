@@ -1,5 +1,8 @@
 import { join } from 'node:path'
 import { ModifierTracker } from '../peek/triggers'
+import { markCertEligible, proceedAnyway } from '../net/certGate'
+import { RecoveryLimiter } from '../net/rateLimit'
+import { wireLoadErrors } from './loadErrors'
 
 /** Lumen's internal pages live under lumen://… and are rendered from our own bundle. */
 export const INTERNAL_PARTITION = 'persist:lumen-internal'
@@ -29,6 +32,8 @@ export interface LiveTabCallbacks {
   /** Shift+click ("Open link in split"). Chromium reports it as disposition 'new-window'. Falls back to onOpenWindow when absent. */
   onOpenInSplit?: (openerId: ID, url: string) => void
   attachInput: (wc: WebContents) => void
+  /** Offline-retry settings (read live). */
+  network?: () => { autoRetryOffline: boolean; offlinePollSeconds: number }
   // --- Peek (clearly-marked addition) ---
   /**
    * Link-open intent Peek may want. Return true if handled (Peek opened): the default navigation/window is then suppressed.
@@ -84,6 +89,7 @@ export class LiveTab {
           },
     })
     this.view.setBackgroundColor(this.internal ? '#00000000' : '#ffffff')
+    this.internalUrl = tab.url
     this.wire()
     cb.attachInput(this.wc)
     if (tab.zoom) this.wc.setZoomFactor(tab.zoom)
@@ -112,6 +118,9 @@ export class LiveTab {
   }
 
   private readonly mods = new ModifierTracker(process.platform === 'darwin')
+
+  private internalUrl = ''
+  private disposeErrors: (() => void) | null = null
 
   /** Lumen's own privileged page (lumen://…). */
   readonly internal: boolean
@@ -163,11 +172,28 @@ export class LiveTab {
       wc.on('did-start-loading', () => this.set({ loading: true, progress: 0.1, crashed: false }))
       wc.on('did-stop-loading', () => this.set({ loading: false, progress: 1 }))
       wc.on('page-title-updated', (_e, title) => this.cb.onMeta(id, { title }))
+      // Our own page: reload it instead of showing a crash card (rate-limited so a crash loop can't spin).
+      const limiter = new RecoveryLimiter(3, 30_000)
       wc.on('render-process-gone', (_e, d) => {
-        if (d.reason !== 'clean-exit') this.set({ crashed: true, loading: false })
+        try {
+          console.error('[crash] internal page renderer gone:', d.reason)
+          if (d.reason === 'clean-exit') return
+          if (!limiter.tryAcquire()) return this.set({ crashed: true, loading: false })
+          setTimeout(() => {
+            if (!wc.isDestroyed()) loadInternalPage(wc, this.internalUrl)
+          }, 150)
+        } catch (err) {
+          console.error('[crash] internal recovery failed', err)
+        }
       })
       return
     }
+    markCertEligible(wc)
+    this.disposeErrors = wireLoadErrors(wc, {
+      set: (patch) => this.set(patch),
+      current: () => this.runtime.loadError,
+      network: () => this.cb.network?.() ?? { autoRetryOffline: true, offlinePollSeconds: 3 },
+    }).dispose
     wc.on('did-start-loading', () => this.set({ loading: true, progress: 0.1, crashed: false }))
     wc.on('did-navigate', (_e, url) => {
       this.set({ ...this.navFlags(), progress: Math.max(this.runtime.progress, 0.3) })
@@ -184,8 +210,8 @@ export class LiveTab {
       this.set({ ...this.navFlags(), loading: false, progress: 1 })
       this.cb.onMeta(id, { url: wc.getURL(), navHistory: this.captureNav() })
     })
+    // Main-frame failures become an error page in wireLoadErrors (ABORTED/-3 is ignored there).
     wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
-      // -3 = ABORTED (a newer navigation replaced this one); not an error.
       if (isMainFrame && code !== -3) this.set({ loading: false, progress: 1 })
     })
     wc.on('page-title-updated', (_e, title) => {
@@ -230,8 +256,26 @@ export class LiveTab {
       void this.wc.loadURL(fallbackUrl ?? this.wc.getURL()).catch(() => {})
       return
     }
+    const failed = this.runtime.loadError
+    if (failed) {
+      // Error page: "Try again" loads the failed URL afresh; the card stays until it succeeds.
+      void this.wc.loadURL(failed.url).catch(() => {})
+      return
+    }
     if (hard) this.wc.reloadIgnoringCache()
     else this.wc.reload()
+  }
+  /** Certificate warning, "Proceed anyway": allow this host + certificate for the session, then retry. */
+  certProceed(): void {
+    const e = this.runtime.loadError
+    if (!e || e.kind !== 'cert' || this.internal) return
+    if (proceedAnyway(this.wc)) void this.wc.loadURL(e.url).catch(() => {})
+  }
+  /** Error page "Go back": previous page if there is one, else a blank page. */
+  errorBack(): void {
+    if (this.internal) return
+    if (this.wc.navigationHistory.canGoBack()) this.wc.navigationHistory.goBack()
+    else void this.wc.loadURL('about:blank').catch(() => {})
   }
   stop(): void {
     this.wc.stop()
@@ -241,6 +285,7 @@ export class LiveTab {
     this.set({ muted })
   }
   destroy(): void {
+    this.disposeErrors?.()
     if (!this.wc.isDestroyed()) this.wc.close()
   }
 }
