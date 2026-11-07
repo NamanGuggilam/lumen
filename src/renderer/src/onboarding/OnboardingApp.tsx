@@ -9,7 +9,7 @@ const api = window.browserAPI
 
 const COPY: Record<OnboardingStep, { title: string; subtitle: string }> = {
   name: { title: 'Welcome to Lumen', subtitle: 'What should we call you? It shows in your greeting.' },
-  import: { title: 'Bring your things over', subtitle: 'Import bookmarks and history from Chrome so ⌘T finds them.' },
+  import: { title: 'Bring your things over', subtitle: 'Import bookmarks and history from your browser so ⌘T finds them.' },
   spaces: { title: 'Your Spaces', subtitle: 'Rename, recolour, remove or add. You can change these any time.' },
   music: { title: 'Pick your music', subtitle: 'The Music panel opens this service.' },
   browser: { title: 'Make Lumen your default?', subtitle: 'Optional. You can change it later in your system settings.' },
@@ -21,14 +21,16 @@ export function OnboardingApp() {
   const [info, setInfo] = useState<OnboardingInfo | null>(null)
   const [idx, setIdx] = useState(0)
   const [name, setName] = useState<string | null>(null)
-  const [imp, setImp] = useState<ImportState>({ chromeFound: false, profiles: [], profileId: '', bookmarks: true, history: true, phase: 'idle', result: null })
+  const [imp, setImp] = useState<ImportState>({ sources: [], browser: null, profileId: '', bookmarks: true, history: true, phase: 'idle', result: null })
   const [browserResult, setBrowserResult] = useState<DefaultBrowserResult | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     void api.invoke('onboarding:info').then((i) => {
       setInfo(i)
-      setImp((s) => ({ ...s, chromeFound: i.chrome.found, profiles: i.chrome.profiles, profileId: i.chrome.profiles[0]?.id ?? '' }))
+      // Vivaldi is listed first, so it's preselected when installed.
+      const first = i.browsers[0]
+      setImp((s) => ({ ...s, sources: i.browsers, browser: first?.id ?? null, profileId: first?.profiles[0]?.id ?? '' }))
     })
   }, [])
 
@@ -44,7 +46,8 @@ export function OnboardingApp() {
   const runImport = async () => {
     setImp((s) => ({ ...s, phase: 'running' }))
     try {
-      const result = await api.invoke('onboarding:importChrome', { profileId: imp.profileId, bookmarks: imp.bookmarks, history: imp.history })
+      if (!imp.browser) return
+      const result = await api.invoke('onboarding:import', { browser: imp.browser, profileId: imp.profileId, bookmarks: imp.bookmarks, history: imp.history })
       setImp((s) => ({ ...s, phase: 'done', result }))
     } catch {
       setImp((s) => ({ ...s, phase: 'done', result: { ok: false, bookmarks: 0, folders: 0, history: 0, error: 'The import failed. You can skip this and try again later.' } }))
@@ -54,7 +57,7 @@ export function OnboardingApp() {
   const welcomeTab = state?.tabs.find((t) => t.url === WELCOME_URL)
   const spaces = (state?.spaces ?? []).filter((s) => s.kind !== 'inbox')
 
-  const importPending = imp.chromeFound && imp.phase === 'idle' && (imp.bookmarks || imp.history)
+  const importPending = !!imp.browser && imp.phase === 'idle' && (imp.bookmarks || imp.history)
   const browserPending = !browserResult?.ok && !info?.defaultBrowser.isDefault
 
   const primary = async () => {

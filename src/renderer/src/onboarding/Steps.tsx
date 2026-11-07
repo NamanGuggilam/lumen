@@ -4,7 +4,7 @@
  */
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { SPACE_PALETTE, type Space } from '../../../shared/model'
-import type { ChromeImportResult, ChromeProfileInfo, DefaultBrowserResult } from '../../../shared/onboarding'
+import type { BrowserId, ChromeImportResult, DefaultBrowserResult, ImportSource } from '../../../shared/onboarding'
 import { IconCheck, IconClose, IconPlus } from '../icons'
 
 export const MUSIC_CHOICES = [
@@ -69,8 +69,9 @@ export function NameStep({ name, onName }: { name: string; onName: (v: string) =
 }
 
 export interface ImportState {
-  chromeFound: boolean
-  profiles: ChromeProfileInfo[]
+  /** Installed browsers with something to import (Vivaldi first). */
+  sources: ImportSource[]
+  browser: BrowserId | null
   profileId: string
   bookmarks: boolean
   history: boolean
@@ -87,20 +88,44 @@ export function importSummary(r: ChromeImportResult): string {
 
 export function ImportStep(props: { state: ImportState; onChange: (patch: Partial<ImportState>) => void }) {
   const s = props.state
-  if (!s.chromeFound)
+  const source = s.sources.find((b) => b.id === s.browser)
+  if (!source)
     return (
       <p className="ob-note" role="status">
-        Chrome isn&rsquo;t installed here, so there&rsquo;s nothing to import. You can skip this.
+        No Vivaldi, Chrome, Brave or Edge profile was found here, so there&rsquo;s nothing to import. You can skip this.
       </p>
     )
   const busy = s.phase === 'running'
+  const locked = busy || s.phase === 'done'
+  const profiles = source.profiles
   return (
     <div className="ob-stack">
-      {s.profiles.length > 1 && (
+      {s.sources.length > 1 && (
+        <label className="ob-field">
+          <span className="ob-label">Browser</span>
+          <select
+            className="ob-input"
+            value={source.id}
+            disabled={locked}
+            onChange={(e) => {
+              const next = s.sources.find((b) => b.id === e.target.value)
+              props.onChange({ browser: next?.id ?? null, profileId: next?.profiles[0]?.id ?? '' })
+            }}
+          >
+            {s.sources.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {s.sources.length === 1 && <p className="ob-note">From {source.name}.</p>}
+      {profiles.length > 1 && (
         <label className="ob-field">
           <span className="ob-label">Profile</span>
-          <select className="ob-input" value={s.profileId} disabled={busy || s.phase === 'done'} onChange={(e) => props.onChange({ profileId: e.target.value })}>
-            {s.profiles.map((p) => (
+          <select className="ob-input" value={s.profileId} disabled={locked} onChange={(e) => props.onChange({ profileId: e.target.value })}>
+            {profiles.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name === p.id ? p.id : `${p.name} (${p.id})`}
               </option>

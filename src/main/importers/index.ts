@@ -1,29 +1,37 @@
 import { join } from 'node:path'
-import type { ChromeImportResult, OnboardingInfo } from '../../shared/onboarding'
+import { IMPORT_BROWSERS, type BrowserId, type ChromeImportResult, type ImportSource } from '../../shared/onboarding'
 import type { Db } from '../db'
-import { chromeUserDataDir, detectProfiles, readChromeBookmarks, readChromeHistory } from './chrome'
+import { browserUserDataDir, detectProfiles, readChromeBookmarks, readChromeHistory } from './chrome'
 
-export function chromeInfo(dir = chromeUserDataDir()): OnboardingInfo['chrome'] {
-  const profiles = detectProfiles(dir)
-  return { found: profiles.length > 0, profiles }
+/** Installed Chromium-based browsers with an importable profile, Vivaldi first. */
+export function importSources(dirOf: (id: BrowserId) => string | null = (id) => browserUserDataDir(id)): ImportSource[] {
+  const out: ImportSource[] = []
+  for (const b of IMPORT_BROWSERS) {
+    const dir = dirOf(b.id)
+    if (!dir) continue
+    const profiles = detectProfiles(dir)
+    if (profiles.length) out.push({ id: b.id, name: b.name, profiles })
+  }
+  return out
 }
 
-/** Import one Chrome profile into Lumen. Only bookmarks and history are read, never passwords or cookies. */
-export function runChromeImport(
+/** Import one browser profile into Lumen. Only bookmarks and history are read, never passwords or cookies. */
+export function runImport(
   db: Db,
-  opts: { profileId: string; bookmarks: boolean; history: boolean; dir?: string; now?: number },
+  opts: { browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean; dir?: string; now?: number },
 ): ChromeImportResult {
-  const dir = opts.dir ?? chromeUserDataDir()
-  const profile = detectProfiles(dir).find((p) => p.id === opts.profileId)
-  if (!profile) return { ok: false, bookmarks: 0, folders: 0, history: 0, error: 'That Chrome profile was not found.' }
+  const name = IMPORT_BROWSERS.find((b) => b.id === opts.browser)?.name ?? 'browser'
+  const dir = opts.dir ?? browserUserDataDir(opts.browser)
+  const profile = dir ? detectProfiles(dir).find((p) => p.id === opts.profileId) : undefined
+  if (!dir || !profile) return { ok: false, bookmarks: 0, folders: 0, history: 0, error: `That ${name} profile was not found.` }
   const profileDir = join(dir, profile.id)
   const result: ChromeImportResult = { ok: true, bookmarks: 0, folders: 0, history: 0 }
   const errors: string[] = []
   const now = opts.now ?? Date.now()
 
   if (opts.bookmarks) {
-    const rows = readChromeBookmarks(profileDir, profile.id)
-    db.bookmarks.upsertMany(rows.map((r) => ({ ...r, source: 'chrome' })))
+    const rows = readChromeBookmarks(profileDir, profile.id, opts.browser)
+    db.bookmarks.upsertMany(rows.map((r) => ({ ...r, source: opts.browser })))
     result.bookmarks = rows.filter((r) => r.kind === 'url').length
     result.folders = rows.filter((r) => r.kind === 'folder').length
   }

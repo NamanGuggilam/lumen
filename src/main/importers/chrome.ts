@@ -6,7 +6,7 @@ import BetterSqlite3 from 'better-sqlite3'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChromeProfileInfo } from '../../shared/onboarding'
+import type { BrowserId, ChromeProfileInfo } from '../../shared/onboarding'
 
 export const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000
 /** Visits sampled per URL (matches FRECENCY_SAMPLE_SIZE). */
@@ -20,17 +20,36 @@ export function chromeTimeToMs(us: number): number {
   return Math.max(0, Math.round(us / 1000 - CHROME_EPOCH_OFFSET_MS))
 }
 
-/** Where Chrome keeps its data. `LUMEN_CHROME_DIR` overrides it (tests never touch the real profile). */
-export function chromeUserDataDir(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home: string = homedir()): string {
-  if (env.LUMEN_CHROME_DIR) return env.LUMEN_CHROME_DIR
+/** Data folder per browser: [macOS (under Application Support), Windows (under LOCALAPPDATA), Linux (under ~/.config)]. */
+const BROWSER_DIRS: Record<BrowserId, [string[], string[], string[]]> = {
+  vivaldi: [['Vivaldi'], ['Vivaldi', 'User Data'], ['vivaldi']],
+  chrome: [['Google', 'Chrome'], ['Google', 'Chrome', 'User Data'], ['google-chrome']],
+  brave: [['BraveSoftware', 'Brave-Browser'], ['BraveSoftware', 'Brave-Browser', 'User Data'], ['BraveSoftware', 'Brave-Browser']],
+  edge: [['Microsoft Edge'], ['Microsoft', 'Edge', 'User Data'], ['microsoft-edge']],
+}
+
+/**
+ * Where a browser keeps its data. `LUMEN_<ID>_DIR` (e.g. LUMEN_VIVALDI_DIR) overrides it. Under LUMEN_TEST
+ * a browser without an override is treated as not installed, so tests never read a real profile. null = skip.
+ */
+export function browserUserDataDir(id: BrowserId, env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home: string = homedir()): string | null {
+  const override = env[`LUMEN_${id.toUpperCase()}_DIR`]
+  if (override) return override
+  if (env.LUMEN_TEST) return null
+  const [mac, win, linux] = BROWSER_DIRS[id]
   switch (platform) {
     case 'darwin':
-      return join(home, 'Library', 'Application Support', 'Google', 'Chrome')
+      return join(home, 'Library', 'Application Support', ...mac)
     case 'win32':
-      return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Google', 'Chrome', 'User Data')
+      return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), ...win)
     default:
-      return join(home, '.config', 'google-chrome')
+      return join(home, '.config', ...linux)
   }
+}
+
+/** Chrome's data folder (kept for callers and tests that are Chrome-specific). */
+export function chromeUserDataDir(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home: string = homedir()): string {
+  return browserUserDataDir('chrome', { ...env, LUMEN_TEST: undefined }, platform, home)!
 }
 
 // ── profiles ────────────────────────────────────────────────────────────────
@@ -76,7 +95,7 @@ export function detectProfiles(dir: string): ChromeProfileInfo[] {
 // ── bookmarks ───────────────────────────────────────────────────────────────
 
 export interface ImportedBookmark {
-  /** Stable across re-imports: `chrome:<profile>:<chrome id>`. */
+  /** Stable across re-imports: `<browser>:<profile>:<bookmark id>` (e.g. `vivaldi:Default:42`). */
   id: string
   parentId: string | null
   kind: 'url' | 'folder'
@@ -93,8 +112,13 @@ interface ChromeNode {
   url?: unknown
   date_added?: unknown
   children?: unknown
+  meta_info?: Record<string, unknown>
 }
 
+/** Vivaldi's sponsored "Partner" speed dials and bookmarks aren't the user's own. */
+const isPartner = (n: ChromeNode): boolean => !!n.meta_info && (n.meta_info.Partner !== undefined || n.meta_info.partner !== undefined)
+
+/** Roots that are imported. Vivaldi's `trash` root (and any other) is deliberately skipped. */
 const ROOT_TITLES: Record<string, string> = {
   bookmark_bar: 'Bookmarks bar',
   other: 'Other bookmarks',
@@ -107,14 +131,14 @@ const isWebUrl = (u: unknown): u is string => typeof u === 'string' && /^https?:
  * Flatten Chrome's Bookmarks JSON into rows that keep the folder tree. Only http(s) links are kept
  * (bookmarklets and chrome:// are dropped); folders left with no links are dropped. Never throws.
  */
-export function parseChromeBookmarks(json: unknown, profileId = 'Default'): ImportedBookmark[] {
+export function parseChromeBookmarks(json: unknown, profileId = 'Default', browser: BrowserId = 'chrome'): ImportedBookmark[] {
   const roots = (json as { roots?: Record<string, ChromeNode> } | null)?.roots
   if (!roots || typeof roots !== 'object') return []
   const out: ImportedBookmark[] = []
   const used = new Set<string>()
 
   const uniqueId = (raw: unknown, path: string): string => {
-    let id = `chrome:${profileId}:${typeof raw === 'string' || typeof raw === 'number' ? raw : path}`
+    let id = `${browser}:${profileId}:${typeof raw === 'string' || typeof raw === 'number' ? raw : path}`
     while (used.has(id)) id += '_'
     used.add(id)
     return id
@@ -122,7 +146,7 @@ export function parseChromeBookmarks(json: unknown, profileId = 'Default'): Impo
 
   // Returns the number of links kept below (and including) this node; rolls back an empty folder.
   const walk = (node: ChromeNode, parentId: string | null, order: number, path: string, title?: string): number => {
-    if (!node || typeof node !== 'object') return 0
+    if (!node || typeof node !== 'object' || isPartner(node)) return 0
     if (node.type === 'url' || (node.type === undefined && typeof node.url === 'string')) {
       if (!isWebUrl(node.url)) return 0
       out.push({
@@ -170,9 +194,9 @@ export function parseChromeBookmarks(json: unknown, profileId = 'Default'): Impo
   return out
 }
 
-export function readChromeBookmarks(profileDir: string, profileId: string): ImportedBookmark[] {
+export function readChromeBookmarks(profileDir: string, profileId: string, browser: BrowserId = 'chrome'): ImportedBookmark[] {
   try {
-    return parseChromeBookmarks(JSON.parse(readFileSync(join(profileDir, 'Bookmarks'), 'utf8')), profileId)
+    return parseChromeBookmarks(JSON.parse(readFileSync(join(profileDir, 'Bookmarks'), 'utf8')), profileId, browser)
   } catch {
     return []
   }

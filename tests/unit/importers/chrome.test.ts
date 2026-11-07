@@ -7,13 +7,14 @@ import { openDatabase, type Db } from '../../../src/main/db/connection'
 import {
   CHROME_EPOCH_OFFSET_MS,
   chromeTimeToMs,
+  browserUserDataDir,
   chromeUserDataDir,
   detectProfiles,
   mapChromeHistory,
   parseChromeBookmarks,
   readChromeHistory,
 } from '../../../src/main/importers/chrome'
-import { chromeInfo, runChromeImport } from '../../../src/main/importers'
+import { importSources, runImport } from '../../../src/main/importers'
 import { onboardingSteps } from '../../../src/shared/onboarding'
 
 const toChrome = (ms: number) => (ms + CHROME_EPOCH_OFFSET_MS) * 1000
@@ -122,7 +123,7 @@ describe('detectProfiles', () => {
   })
   it('returns [] when Chrome is not installed', () => {
     expect(detectProfiles(join(dir, 'nope'))).toEqual([])
-    expect(chromeInfo(join(dir, 'nope'))).toEqual({ found: false, profiles: [] })
+    expect(importSources((id) => (id === 'chrome' ? join(dir, 'nope') : null))).toEqual([])
   })
 })
 
@@ -188,7 +189,7 @@ describe('readChromeHistory + import', () => {
     makeHistory(p, now)
     mkdirSync(join(dir, 'Default'), { recursive: true })
     writeFileSync(join(p, 'Bookmarks'), JSON.stringify(bookmarksJson))
-    const r1 = runChromeImport(db, { profileId: 'Default', bookmarks: true, history: true, dir, now })
+    const r1 = runImport(db, { browser: 'chrome', profileId: 'Default', bookmarks: true, history: true, dir, now })
     expect(r1).toEqual({ ok: true, bookmarks: 3, folders: 3, history: 2 })
     const top = db.history.topByFrecency(10)
     expect(top.map((t) => t.url)).toEqual(['https://arxiv.org/', 'https://old.example.com/'])
@@ -197,7 +198,7 @@ describe('readChromeHistory + import', () => {
     const visitsBefore = (db.raw.prepare('SELECT COUNT(*) AS n FROM visits').get() as { n: number }).n
     const frecBefore = top[0]!.frecency
 
-    runChromeImport(db, { profileId: 'Default', bookmarks: true, history: true, dir, now })
+    runImport(db, { browser: 'chrome', profileId: 'Default', bookmarks: true, history: true, dir, now })
     const again = db.history.topByFrecency(10)
     expect(again).toHaveLength(2)
     expect(again[0]).toMatchObject({ visitCount: 40, frecency: frecBefore })
@@ -208,9 +209,9 @@ describe('readChromeHistory + import', () => {
     const p = join(dir, 'Default')
     makeHistory(p, now)
     writeFileSync(join(p, 'Bookmarks'), JSON.stringify(bookmarksJson))
-    expect(runChromeImport(db, { profileId: 'Default', bookmarks: true, history: false, dir })).toMatchObject({ ok: true, bookmarks: 3, history: 0 })
+    expect(runImport(db, { browser: 'chrome', profileId: 'Default', bookmarks: true, history: false, dir })).toMatchObject({ ok: true, bookmarks: 3, history: 0 })
     expect(db.history.topByFrecency(5)).toHaveLength(0)
-    const bad = runChromeImport(db, { profileId: 'Profile 9', bookmarks: true, history: true, dir })
+    const bad = runImport(db, { browser: 'chrome', profileId: 'Profile 9', bookmarks: true, history: true, dir })
     expect(bad.ok).toBe(false)
     expect(bad.error).toBeTruthy()
   })
@@ -219,7 +220,7 @@ describe('readChromeHistory + import', () => {
     mkdirSync(p, { recursive: true })
     writeFileSync(join(p, 'History'), 'not a database')
     writeFileSync(join(p, 'Bookmarks'), JSON.stringify(bookmarksJson))
-    const r = runChromeImport(db, { profileId: 'Default', bookmarks: true, history: true, dir })
+    const r = runImport(db, { browser: 'chrome', profileId: 'Default', bookmarks: true, history: true, dir })
     expect(r.ok).toBe(true)
     expect(r.bookmarks).toBe(3)
     expect(r.error).toMatch(/History could not be read/)
@@ -230,5 +231,59 @@ describe('onboardingSteps', () => {
   it('hides the default-browser step unless available (packaged builds only)', () => {
     expect(onboardingSteps(false)).toEqual(['name', 'import', 'spaces', 'music'])
     expect(onboardingSteps(true).at(-1)).toBe('browser')
+  })
+})
+
+describe('other Chromium browsers (Vivaldi first)', () => {
+  it('resolves each browser folder and honours LUMEN_<ID>_DIR', () => {
+    expect(browserUserDataDir('vivaldi', {}, 'darwin', '/Users/a')).toBe('/Users/a/Library/Application Support/Vivaldi')
+    expect(browserUserDataDir('brave', {}, 'darwin', '/Users/a')).toBe('/Users/a/Library/Application Support/BraveSoftware/Brave-Browser')
+    expect(browserUserDataDir('edge', {}, 'linux', '/home/a')).toBe('/home/a/.config/microsoft-edge')
+    expect(browserUserDataDir('vivaldi', { LOCALAPPDATA: 'C:\\L' }, 'win32', 'C:\\U')).toContain('Vivaldi')
+    expect(browserUserDataDir('vivaldi', { LUMEN_VIVALDI_DIR: '/fx' }, 'darwin', '/Users/a')).toBe('/fx')
+  })
+  it('never points at a real profile under LUMEN_TEST unless overridden', () => {
+    expect(browserUserDataDir('vivaldi', { LUMEN_TEST: '1' }, 'darwin', '/Users/a')).toBeNull()
+    expect(browserUserDataDir('vivaldi', { LUMEN_TEST: '1', LUMEN_VIVALDI_DIR: '/fx' }, 'darwin', '/Users/a')).toBe('/fx')
+  })
+  it('skips Vivaldi trash and Partner speed dials, keeps the user Speed Dial, and prefixes ids with the browser', () => {
+    const rows = parseChromeBookmarks(
+      {
+        roots: {
+          bookmark_bar: {
+            id: '1',
+            type: 'folder',
+            name: 'Bookmarks',
+            children: [
+              { id: '2', type: 'folder', name: 'Speed Dial', meta_info: { Speeddial: 'true' }, children: [{ id: '3', type: 'url', name: 'Mine', url: 'https://mine.example/' }] },
+              { id: '4', type: 'folder', name: 'Partners', meta_info: { Partner: 'abc', Speeddial: 'true' }, children: [{ id: '5', type: 'url', name: 'Ad', url: 'https://sponsor.example/' }] },
+              { id: '6', type: 'url', name: 'Sponsored', url: 'https://sponsor2.example/', meta_info: { Partner: 'x' } },
+            ],
+          },
+          trash: { id: '9', type: 'folder', name: 'Trash', children: [{ id: '10', type: 'url', name: 'Old', url: 'https://deleted.example/' }] },
+        },
+      },
+      'Default',
+      'vivaldi',
+    )
+    const urls = rows.filter((r) => r.kind === 'url').map((r) => r.url)
+    expect(urls).toEqual(['https://mine.example/'])
+    expect(rows.every((r) => r.id.startsWith('vivaldi:Default:'))).toBe(true)
+  })
+  it('lists only installed browsers with profiles, in Vivaldi-first order, and imports from the chosen one', () => {
+    const viv = mkdtempSync(join(tmpdir(), 'lumen-viv-'))
+    mkdirSync(join(viv, 'Default'))
+    writeFileSync(
+      join(viv, 'Default', 'Bookmarks'),
+      JSON.stringify({ roots: { bookmark_bar: { id: '1', type: 'folder', children: [{ id: '2', type: 'url', name: 'V', url: 'https://v.example/' }] } } }),
+    )
+    mkdirSync(join(dir, 'Default'))
+    writeFileSync(join(dir, 'Default', 'Bookmarks'), JSON.stringify(bookmarksJson))
+    const sources = importSources((id) => (id === 'vivaldi' ? viv : id === 'chrome' ? dir : null))
+    expect(sources.map((s) => s.id)).toEqual(['vivaldi', 'chrome'])
+    const r = runImport(db, { browser: 'vivaldi', profileId: 'Default', bookmarks: true, history: false, dir: viv })
+    expect(r).toMatchObject({ ok: true, bookmarks: 1, history: 0 })
+    expect(runImport(db, { browser: 'vivaldi', profileId: 'Profile 7', bookmarks: true, history: true, dir: viv }).error).toBe('That Vivaldi profile was not found.')
+    rmSync(viv, { recursive: true, force: true })
   })
 })

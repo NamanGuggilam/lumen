@@ -7,11 +7,18 @@ const spaces: Space[] = SEED_SPACES.map((s, i) => ({ id: `s${i}`, name: s.name, 
 const noop = () => {}
 
 const base: ImportState = {
-  chromeFound: true,
-  profiles: [
-    { id: 'Default', name: 'Naman', hasBookmarks: true, hasHistory: true },
-    { id: 'Profile 1', name: 'School', hasBookmarks: true, hasHistory: true },
+  sources: [
+    {
+      id: 'vivaldi',
+      name: 'Vivaldi',
+      profiles: [
+        { id: 'Default', name: 'Naman', hasBookmarks: true, hasHistory: true },
+        { id: 'Profile 1', name: 'School', hasBookmarks: true, hasHistory: true },
+      ],
+    },
+    { id: 'chrome', name: 'Chrome', profiles: [{ id: 'Default', name: 'Default', hasBookmarks: true, hasHistory: true }] },
   ],
+  browser: 'vivaldi',
   profileId: 'Default',
   bookmarks: true,
   history: true,
@@ -35,17 +42,17 @@ export function OnboardingSection() {
       <Card index={0} title="Welcome to Lumen" subtitle="What should we call you? It shows in your greeting." primaryLabel="Continue">
         <NameStep name="Naman" onName={noop} />
       </Card>
-      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from Chrome so ⌘T finds them." primaryLabel="Import">
+      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from your browser so ⌘T finds them." primaryLabel="Import">
         <ImportStep state={base} onChange={noop} />
       </Card>
-      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from Chrome so ⌘T finds them." primaryLabel="Continue">
+      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from your browser so ⌘T finds them." primaryLabel="Continue">
         <ImportStep
           state={{ ...base, phase: 'done', result: { ok: true, bookmarks: 214, folders: 18, history: 9120 } }}
           onChange={noop}
         />
       </Card>
-      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from Chrome so ⌘T finds them." primaryLabel="Continue">
-        <ImportStep state={{ ...base, chromeFound: false, profiles: [] }} onChange={noop} />
+      <Card index={1} title="Bring your things over" subtitle="Import bookmarks and history from your browser so ⌘T finds them." primaryLabel="Continue">
+        <ImportStep state={{ ...base, sources: [], browser: null }} onChange={noop} />
       </Card>
       <Card index={2} title="Your Spaces" subtitle="Rename, recolour, remove or add. You can change these any time." primaryLabel="Continue">
         <SpacesStep spaces={spaces} lockedId="s0" onRename={noop} onColor={noop} onRemove={noop} onAdd={noop} />

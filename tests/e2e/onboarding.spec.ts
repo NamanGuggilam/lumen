@@ -7,10 +7,11 @@ import { join } from 'node:path'
 test.describe.configure({ mode: 'serial' })
 let app: ElectronApplication
 const userData = mkdtempSync(join(tmpdir(), 'lumen-onboarding-'))
-const chromeDir = mkdtempSync(join(tmpdir(), 'lumen-fake-chrome-'))
+const chromeDir = mkdtempSync(join(tmpdir(), 'lumen-fake-vivaldi-')) // the main fixture (Vivaldi)
+const otherChromeDir = mkdtempSync(join(tmpdir(), 'lumen-fake-chrome-')) // a second browser, so the picker shows
 const page = `data:text/html,${encodeURIComponent('<title>Web</title>web')}`
 
-/** A fake Chrome folder: never the real profile. */
+/** A fake Vivaldi folder (same Chromium format) plus a tiny fake Chrome folder: never the real profiles. */
 function makeChromeFixture(): void {
   const chrome = (ms: number) => String((ms + 11_644_473_600_000) * 1000)
   mkdirSync(join(chromeDir, 'Default'))
@@ -42,12 +43,14 @@ function makeChromeFixture(): void {
   h.prepare('INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time) VALUES (?, ?, ?, ?, ?)').run('https://news.example.com/', 'News', 12, 3, chrome(Date.now() - 3600_000))
   h.prepare('INSERT INTO visits (url, visit_time, transition) VALUES (1, ?, 1)').run(chrome(Date.now() - 3600_000))
   h.close()
+  mkdirSync(join(otherChromeDir, 'Default'))
+  writeFileSync(join(otherChromeDir, 'Default', 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { id: '1', type: 'folder', children: [{ id: '2', type: 'url', name: 'C', url: 'https://c.example/' }] } } }))
 }
 
 async function launch(): Promise<ElectronApplication> {
   const a = await electron.launch({
     args: ['.'],
-    env: { ...process.env, LUMEN_TEST: '1', LUMEN_ONBOARDING: '1', LUMEN_USER_DATA: userData, LUMEN_CHROME_DIR: chromeDir, LUMEN_START_URL: page },
+    env: { ...process.env, LUMEN_TEST: '1', LUMEN_ONBOARDING: '1', LUMEN_USER_DATA: userData, LUMEN_VIVALDI_DIR: chromeDir, LUMEN_CHROME_DIR: otherChromeDir, LUMEN_START_URL: page },
   })
   await expect.poll(() => a.evaluate(() => (globalThis as any).__lumen?.focused()?.snapshot()?.tabs?.length ?? 0), { timeout: 20_000 }).toBeGreaterThan(0)
   return a
@@ -87,11 +90,15 @@ test('name: type it and press Enter', async () => {
 })
 
 test('import: detects both profiles, imports the chosen one, shows counts', async () => {
-  expect(await ui<number>('document.querySelectorAll("select option").length')).toBe(2)
+  // Browser picker: Vivaldi first and preselected; then its two profiles.
+  expect(await ui<string[]>('[...document.querySelectorAll("select")[0].options].map((o) => o.textContent)')).toEqual(['Vivaldi', 'Chrome'])
+  expect(await ui<string>('document.querySelectorAll("select")[0].value')).toBe('vivaldi')
+  expect(await ui<number>('document.querySelectorAll("select")[1].options.length')).toBe(2)
   expect(await ui<string>('document.querySelector("[data-primary]").textContent')).toBe('Import')
   await clickPrimary()
   await expect.poll(() => ui<string>('document.querySelector(".ob-status")?.textContent ?? ""'), { timeout: 15_000 }).toMatch(/Imported 2 bookmarks in 2 folders and 1 history entry/)
   expect(await ev<unknown>('(w, core) => core.db.bookmarks.count()')).toEqual({ bookmarks: 2, folders: 2 })
+  expect(await ev<string[]>(`(w, core) => [...new Set(core.db.raw.prepare('SELECT source FROM bookmarks').all().map((r) => r.source))]`)).toEqual(['vivaldi'])
   expect(await ev<string[]>('(w, core) => core.db.history.topByFrecency(5).map((h) => h.url)')).toEqual(['https://news.example.com/'])
   // bookmarks reach the ⌘T palette index
   const books = await ev<number>('w => w.overlay.webContents.executeJavaScript("window.browserAPI.invoke(\'palette:index\').then((i) => i.bookmarks.length)")')

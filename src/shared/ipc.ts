@@ -3,7 +3,7 @@ import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
 import type { DownloadEntry, DownloadsPayload } from './downloads'
 import type { PermissionDecision, PermissionPromptPayload, PromptKind, SitePermission } from './permissions'
-import type { ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
+import type { BrowserId, ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -173,7 +173,8 @@ export interface InvokeMap {
   'window:control': [{ action: 'minimize' | 'maximize' | 'close' }, void]
   // ── First-run onboarding + Chrome import (Phase 6) ──
   'onboarding:info': [void, OnboardingInfo]
-  'onboarding:importChrome': [{ profileId: string; bookmarks: boolean; history: boolean }, ChromeImportResult]
+  /** Import bookmarks/history from an installed Chromium-based browser (Vivaldi, Chrome, Brave, Edge). */
+  'onboarding:import': [{ browser: BrowserId; profileId: string; bookmarks: boolean; history: boolean }, ChromeImportResult]
   /** Packaged builds only; reports what the OS actually did. */
   'onboarding:setDefaultBrowser': [void, DefaultBrowserResult]
   /** Marks onboardingDone and closes the welcome tab. */
@@ -295,7 +296,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'clipboard:writeText',
   'window:control',
   'onboarding:info',
-  'onboarding:importChrome',
+  'onboarding:import',
   'onboarding:setDefaultBrowser',
   'onboarding:finish',
 ]

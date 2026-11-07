@@ -6,8 +6,8 @@ import { GOOGLE_IDENTITY_CHANNEL } from '../shared/googleIdentity'
 import { resolveIdentity } from './compat/identity'
 import { getUaPolicy } from './sessions'
 import { PROMPT_KINDS, type PermissionDecision, type PromptKind } from '../shared/permissions'
-import { chromeInfo, runChromeImport } from './importers'
-import { WELCOME_URL } from '../shared/onboarding'
+import { importSources, runImport } from './importers'
+import { BROWSER_IDS, WELCOME_URL } from '../shared/onboarding'
 import { buildSiteInfo, withBlocking } from './privacy/siteInfo'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import type { BrowserWindowController } from './browserWindow'
@@ -132,7 +132,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'clipboard:writeText': z.object({ text: z.string().max(1_000_000) }),
   'window:control': z.object({ action: z.enum(['minimize', 'maximize', 'close']) }),
   'onboarding:info': z.undefined(),
-  'onboarding:importChrome': z.object({ profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean() }),
+  'onboarding:import': z.object({ browser: z.enum(BROWSER_IDS), profileId: z.string().min(1).max(40), bookmarks: z.boolean(), history: z.boolean() }),
   'onboarding:setDefaultBrowser': z.undefined(),
   'onboarding:finish': z.undefined(),
 }
@@ -287,11 +287,11 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'clipboard:writeText': (_c, p) => clipboard.writeText(p.text),
   'window:control': ({ w }, p) => w.windowControl(p.action),
   'onboarding:info': () => ({
-    chrome: chromeInfo(),
+    browsers: importSources(),
     defaultBrowser: { available: app.isPackaged, isDefault: app.isPackaged && isDefaultBrowser() },
   }),
-  'onboarding:importChrome': ({ core }, p) => {
-    const r = runChromeImport(core.db, p)
+  'onboarding:import': ({ core }, p) => {
+    const r = runImport(core.db, p)
     if (r.bookmarks > 0 || r.history > 0) core.historyChanged() // refreshes the ⌘T index (history and bookmarks)
     return r
   },
