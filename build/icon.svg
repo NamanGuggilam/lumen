@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8f1"/><stop offset="1" stop-color="#efe9dd"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.47" r="0.5"><stop offset="0" stop-color="#e58a62" stop-opacity="0.55"/><stop offset="0.55" stop-color="#e58a62" stop-opacity="0.12"/><stop offset="1" stop-color="#e58a62" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#df7a52"/><stop offset="1" stop-color="#bd5836"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#3a2a1e" flood-opacity="0.22"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#sh)"/>
+  <circle cx="512" cy="482" r="300" fill="url(#glow)"/>
+  <circle cx="512" cy="482" r="128" fill="url(#sun)"/>
+  <rect x="300" y="676" width="424" height="18" rx="9" fill="#c96442" opacity="0.28"/>
+  <rect x="380" y="724" width="264" height="18" rx="9" fill="#c96442" opacity="0.16"/>
+</svg>

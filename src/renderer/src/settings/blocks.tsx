@@ -1,5 +1,5 @@
 /** Settings blocks that aren't a single schema value: Spaces, panels, privacy tools, import/export, resets. */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { normalizePanelUrl } from '../../../shared/panels'
 import { SPACE_PALETTE, type Space, type PanelDef } from '../../../shared/model'
 import type { Settings } from '../../../shared/settings'
@@ -535,6 +535,42 @@ export function ThemeBlock({ settings }: { settings: Settings }) {
   )
 }
 
+/** Settings -> General: make Lumen the default browser (installed app only), reporting what macOS actually did. */
+export function DefaultBrowserBlock() {
+  const [state, setState] = useState<{ available: boolean; isDefault: boolean } | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  useEffect(() => {
+    void api().invoke('onboarding:info').then((i) => setState(i.defaultBrowser))
+  }, [])
+  if (!state) return null
+  if (state.isDefault) return <span className="st-dim" data-testid="default-browser-status">Lumen is your default browser.</span>
+  if (!state.available) return <span className="st-dim" data-testid="default-browser-status">Only the installed app can be your default browser.</span>
+  return (
+    <div className="st-actions">
+      <button
+        type="button"
+        className="btn btn-secondary st-small"
+        data-testid="default-browser-set"
+        onClick={() =>
+          void api()
+            .invoke('onboarding:setDefaultBrowser')
+            .then((r) => {
+              setMessage(r.message)
+              setState((s) => (s ? { ...s, isDefault: r.isDefault } : s))
+            })
+        }
+      >
+        Set as default browser
+      </button>
+      {message && (
+        <span className="st-note" role="status">
+          {message}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function ResetAllBlock() {
   return (
     <ConfirmButton label="Reset all settings…" prompt="Return every setting to its default?" confirmLabel="Reset all" onConfirm={() => resetSetting()} />
@@ -567,6 +603,8 @@ export function SectionBlock({ section, settings, spaces, panels, profiles }: { 
       return <ClearDataBlock />
     case 'importExport':
       return <ImportExportBlock />
+    case 'defaultBrowser':
+      return <DefaultBrowserBlock />
     case 'resetAll':
       return <ResetAllBlock />
     case 'shortcutsReset':

@@ -15,7 +15,10 @@
     "test:e2e": "npm run build && playwright test",
     "postinstall": "node node_modules/electron/install.js && electron-rebuild -f -w better-sqlite3",
     "vmp:sign-dev": "bash scripts/vmp-sign-dev.sh",
-    "test:perf": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run .perf.test --no-file-parallelism"
+    "test:perf": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run .perf.test --no-file-parallelism",
+    "dist:mac": "npm run build && electron-builder --mac --publish never && node scripts/clean-dist.mjs",
+    "build:mac": "npm run dist:mac",
+    "test:packaged": "playwright test --config playwright.packaged.config.ts"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -26,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "electron": "github:castlabs/electron-releases#v45.2.1+wvcus",
+    "electron-builder": "^26.18.1",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",

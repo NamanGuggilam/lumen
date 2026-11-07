@@ -80,6 +80,7 @@ export type SectionId =
   | 'clearData'
   | 'importExport'
   | 'resetAll'
+  | 'defaultBrowser'
   | 'shortcutsReset'
   | 'theme'
   | 'extensions'
@@ -267,6 +268,7 @@ export const REGISTRY_BY_ID: ReadonlyMap<string, Entry> = new Map(REG.map((e) =>
 
 /** Blocks that are not schema values (lists from the snapshot, actions). Searchable, not part of the coverage test. */
 export const EXTRA_ENTRIES: readonly Entry[] = [
+  { id: 'section.defaultBrowser', category: 'general', label: 'Default browser', description: 'Open links from other apps in Lumen. They land in your Inbox.', keywords: ['default', 'browser', 'links', 'open with', 'handler'], control: { kind: 'section', section: 'defaultBrowser' } },
   { id: 'section.theme', category: 'appearance', label: 'Theme', description: 'Preview your colours in light and dark, and share them as a theme file.', keywords: ['theme editor', 'preview', 'import', 'export', 'json', 'contrast', 'share'], control: { kind: 'section', section: 'theme' } },
   { id: 'section.spaces', category: 'spaces', label: 'Your Spaces', description: 'Rename, recolour, reorder or delete Spaces.', keywords: ['workspace', 'emoji', 'icon', 'colour', 'private', 'order'], control: { kind: 'section', section: 'spaces' } },
   { id: 'section.profiles', category: 'spaces', label: 'Profiles', description: 'Each profile is its own set of logins and cookies. Spaces use Personal unless you pick another; private Spaces use none.', keywords: ['session', 'login', 'account', 'cookies', 'school', 'work', 'personal'], control: { kind: 'section', section: 'profiles' } },

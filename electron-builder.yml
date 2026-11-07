@@ -1,0 +1,75 @@
+# Lumen packaging (Phase 8). macOS first: `npm run dist:mac`.
+appId: com.namanguggilam.lumen
+productName: Lumen
+copyright: Copyright © 2026 Naman Guggilam
+directories:
+  output: dist
+  buildResources: build
+# Use the castLabs Electron already in node_modules (Widevine). A downloaded stock Electron has no DRM.
+electronDist: node_modules/electron/dist
+npmRebuild: false # better-sqlite3 is already built for this Electron by postinstall
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  # better-sqlite3 ships C sources and prebuilt binaries for every platform; macOS needs only darwin-*.
+  - '!node_modules/better-sqlite3/deps/**'
+  - '!node_modules/better-sqlite3/src/**'
+  - '!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node'
+asar: true
+asarUnpack:
+  - node_modules/better-sqlite3/**
+  - node_modules/bindings/**
+  - node_modules/file-uri-to-path/**
+afterPack: build/afterPack.cjs # castLabs VMP signing, then (no Developer ID) ad-hoc code signing
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64] # this Mac (Apple M4). Universal: arch: [universal]
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  darkModeSupport: true
+  # ── Code signing ─────────────────────────────────────────────────────────────────────
+  # No Developer ID yet: electron-builder doesn't sign; afterPack ad-hoc signs instead.
+  # To sign for real, replace `null` with your identity, e.g.
+  #   identity: "Developer ID Application: Naman Guggilam (TEAMID)"
+  # and set notarize: true with APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID in the environment.
+  identity: null
+  notarize: false
+  hardenedRuntime: true # applies when signing with an identity (required for notarization)
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  gatekeeperAssess: false
+  extendInfo:
+    CFBundleURLTypes:
+      - CFBundleURLName: Web site URL
+        CFBundleURLSchemes: [http, https]
+    NSCameraUsageDescription: A site you allowed wants to use your camera.
+    NSMicrophoneUsageDescription: A site you allowed wants to use your microphone.
+    NSLocationUsageDescription: A site you allowed wants to know your location.
+    NSLocationWhenInUseUsageDescription: A site you allowed wants to know your location.
+    NSScreenCaptureUsageDescription: A site you allowed wants to share your screen.
+  fileAssociations:
+    - ext: [html, htm, xhtml, shtml]
+      name: HTML document
+      role: Viewer
+      rank: Alternate
+    - ext: webloc
+      name: Website location
+      role: Viewer
+      rank: Alternate
+
+dmg:
+  title: Lumen
+  # Default layout: the app on the left, an Applications link on the right (drag to install).
+  contents:
+    - x: 140
+      y: 190
+    - x: 400
+      y: 190
+      type: link
+      path: /Applications
+  window:
+    width: 540
+    height: 380

@@ -4,6 +4,7 @@ import { BrowserWindowController } from './browserWindow'
 import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
+import { urlForOpenedFile } from './externalFiles'
 import { applyChromeIdentity } from './compat/uaOverride'
 import { profileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
@@ -106,12 +107,13 @@ let downloads!: DownloadManager
 
 // ── Links opened from other apps land in the Inbox (default-browser behaviour) ──
 // macOS sends 'open-url' (possibly before ready); Windows/Linux start a second instance with the URL in argv.
-const pendingExternal: string[] = []
+const pendingExternal: { url: string; fromFile: boolean }[] = []
 const isWebUrl = (u: string) => /^https?:\/\//i.test(u)
-function openExternal(url: string): void {
-  if (!isWebUrl(url)) return
+/** http(s) links from other apps, and file:// URLs Lumen built itself for files opened with it (open-file). */
+function openExternal(url: string, fromFile = false): void {
+  if (!isWebUrl(url) && !(fromFile && url.startsWith('file://'))) return
   if (!core || windows.size === 0) {
-    pendingExternal.push(url)
+    pendingExternal.push({ url, fromFile })
     return
   }
   core.openExternal(url)
@@ -125,6 +127,12 @@ function openExternal(url: string): void {
 app.on('open-url', (event, url) => {
   event.preventDefault()
   openExternal(url)
+})
+// Finder / other apps opening an .html or .webloc with Lumen (Info.plist document types). Can arrive before ready.
+app.on('open-file', (event, path) => {
+  event.preventDefault()
+  const url = urlForOpenedFile(path)
+  if (url) openExternal(url, true)
 })
 if (!process.env.LUMEN_TEST) {
   if (!app.requestSingleInstanceLock()) app.quit()
@@ -289,7 +297,7 @@ void app.whenReady().then(async () => {
     core.setSettings({ startup: { onboardingDone: true } })
   }
   // Links that arrived during launch (or in this process's own argv on Windows/Linux).
-  for (const url of [...pendingExternal.splice(0), ...process.argv.slice(1).filter(isWebUrl)]) openExternal(url)
+  for (const p of [...pendingExternal.splice(0), ...process.argv.slice(1).filter(isWebUrl).map((url) => ({ url, fromFile: false }))]) openExternal(p.url, p.fromFile)
 
   app.on('activate', () => {
     if (windows.size === 0) createWindow()
