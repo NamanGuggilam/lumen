@@ -1,5 +1,10 @@
 # Changelog
 
+## Lighter, easier Space swipes (2026-11-07)
+
+- Content moves 1.25× finger travel (`SPACE_SWIPE.gain`), it lands on the neighbour from 35% of the column (was 50%), a gentler flick advances (0.25 px/ms over 10px; was 0.4 over 16) and the swipe engages after 8px (was 10).
+- A drag that comes to rest before the fingers lift is judged by position only (no accidental flick from the movement before the pause).
+
 ## Swipe again right away (no cooldown between Space swipes) (2026-11-07)
 
 - After a swipe, the rest of macOS's momentum tail was swallowed until it stopped (a new swipe needed a sudden jump ≥8px to 2.5× the previous delta), so a second swipe felt locked out for ~0.5–1s. Now a reversal of direction or two rising deltas in a row (momentum never rises) starts a new swipe immediately (`reengageRises`, `reengageRiseMin`).

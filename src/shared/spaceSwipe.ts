@@ -10,7 +10,11 @@
  */
 export const SPACE_SWIPE = {
   /** Total movement (px) before the gesture axis is decided. */
-  lockDistance: 10,
+  lockDistance: 8,
+  /** Content moves this many px per px of finger travel (a little lighter than 1:1, so swiping takes less effort). */
+  gain: 1.25,
+  /** Released past this fraction of the column, it lands on the neighbour (otherwise springs back). */
+  snapDistance: 0.35,
   /** |dx| must exceed |dy| by this factor to lock horizontal. */
   lockRatio: 1.5,
   /** Gap (ms) with no wheel events that ends a gesture. */
@@ -38,9 +42,9 @@ export const SPACE_SWIPE = {
   reengageRises: 2,
   reengageRiseMin: 2,
   /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
-  flingVelocity: 0.4,
+  flingVelocity: 0.25,
   /** A flick must have moved at least this far (px) to count. */
-  flingMinDistance: 16,
+  flingMinDistance: 10,
   /** Window (ms) over which release velocity is measured. */
   velocityWindowMs: 100,
   /** Assumed duration (ms) one wheel event stands for when measuring velocity. */
@@ -101,9 +105,9 @@ export function snapTarget(
   velocity: number,
   width: number,
   ctx: Pick<SwipeCtx, 'hasPrev' | 'hasNext'>,
-  o: Pick<SpaceSwipeOptions, 'flingVelocity' | 'flingMinDistance'> = SPACE_SWIPE,
+  o: Pick<SpaceSwipeOptions, 'flingVelocity' | 'flingMinDistance' | 'snapDistance'> = SPACE_SWIPE,
 ): -1 | 0 | 1 {
-  let t: -1 | 0 | 1 = pos >= 0.5 ? 1 : pos <= -0.5 ? -1 : 0
+  let t: -1 | 0 | 1 = pos >= o.snapDistance ? 1 : pos <= -o.snapDistance ? -1 : 0
   if (Math.abs(velocity) >= o.flingVelocity) {
     const dir = velocity > 0 ? 1 : -1
     // A flick against the current offset cancels; one with it (and some travel) advances.
@@ -149,13 +153,14 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
     if (!last) return 0
     const win = samples.filter((s) => s.t >= last.t - o.velocityWindowMs)
     const span = last.t - win[0]!.t + o.frameMs
-    return win.reduce((a, s) => a + s.dx, 0) / span
+    return (win.reduce((a, s) => a + s.dx, 0) * o.gain) / span // content velocity (finger velocity × gain)
   }
 
-  const release = (ctx: SwipeCtx): SwipeUpdate => {
-    const raw = ax / ctx.width
+  /** `rested`: the events just stopped (fingers rested, then lifted): no fling, the position alone decides. */
+  const release = (ctx: SwipeCtx, rested = false): SwipeUpdate => {
+    const raw = (ax * o.gain) / ctx.width
     const from = renderPos(raw, ctx, o)
-    const v = velocity()
+    const v = rested ? 0 : velocity()
     const target = snapTarget(Math.max(-1, Math.min(1, raw)), v, ctx.width, ctx, o)
     phase = 'released'
     return { consume: true, pos: from, release: { target, from, velocity: v } }
@@ -216,7 +221,7 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
       } else looseRun = 0
       prevDx = dx
       if (run >= o.momentumRun || (looseRun >= o.momentumRun && a <= runPeak * o.momentumDecay)) return { ...release(ctx), started }
-      return { consume: true, started, pos: renderPos(ax / ctx.width, ctx, o) }
+      return { consume: true, started, pos: renderPos((ax * o.gain) / ctx.width, ctx, o) }
     },
     /** The event stream went quiet: release a gesture that is still tracking. */
     flush(): SwipeUpdate | null {
@@ -224,7 +229,7 @@ export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
         if (phase !== 'released') reset()
         return null
       }
-      return release(lastCtx)
+      return release(lastCtx, true)
     },
   }
 }

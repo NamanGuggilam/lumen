@@ -5,6 +5,9 @@
  */
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { freshUserData, launchLumen } from './helpers/launch'
+import { SPACE_SWIPE } from '../../src/shared/spaceSwipe'
+
+const GAIN = SPACE_SWIPE.gain
 
 test.describe.configure({ mode: 'serial' })
 let app: ElectronApplication
@@ -129,18 +132,18 @@ const tail = (from: number, n = 24, ratio = 0.9): [number, number][] => {
 }
 const settled = () => expect.poll(() => chrome<string>(`getComputedStyle(document.querySelector('.sb-track')).transform`), { timeout: 5000 }).toBe('none')
 
-test('mid-gesture the track follows the fingers 1:1, the neighbour is mounted beside it and the rail square moves', async () => {
+test('mid-gesture the track follows the fingers (× gain), the neighbour is beside it and the rail square moves', async () => {
   await goto(1)
   const { w } = await trackPoint()
   const r = (await wheels(repeat(12, 5), { readAfter: 30 }))!
   expect(r.swiping).toBe(true)
   expect(r.neighbors).toBe(2)
-  expect(Math.abs(r.tx + 60)).toBeLessThan(2) // 12 x 5 px, content moving left
+  expect(Math.abs(r.tx + 60 * GAIN)).toBeLessThan(2) // 12 x 5 px of finger travel, content moving left (× gain)
   expect(Math.abs(r.tx)).toBeLessThan(w / 2)
   expect(r.ind!.opacity).toBe(1)
   const step = r.tops[1]! - r.tops[0]!
-  // Square: 60 px of the column width, so (60 / w) of one rail step below Space 2's slot.
-  expect(r.ind!.ty).toBeCloseTo(r.tops[1]! + (60 / w) * step, 0)
+  // Square: 60 × gain px of the column width, so that fraction of one rail step below Space 2's slot.
+  expect(r.ind!.ty).toBeCloseTo(r.tops[1]! + ((60 * GAIN) / w) * step, 0)
   expect(r.prevented.at(-1)).toBe(true)
   await settled()
   expect(await acts()).toEqual([]) // slow, short, released by gap: back to Space 2, no activate
