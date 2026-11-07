@@ -1,7 +1,7 @@
-import type { Session, WebContents } from 'electron'
+import type { Session } from 'electron'
 import type { UaDataPayload } from '../../shared/googleIdentity'
 import { withPrivacySignals } from '../privacy/signals'
-import { rewriteRequestHeaders, userAgentFor, type GoogleSignInMode } from './userAgent'
+import { rewriteRequestHeaders, type GoogleSignInMode } from './userAgent'
 
 export interface UaPolicy {
   /** Clean Chrome UA (Electron/app tokens removed). */
@@ -59,21 +59,11 @@ function onGoogleSignInHost(url: string): boolean {
   }
 }
 
-/**
- * webContents level: switch navigator.userAgent to Firefox (Firefox mode only) while the main frame is on
- * accounts.google.com (so the page's JS sees the same UA as the request header), and back to
- * Chrome as soon as it navigates anywhere else (including redirects back to the site).
+/*
+ * There is deliberately NO per-webContents UA switching (the old attachGoogleSignInCompat, removed
+ * 2026-11-06). Calling webContents.setUserAgent() while a navigation is in flight (did-start-navigation /
+ * will-redirect) cancels it with ERR_ABORTED, so every signed-out Google page that redirects through
+ * accounts.google.com (Gmail, Classroom, Docs, search results that open them) bounced back to where it
+ * came from. Headers are rewritten per request above (first request and redirects included), and the
+ * page's JS identity comes from the identity script (src/shared/googleIdentity.ts), so nothing is lost.
  */
-export function attachGoogleSignInCompat(wc: WebContents, p: UaPolicy): void {
-  const apply = (url: string) => {
-    if (wc.isDestroyed()) return
-    const want = userAgentFor(url, { compat: p.compat(), platform: p.platform, chromeUA: p.chromeUA, mode: p.mode() })
-    if (wc.getUserAgent() !== want) wc.setUserAgent(want)
-  }
-  wc.on('did-start-navigation', (details) => {
-    if (details.isMainFrame) apply(details.url)
-  })
-  wc.on('will-redirect', (details) => {
-    if (details.isMainFrame) apply(details.url)
-  })
-}

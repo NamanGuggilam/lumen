@@ -22,8 +22,7 @@ import { createElectronPanelFactories } from './panels/electronViews'
 import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { WindowPermissions } from './privacy/windowPermissions'
-import { attachGoogleSignInCompat } from './compat/googleSignIn'
-import { getSession, getUaPolicy } from './sessions'
+import { getSession } from './sessions'
 import type { ShortcutDispatcher } from './shortcuts'
 import { DOWNLOADS_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
@@ -258,8 +257,6 @@ export class BrowserWindowController {
         const wc = (h.view as WebContentsView).webContents
         if (wc) {
           deps.shortcuts.attach(wc)
-          const ua = getUaPolicy()
-          if (ua) attachGoogleSignInCompat(wc, ua) // e.g. "Sign in with Google" inside the Spotify panel
         }
         return h
       },
@@ -1471,8 +1468,6 @@ export class BrowserWindowController {
     this.inputWired.add(wc)
     this.deps.shortcuts.attach(wc)
     this.trackPointer(wc, () => this.originOf(wc), true)
-    const ua = getUaPolicy()
-    if (ua) attachGoogleSignInCompat(wc, ua)
   }
 
   /** Window-content origin of a tab or Peek page (its view's bounds), for pointer coordinates. */
