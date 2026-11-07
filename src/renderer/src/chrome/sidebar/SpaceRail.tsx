@@ -149,6 +149,8 @@ export function SpaceRail() {
     <nav className="sb-rail" aria-label="Spaces" data-testid="space-rail">
       <div className="sb-rail-top" />
       <div className="sb-rail-stack no-drag" role="tablist" aria-orientation="vertical" ref={stackRef}>
+        {/* Active square while a two-finger swipe is in flight: positioned by SwipeTrack. */}
+        <div className="sb-rail-ind" aria-hidden="true" data-testid="rail-indicator" />
         {list.map((s, i) => (
           <RailSpace
             key={s.id}

@@ -1,0 +1,207 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import type { Space } from '../../../../shared/model'
+import { createSpaceSwipe, SPACE_SWIPE, type SwipeCtx, type SwipeRelease } from '../../../../shared/spaceSwipe'
+import type { SidebarActions } from './actions'
+import { SidebarCtx, useSidebar } from './context'
+import { buildSpaceView, normalSpaces } from './model'
+import { PageTree } from './PageTree'
+import { SpaceHeadRow } from './TabHeader'
+
+/** Beyond the animation itself, how long to wait for the model to confirm a Space switch before giving up (ms). */
+const CONFIRM_MS = 1500
+/** Slack (ms) after the settle duration before the fallback timer finishes the animation. */
+const SETTLE_SLACK_MS = 60
+/** Targets that must not start a swipe: text entry and floating UI. */
+const NO_SWIPE = 'input,textarea,select,[contenteditable],.sb-menu,.sb-pop,.sb-dialog-wrap,.sb-resize'
+
+export interface SwipeLatest {
+  spaces: Space[]
+  activeSpaceId: string
+  actions: SidebarActions
+  /** A drag, menu, picker, dialog or inline rename is open: wheel is not ours. */
+  blocked: boolean
+}
+
+/**
+ * Two-finger swipe between Spaces. The column track (header row + list) follows the wheel 1:1 through a
+ * compositor-only transform written straight to the DOM (no React state or IPC per frame); the neighbouring Spaces
+ * are mounted for the length of the gesture. On release it animates to the Space that is mostly showing with the
+ * motion tokens, then calls `space:activate` once. The rail indicator is moved by the same offset.
+ */
+export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: RefObject<HTMLElement | null>, latest: MutableRefObject<SwipeLatest>, enabled: boolean) {
+  const [live, setLive] = useState(false)
+  /** The Space a finished swipe is switching to: its arrival must not replay the slide-in nudge. */
+  const swipedTo = useRef<string | null>(null)
+  const cleanupRef = useRef<(() => void) | null>(null)
+  const engaged = useRef(false)
+  const activeId = latest.current.activeSpaceId
+
+  // The model confirmed the switch (or something else changed the Space): drop the track, no transition.
+  useLayoutEffect(() => {
+    if (engaged.current) cleanupRef.current?.()
+  }, [activeId])
+  useEffect(() => {
+    swipedTo.current = null
+  }, [activeId])
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || !enabled) return
+    const model = createSpaceSwipe()
+    let flushTimer = 0
+    let settleTimer = 0
+    let confirmTimer = 0
+    let settling = false
+    let ctx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
+    let geo: { tops: number[]; step: number; colors: string[]; idx: number } | null = null
+    const track = () => trackRef.current
+    const ind = () => root.querySelector<HTMLElement>('.sb-rail-ind')
+
+    const moveIndicator = (pos: number) => {
+      const i = ind()
+      if (!i || !geo) return
+      i.style.transform = `translate3d(0, ${(geo.tops[geo.idx] ?? 0) + pos * geo.step}px, 0)`
+      const to = geo.colors[geo.idx + Math.sign(pos)] ?? geo.colors[geo.idx]
+      const k = Math.min(1, Math.abs(pos))
+      i.style.setProperty('--dot', k === 0 || !to ? (geo.colors[geo.idx] ?? '') : `color-mix(in srgb, ${geo.colors[geo.idx]} ${(1 - k) * 100}%, ${to})`)
+    }
+    const apply = (pos: number) => {
+      const t = track()
+      if (!t) return
+      t.style.transform = `translate3d(${-pos * ctx.width}px, 0, 0)`
+      moveIndicator(pos)
+    }
+
+    const cleanup = () => {
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(confirmTimer)
+      engaged.current = false
+      settling = false
+      const t = track()
+      if (t) {
+        t.classList.remove('is-settling')
+        t.style.transform = ''
+      }
+      const i = ind()
+      if (i) i.style.transform = ''
+      // The rail's own active square takes over in the same frame: no fade between the two.
+      root.dataset.swipeEnd = '1'
+      delete root.dataset.swiping
+      delete root.dataset.swipeSettle
+      requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.swipeEnd))
+      setLive(false)
+    }
+    cleanupRef.current = cleanup
+
+    const begin = () => {
+      engaged.current = true
+      const { spaces, activeSpaceId } = latest.current
+      const list = normalSpaces(spaces)
+      const btns = [...root.querySelectorAll<HTMLElement>('.sb-rail-stack [data-space-id]')]
+      const idx = list.findIndex((s) => s.id === activeSpaceId)
+      geo = null
+      if (btns.length === list.length && idx >= 0 && btns.length > 0) {
+        const tops = btns.map((b) => b.offsetTop)
+        geo = { tops, step: tops.length > 1 ? tops[1]! - tops[0]! : btns[0]!.offsetHeight, colors: list.map((s) => s.color), idx }
+      }
+      root.dataset.swiping = '1'
+      setLive(true)
+    }
+
+    const finish = (r: SwipeRelease) => {
+      window.clearTimeout(settleTimer)
+      if (r.target === 0) return cleanup()
+      const { spaces, activeSpaceId, actions } = latest.current
+      const next = normalSpaces(spaces)[normalSpaces(spaces).findIndex((s) => s.id === activeSpaceId) + r.target]
+      if (!next) return cleanup()
+      swipedTo.current = next.id
+      void actions.activateSpace(next.id)
+      // Hold the neighbour on screen until the snapshot says it is active (see the layout effect above).
+      confirmTimer = window.setTimeout(cleanup, CONFIRM_MS)
+    }
+
+    const settle = (r: SwipeRelease) => {
+      const t = track()
+      if (!t) return cleanup()
+      settling = true
+      t.classList.add('is-settling')
+      root.dataset.swipeSettle = '1'
+      apply(r.target)
+      const ms = parseFloat(getComputedStyle(t).transitionDuration) * 1000 || 0
+      let done = false
+      const end = () => {
+        if (done) return
+        done = true
+        t.removeEventListener('transitionend', onEnd)
+        finish(r)
+      }
+      const onEnd = (e: TransitionEvent) => {
+        if (e.target === t && e.propertyName === 'transform') end()
+      }
+      t.addEventListener('transitionend', onEnd)
+      // No change to animate (or motion off): `transitionend` never comes.
+      settleTimer = window.setTimeout(end, ms + SETTLE_SLACK_MS)
+      if (ms === 0) end()
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      const L = latest.current
+      if (e.ctrlKey || e.deltaMode !== 0 || L.blocked || e.buttons !== 0) return
+      if ((e.target as Element | null)?.closest?.(NO_SWIPE)) return
+      const t = track()
+      if (!t) return
+      const list = normalSpaces(L.spaces)
+      const idx = list.findIndex((s) => s.id === L.activeSpaceId)
+      if (idx < 0) return // Inbox and Quick Search are not part of the sequence
+      if (!settling) ctx = { hasPrev: idx > 0, hasNext: idx < list.length - 1, width: t.clientWidth || 1 }
+      // Keep feeding the model while settling so the momentum tail is recognised as such.
+      const u = model.push(e.deltaX, e.deltaY, e.timeStamp, ctx)
+      if (u.consume) e.preventDefault()
+      if (settling) return
+      if (u.started) begin()
+      if (u.pos !== undefined) apply(u.pos)
+      if (u.release) settle(u.release)
+      window.clearTimeout(flushTimer)
+      flushTimer = window.setTimeout(() => {
+        const r = model.flush()
+        if (r?.release && !settling) {
+          apply(r.pos ?? 0)
+          settle(r.release)
+        }
+      }, SPACE_SWIPE.idleMs)
+    }
+    root.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      root.removeEventListener('wheel', onWheel)
+      window.clearTimeout(flushTimer)
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(confirmTimer)
+      cleanupRef.current = null
+    }
+  }, [rootRef, trackRef, latest, enabled])
+
+  return { live, swipedTo }
+}
+
+/**
+ * A neighbouring Space beside the current one while swiping: its real header row and tab list, laid out one column
+ * to the side, inert (no focus, no pointer).
+ */
+export function SpaceSlide({ space, side }: { space: Space; side: 'prev' | 'next' }) {
+  const ctx = useSidebar()
+  const { snapshot } = ctx
+  const sub = useMemo(() => ({ ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id }, editing: null }), [ctx, snapshot, space.id])
+  const view = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
+  return (
+    <div className="sb-nb" data-side={side} data-testid="swipe-neighbor" data-space-id={space.id} aria-hidden="true" inert>
+      <SidebarCtx.Provider value={sub}>
+        <SpaceHeadRow />
+        <div className="sb-body">
+          <div className="sb-pane">
+            <PageTree view={view} />
+          </div>
+        </div>
+      </SidebarCtx.Provider>
+    </div>
+  )
+}

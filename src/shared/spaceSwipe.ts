@@ -1,0 +1,200 @@
+/**
+ * Two-finger horizontal swipe between Spaces: a pure gesture model fed with `wheel` deltas.
+ *
+ * Chromium exposes no wheel phases to JS, so the end of the fingers is derived from timing and deltas: macOS
+ * follows a release with momentum events whose deltas decay smoothly, and with no momentum (fingers rest, then lift)
+ * the events simply stop. Both count as "released"; momentum after that is ignored.
+ *
+ * Units: `pos` is the offset in Spaces (1 = one full column width). Positive = toward the NEXT Space (fingers
+ * moved left, wheel deltaX > 0). Velocity is px/ms in the same direction.
+ */
+export const SPACE_SWIPE = {
+  /** Total movement (px) before the gesture axis is decided. */
+  lockDistance: 10,
+  /** |dx| must exceed |dy| by this factor to lock horizontal. */
+  lockRatio: 1.5,
+  /** Gap (ms) with no wheel events that ends a gesture. */
+  idleMs: 100,
+  /** Consecutive smoothly shrinking same-direction deltas that mean "fingers lifted, momentum started". */
+  momentumRun: 4,
+  /** A momentum step shrinks by a factor within [momentumMinRatio, momentumMaxRatio]. */
+  momentumMinRatio: 0.4,
+  momentumMaxRatio: 0.995,
+  /** Deltas smaller than this (px) never count toward momentum detection. */
+  momentumMinDelta: 1,
+  /** After release, a delta this many times the previous one (and at least reengageMin px) is a new touch. */
+  reengageRatio: 2.5,
+  reengageMin: 8,
+  /** Release velocity (px/ms) from which a short flick advances regardless of distance. */
+  flingVelocity: 0.4,
+  /** A flick must have moved at least this far (px) to count. */
+  flingMinDistance: 16,
+  /** Window (ms) over which release velocity is measured. */
+  velocityWindowMs: 100,
+  /** Assumed duration (ms) one wheel event stands for when measuring velocity. */
+  frameMs: 16,
+  /** Rubber band at the first/last Space: max stretch (fraction of the column width) and stiffness. */
+  edgeMaxStretch: 0.22,
+  edgeStiffness: 0.55,
+} as const
+
+export type SpaceSwipeOptions = { -readonly [K in keyof typeof SPACE_SWIPE]: number }
+
+export interface SwipeCtx {
+  hasPrev: boolean
+  hasNext: boolean
+  /** Column width in px (deltas are 1:1 with pixels). */
+  width: number
+}
+
+export interface SwipeRelease {
+  /** -1 = previous Space, 0 = stay, +1 = next. */
+  target: -1 | 0 | 1
+  /** Rendered offset (Spaces) at release: where the snap animation starts. */
+  from: number
+  /** px/ms toward next. */
+  velocity: number
+}
+
+export interface SwipeUpdate {
+  /** The event belongs to the gesture: the caller should preventDefault it. */
+  consume: boolean
+  /** The horizontal lock was just decided: mount the neighbours. */
+  started?: boolean
+  /** Rendered offset in Spaces (rubber-banded at the ends) to apply now. */
+  pos?: number
+  release?: SwipeRelease
+}
+
+/** iOS-style resistance: grows from 0 and approaches `max`. `x` and the result are in Spaces. */
+export function rubberBand(x: number, max: number, stiffness: number): number {
+  if (x <= 0) return 0
+  return (1 - 1 / ((x * stiffness) / max + 1)) * max
+}
+
+/** Raw (finger) offset in Spaces to the rendered offset: clamped to one Space, rubber-banded past the ends. */
+export function renderPos(
+  raw: number,
+  ctx: Pick<SwipeCtx, 'hasPrev' | 'hasNext'>,
+  o: Pick<SpaceSwipeOptions, 'edgeMaxStretch' | 'edgeStiffness'> = SPACE_SWIPE,
+): number {
+  if (raw > 0) return ctx.hasNext ? Math.min(raw, 1) : rubberBand(raw, o.edgeMaxStretch, o.edgeStiffness)
+  if (raw < 0) return ctx.hasPrev ? Math.max(raw, -1) : -rubberBand(-raw, o.edgeMaxStretch, o.edgeStiffness)
+  return 0
+}
+
+/** Where a release lands: whichever Space is mostly showing, or the flick direction for a fast short flick. */
+export function snapTarget(
+  pos: number,
+  velocity: number,
+  width: number,
+  ctx: Pick<SwipeCtx, 'hasPrev' | 'hasNext'>,
+  o: Pick<SpaceSwipeOptions, 'flingVelocity' | 'flingMinDistance'> = SPACE_SWIPE,
+): -1 | 0 | 1 {
+  let t: -1 | 0 | 1 = pos >= 0.5 ? 1 : pos <= -0.5 ? -1 : 0
+  if (Math.abs(velocity) >= o.flingVelocity) {
+    const dir = velocity > 0 ? 1 : -1
+    // A flick against the current offset cancels; one with it (and some travel) advances.
+    if (pos !== 0 && Math.sign(pos) !== dir) t = 0
+    else if (Math.abs(pos) * width >= o.flingMinDistance) t = dir
+  }
+  if (t === 1 && !ctx.hasNext) return 0
+  if (t === -1 && !ctx.hasPrev) return 0
+  return t
+}
+
+type Phase = 'idle' | 'undecided' | 'tracking' | 'released' | 'ignored'
+
+export function createSpaceSwipe(opts: Partial<SpaceSwipeOptions> = {}) {
+  const o: SpaceSwipeOptions = { ...SPACE_SWIPE, ...opts }
+  let phase: Phase = 'idle'
+  let ax = 0
+  let ay = 0
+  let lastT = -Infinity
+  let prevDx = 0
+  let run = 0
+  let samples: { t: number; dx: number }[] = []
+  let lastCtx: SwipeCtx = { hasPrev: false, hasNext: false, width: 1 }
+
+  const reset = () => {
+    phase = 'idle'
+    ax = 0
+    ay = 0
+    prevDx = 0
+    run = 0
+    samples = []
+  }
+
+  const velocity = (): number => {
+    const last = samples[samples.length - 1]
+    if (!last) return 0
+    const win = samples.filter((s) => s.t >= last.t - o.velocityWindowMs)
+    const span = last.t - win[0]!.t + o.frameMs
+    return win.reduce((a, s) => a + s.dx, 0) / span
+  }
+
+  const release = (ctx: SwipeCtx): SwipeUpdate => {
+    const raw = ax / ctx.width
+    const from = renderPos(raw, ctx, o)
+    const v = velocity()
+    const target = snapTarget(Math.max(-1, Math.min(1, raw)), v, ctx.width, ctx, o)
+    phase = 'released'
+    return { consume: true, pos: from, release: { target, from, velocity: v } }
+  }
+
+  return {
+    get phase(): Phase {
+      return phase
+    },
+    reset,
+    /** Feed one wheel event (deltas in px, `t` = event timestamp in ms). */
+    push(dx: number, dy: number, t: number, ctx: SwipeCtx): SwipeUpdate {
+      lastCtx = ctx
+      if (t - lastT > o.idleMs) reset()
+      lastT = t
+      if (phase === 'ignored') return { consume: false }
+      if (phase === 'released') {
+        // Momentum tail: swallowed. A sudden big delta is a new touch.
+        if (Math.abs(dx) >= o.reengageMin && Math.abs(dx) > Math.abs(prevDx) * o.reengageRatio && Math.abs(dx) > Math.abs(dy)) reset()
+        else {
+          prevDx = dx
+          return { consume: true }
+        }
+      }
+      let started = false
+      ax += dx
+      ay += dy
+      if (phase === 'idle') phase = 'undecided'
+      samples.push({ t, dx })
+      if (samples.length > 64) samples.shift()
+      if (phase === 'undecided') {
+        if (Math.abs(ax) + Math.abs(ay) < o.lockDistance) {
+          prevDx = dx
+          return { consume: false }
+        }
+        if (Math.abs(ax) < o.lockRatio * Math.abs(ay) || (!ctx.hasPrev && !ctx.hasNext)) {
+          phase = 'ignored'
+          return { consume: false }
+        }
+        phase = 'tracking'
+        started = true
+      }
+      // Momentum signature: same-direction deltas shrinking smoothly.
+      const a = Math.abs(dx)
+      const p = Math.abs(prevDx)
+      if (a >= o.momentumMinDelta && p > 0 && Math.sign(dx) === Math.sign(prevDx) && a >= p * o.momentumMinRatio && a <= p * o.momentumMaxRatio) run++
+      else run = 0
+      prevDx = dx
+      if (run >= o.momentumRun) return { ...release(ctx), started }
+      return { consume: true, started, pos: renderPos(ax / ctx.width, ctx, o) }
+    },
+    /** The event stream went quiet: release a gesture that is still tracking. */
+    flush(): SwipeUpdate | null {
+      if (phase !== 'tracking') {
+        if (phase !== 'released') reset()
+        return null
+      }
+      return release(lastCtx)
+    },
+  }
+}

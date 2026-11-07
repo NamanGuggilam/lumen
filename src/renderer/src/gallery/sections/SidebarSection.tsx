@@ -6,7 +6,7 @@
  * toast, plus the Archive popover, Private toggle, profile picker and tab context menu. Rendered with the real
  * components and classes; the integrator mounts it once per theme.
  */
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { Toast } from '../../../../shared/model'
 import { IconArchive, IconChevron, IconDone, IconGrip, IconInbox, IconLock, IconMore, IconPlus, IconSplit, IconUnlock } from '../../icons'
@@ -19,9 +19,10 @@ import { PageTree } from '../../chrome/sidebar/PageTree'
 import { PrivateToggle, SpaceEditor } from '../../chrome/sidebar/SpaceEditor'
 import { ProfilePicker, ProfileSwitchConfirm } from '../../chrome/sidebar/ProfilePicker'
 import { SidebarFooter } from '../../chrome/sidebar/BottomStrip'
-import { RailIconButton, RailSpace } from '../../chrome/sidebar/SpaceRail'
+import { RailIconButton, RailSpace, SpaceRail } from '../../chrome/sidebar/SpaceRail'
+import { SpaceSlide } from '../../chrome/sidebar/SwipeTrack'
 import { SpaceSettingsView } from '../../chrome/sidebar/SpaceSettings'
-import { TabHeader } from '../../chrome/sidebar/TabHeader'
+import { SpaceHeadRow, TabHeader } from '../../chrome/sidebar/TabHeader'
 import { ToastCard } from '../../chrome/sidebar/Toasts'
 
 const fav = (hue: number) =>
@@ -177,6 +178,47 @@ const SETTINGS_STATES: { key: string; props: Omit<Parameters<typeof SpaceSetting
 ]
 const deleted: Toast = { id: 'u', kind: 'spaceDeleted', text: 'Space “Apps” deleted', archivedIds: [], spaceId: 'space-2' }
 
+/** Mid-swipe: the current Space 40% of the way out, the next one sliding in beside it, the rail square between the two. */
+function SwipeDemo({ progress }: { progress: number }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const list = normalSpaces(railSnapshot.spaces)
+  const next = list[1]!
+  const cur = list[0]!
+  const curView = buildSpaceView(railSnapshot, cur.id)
+  useLayoutEffect(() => {
+    const track = trackRef.current
+    const ind = rootRef.current?.querySelector<HTMLElement>('.sb-rail-ind')
+    const btns = [...(rootRef.current?.querySelectorAll<HTMLElement>('.sb-rail-stack [data-space-id]') ?? [])]
+    if (!track || !ind || btns.length < 2) return
+    track.style.transform = `translate3d(${-progress * track.clientWidth}px, 0, 0)`
+    const step = btns[1]!.offsetTop - btns[0]!.offsetTop
+    ind.style.transform = `translate3d(0, ${btns[0]!.offsetTop + progress * step}px, 0)`
+    ind.style.setProperty('--dot', `color-mix(in srgb, ${cur.color} ${(1 - progress) * 100}%, ${next.color})`)
+  }, [progress, cur.color, next.color])
+  return (
+    <Demo snapshot={railSnapshot}>
+      <div ref={rootRef} style={{ ...box, width: 'calc(var(--space-16) * 5)', height: 'calc(var(--space-16) * 7)' }} className="sb-root glass-surface" data-side="left" data-swiping="1">
+        <SpaceRail />
+        <div className="sb-col">
+          <TabHeader />
+          <div className="sb-swipe">
+            <div className="sb-track" ref={trackRef}>
+              <SpaceHeadRow />
+              <div className="sb-body">
+                <div className="sb-pane">
+                  <PageTree view={curView} />
+                </div>
+              </div>
+              <SpaceSlide space={next} side="next" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Demo>
+  )
+}
+
 export function SidebarSection() {
   const [priv, setPriv] = useState(true)
   const [q, setQ] = useState('')
@@ -282,6 +324,12 @@ export function SidebarSection() {
               </Demo>
             </div>
           </div>
+        </div>
+      </Group>
+
+      <Group title="Two-finger Space swipe, mid-gesture (column follows the fingers, next Space beside it, rail square between the two)">
+        <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <SwipeDemo progress={0.4} />
         </div>
       </Group>
 

@@ -105,6 +105,14 @@ export function TopBar() {
  * `showSpaceNames` decides whether the row spells the name out; off, only the icon shows.
  */
 export function TabHeader() {
+  return (
+    <header className="sb-head" data-testid="tab-header">
+      <TopBar />
+    </header>
+  )
+}
+
+export function SpaceHeadRow() {
   const { snapshot, actions, extensions, openSpaceEditor } = useSidebar()
   const space = snapshot.spaces.find((s) => s.id === snapshot.activeSpaceId)
   const editable = !!space && space.kind !== 'inbox' && space.kind !== 'quick'
@@ -116,50 +124,47 @@ export function TabHeader() {
   const separate = !!space && !space.private && !!space.profileId && space.profileId !== PERSONAL_PROFILE_ID
 
   return (
-    <header className="sb-head" data-testid="tab-header">
-      <TopBar />
-      <div className="sb-head2 no-drag" style={{ '--dot': space?.color } as CSSProperties}>
-        {renaming && space ? (
-          <RenameInput
-            initial={name}
-            label="Space name"
-            onCommit={(v) => {
-              setRenaming(false)
-              const next = v.trim()
-              if (next && next !== name) void actions.updateSpace(space.id, { name: next })
-            }}
-            onCancel={() => setRenaming(false)}
-          />
-        ) : (
-          <button
-            className="sb-space-name"
-            title={editable ? 'Rename ' + name : name}
-            aria-label={editable ? `Rename Space ${name}` : name}
-            data-testid="space-name"
-            disabled={!editable}
-            onClick={() => editable && setRenaming(true)}
-          >
-            {showName && <span className="sb-name-text">{name}</span>}
-            {space && <SpaceGlyph space={space} className="sb-head-glyph" />}
-          </button>
-        )}
-        <PinnedExtensions items={pins} onActivate={(ext, anchor) => void actions.activateExtension(ext.id, anchor)} />
-        {editable && (separate || space?.private) && (
-          <ProfileAvatar profile={profile} isPrivate={space?.private} onClick={() => space && openSpaceEditor({ kind: 'settings', id: space.id })} />
-        )}
-        {editable && (
-          <button
-            className="icon-btn sb-gear-btn"
-            title="Space settings"
-            aria-label="Space settings"
-            aria-haspopup="dialog"
-            data-testid="space-gear"
-            onClick={() => space && openSpaceEditor({ kind: 'settings', id: space.id })}
-          >
-            <IconSettings />
-          </button>
-        )}
-      </div>
-    </header>
+    <div className="sb-head2 no-drag" style={{ '--dot': space?.color } as CSSProperties}>
+      {renaming && space ? (
+        <RenameInput
+          initial={name}
+          label="Space name"
+          onCommit={(v) => {
+            setRenaming(false)
+            const next = v.trim()
+            if (next && next !== name) void actions.updateSpace(space.id, { name: next })
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      ) : (
+        <button
+          className="sb-space-name"
+          title={editable ? 'Rename ' + name : name}
+          aria-label={editable ? `Rename Space ${name}` : name}
+          data-testid="space-name"
+          disabled={!editable}
+          onClick={() => editable && setRenaming(true)}
+        >
+          {showName && <span className="sb-name-text">{name}</span>}
+          {space && <SpaceGlyph space={space} className="sb-head-glyph" />}
+        </button>
+      )}
+      <PinnedExtensions items={pins} onActivate={(ext, anchor) => void actions.activateExtension(ext.id, anchor)} />
+      {editable && (separate || space?.private) && (
+        <ProfileAvatar profile={profile} isPrivate={space?.private} onClick={() => space && openSpaceEditor({ kind: 'settings', id: space.id })} />
+      )}
+      {editable && (
+        <button
+          className="icon-btn sb-gear-btn"
+          title="Space settings"
+          aria-label="Space settings"
+          aria-haspopup="dialog"
+          data-testid="space-gear"
+          onClick={() => space && openSpaceEditor({ kind: 'settings', id: space.id })}
+        >
+          <IconSettings />
+        </button>
+      )}
+    </div>
   )
 }

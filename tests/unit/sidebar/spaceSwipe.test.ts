@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest'
+import { createSpaceSwipe, renderPos, rubberBand, snapTarget, SPACE_SWIPE, type SwipeCtx, type SwipeUpdate } from '../../../src/shared/spaceSwipe'
+
+const W = 300
+const both: SwipeCtx = { hasPrev: true, hasNext: true, width: W }
+const FRAME = 16
+
+/** Finger phase: `n` events of `dx` px (dy optional), one per frame, starting at `t0`. Returns every update. */
+function fingers(m: ReturnType<typeof createSpaceSwipe>, n: number, dx: number, t0: number, ctx = both, dy = 0): { ups: SwipeUpdate[]; t: number } {
+  const ups: SwipeUpdate[] = []
+  let t = t0
+  for (let i = 0; i < n; i++) ups.push(m.push(dx, dy, (t += FRAME), ctx))
+  return { ups, t }
+}
+/** Momentum phase: deltas decaying geometrically after the fingers lift. */
+function momentum(m: ReturnType<typeof createSpaceSwipe>, from: number, t0: number, ctx = both, ratio = 0.9, n = 20): SwipeUpdate[] {
+  const ups: SwipeUpdate[] = []
+  let t = t0
+  let d = from
+  for (let i = 0; i < n; i++) ups.push(m.push((d *= ratio), 0, (t += FRAME), ctx))
+  return ups
+}
+const released = (ups: SwipeUpdate[]) => ups.filter((u) => u.release)
+
+describe('rubber band', () => {
+  it('is 0 at 0, monotonic, and never exceeds the max stretch', () => {
+    const o = SPACE_SWIPE
+    expect(rubberBand(0, o.edgeMaxStretch, o.edgeStiffness)).toBe(0)
+    let prev = 0
+    for (const x of [0.05, 0.1, 0.3, 1, 5, 100]) {
+      const y = rubberBand(x, o.edgeMaxStretch, o.edgeStiffness)
+      expect(y).toBeGreaterThan(prev)
+      expect(y).toBeLessThan(o.edgeMaxStretch)
+      prev = y
+    }
+  })
+  it('resists: the stretch grows slower than the finger', () => {
+    const y = rubberBand(0.2, SPACE_SWIPE.edgeMaxStretch, SPACE_SWIPE.edgeStiffness)
+    expect(y).toBeLessThan(0.2)
+  })
+})
+
+describe('renderPos', () => {
+  it('follows 1:1 inside the sequence and clamps at one Space', () => {
+    expect(renderPos(0.4, both)).toBeCloseTo(0.4)
+    expect(renderPos(-0.7, both)).toBeCloseTo(-0.7)
+    expect(renderPos(3, both)).toBe(1)
+    expect(renderPos(-3, both)).toBe(-1)
+  })
+  it('rubber-bands past the first and last Space', () => {
+    const first = { hasPrev: false, hasNext: true }
+    const last = { hasPrev: true, hasNext: false }
+    expect(renderPos(-0.5, first)).toBeLessThan(0)
+    expect(renderPos(-0.5, first)).toBeGreaterThan(-SPACE_SWIPE.edgeMaxStretch)
+    expect(renderPos(0.5, last)).toBeGreaterThan(0)
+    expect(renderPos(0.5, last)).toBeLessThan(SPACE_SWIPE.edgeMaxStretch)
+    expect(renderPos(0.5, first)).toBeCloseTo(0.5) // toward the existing neighbour: free
+  })
+})
+
+describe('snapTarget', () => {
+  it('goes to whichever Space is mostly showing', () => {
+    expect(snapTarget(0.51, 0, W, both)).toBe(1)
+    expect(snapTarget(0.49, 0, W, both)).toBe(0)
+    expect(snapTarget(-0.6, 0, W, both)).toBe(-1)
+    expect(snapTarget(-0.2, 0, W, both)).toBe(0)
+  })
+  it('a fast flick advances even when short', () => {
+    expect(snapTarget(0.2, 0.9, W, both)).toBe(1)
+    expect(snapTarget(-0.2, -0.9, W, both)).toBe(-1)
+  })
+  it('a slow drag of the same length springs back', () => {
+    expect(snapTarget(0.2, 0.1, W, both)).toBe(0)
+  })
+  it('a flick needs some travel, and a flick back cancels a past-half drag', () => {
+    expect(snapTarget(0.02, 0.9, W, both)).toBe(0)
+    expect(snapTarget(0.6, -0.9, W, both)).toBe(0)
+  })
+  it('never advances past the ends', () => {
+    expect(snapTarget(0.8, 0.9, W, { hasPrev: true, hasNext: false })).toBe(0)
+    expect(snapTarget(-0.8, -0.9, W, { hasPrev: false, hasNext: true })).toBe(0)
+  })
+})
+
+describe('gesture model', () => {
+  it('stays undecided under the lock distance, then locks horizontal and follows the fingers 1:1', () => {
+    const m = createSpaceSwipe()
+    const a = m.push(3, 0, 16, both)
+    expect(a.consume).toBe(false)
+    expect(a.pos).toBeUndefined()
+    const b = m.push(12, 1, 32, both)
+    expect(b.started).toBe(true)
+    expect(b.consume).toBe(true)
+    expect(b.pos).toBeCloseTo(15 / W)
+    const c = m.push(30, 0, 48, both)
+    expect(c.started).toBeFalsy()
+    expect(c.pos).toBeCloseTo(45 / W)
+  })
+  it('negative deltaX moves toward the previous Space', () => {
+    const m = createSpaceSwipe()
+    const { ups } = fingers(m, 5, -10, 0)
+    expect(ups[ups.length - 1]!.pos).toBeCloseTo(-50 / W)
+  })
+  it('axis lock: a vertical scroll is never consumed, even if it drifts sideways', () => {
+    const m = createSpaceSwipe()
+    let t = 0
+    for (let i = 0; i < 40; i++) {
+      const u = m.push(i > 10 ? 14 : 1, 12, (t += FRAME), both)
+      expect(u.consume).toBe(false)
+      expect(u.pos).toBeUndefined()
+      expect(u.release).toBeUndefined()
+    }
+    expect(m.flush()).toBeNull()
+  })
+  it('a new gesture after a gap can lock a different axis', () => {
+    const m = createSpaceSwipe()
+    fingers(m, 5, 0, 0, both, 12)
+    const u = m.push(20, 0, 1000, both)
+    expect(u.consume).toBe(true)
+  })
+  it('a lone Space (no neighbours) never starts a swipe', () => {
+    const m = createSpaceSwipe()
+    const { ups } = fingers(m, 8, 15, 0, { hasPrev: false, hasNext: false, width: W })
+    expect(ups.every((u) => !u.consume)).toBe(true)
+  })
+
+  it('ends on a gap: a drag past half snaps to the neighbour', () => {
+    const m = createSpaceSwipe()
+    const f = fingers(m, 12, 20, 0) // 240 px, slow-ish
+    f.ups.forEach((u) => expect(u.release).toBeUndefined())
+    expect(m.flush()!.release!.target).toBe(1)
+  })
+  it('a slow small drag springs back', () => {
+    const m = createSpaceSwipe()
+    fingers(m, 10, 4, 0) // 40 px at 0.25 px/ms
+    const r = m.flush()!.release!
+    expect(r.target).toBe(0)
+    expect(r.velocity).toBeLessThan(SPACE_SWIPE.flingVelocity)
+  })
+  it('a short fast flick advances (release by momentum)', () => {
+    const m = createSpaceSwipe()
+    const f = fingers(m, 3, 14, 0) // 42 px at ~0.9 px/ms
+    const ups = momentum(m, 14, f.t)
+    const rel = released(ups)
+    expect(rel).toHaveLength(1)
+    expect(rel[0]!.release!.target).toBe(1)
+    expect(rel[0]!.release!.velocity).toBeGreaterThan(SPACE_SWIPE.flingVelocity)
+  })
+  it('momentum releases the instant it starts and the tail is swallowed without moving the track', () => {
+    const m = createSpaceSwipe()
+    const f = fingers(m, 8, 16, 0) // 128 px
+    const ups = momentum(m, 16, f.t, both, 0.9, 30)
+    const idx = ups.findIndex((u) => u.release)
+    expect(idx).toBeGreaterThanOrEqual(0)
+    expect(idx).toBeLessThan(SPACE_SWIPE.momentumRun + 1)
+    for (const u of ups.slice(idx + 1)) {
+      expect(u.consume).toBe(true)
+      expect(u.pos).toBeUndefined()
+      expect(u.release).toBeUndefined()
+    }
+    expect(m.flush()).toBeNull()
+  })
+  it('noisy finger deltas are not mistaken for momentum', () => {
+    const m = createSpaceSwipe()
+    const ds = [12, 18, 9, 21, 14, 8, 19, 11, 16, 7, 20, 13]
+    let t = 0
+    for (const d of ds) expect(m.push(d, 0, (t += FRAME), both).release).toBeUndefined()
+  })
+  it('a fresh touch during the momentum tail starts a new gesture', () => {
+    const m = createSpaceSwipe()
+    const f = fingers(m, 8, 16, 0)
+    const tail = momentum(m, 16, f.t, both, 0.9, 8)
+    expect(released(tail)).toHaveLength(1)
+    const t = f.t + 8 * FRAME
+    const u = m.push(-40, 0, t + FRAME, both)
+    expect(u.started).toBe(true)
+    expect(u.pos).toBeCloseTo(-40 / W)
+  })
+  it('rubber-bands at the first Space and never targets a neighbour that does not exist', () => {
+    const first: SwipeCtx = { hasPrev: false, hasNext: true, width: W }
+    const m = createSpaceSwipe()
+    const { ups } = fingers(m, 10, -20, 0, first) // 200 px the wrong way
+    const last = ups[ups.length - 1]!
+    expect(last.pos).toBeLessThan(0)
+    expect(last.pos!).toBeGreaterThan(-SPACE_SWIPE.edgeMaxStretch)
+    const r = m.flush()!.release!
+    expect(r.target).toBe(0)
+    expect(r.from).toBeLessThan(0)
+  })
+  it('a fast flick past the last Space springs back too', () => {
+    const lastCtx: SwipeCtx = { hasPrev: true, hasNext: false, width: W }
+    const m = createSpaceSwipe()
+    const f = fingers(m, 4, 20, 0, lastCtx)
+    const rel = released(momentum(m, 20, f.t, lastCtx))
+    expect(rel[0]!.release!.target).toBe(0)
+  })
+  it('release offset equals the last rendered offset (the snap animation starts where the fingers were)', () => {
+    const m = createSpaceSwipe()
+    const { ups } = fingers(m, 6, 15, 0)
+    const lastPos = ups[ups.length - 1]!.pos!
+    expect(m.flush()!.release!.from).toBeCloseTo(lastPos)
+  })
+})

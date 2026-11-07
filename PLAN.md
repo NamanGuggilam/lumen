@@ -215,7 +215,7 @@ palette ⌘T · urlBar ⌘L · closeTab ⌘W · reopenClosed ⌘⇧T · reload �
 
 **Quick window.** Register as a candidate default browser (`app.setAsDefaultProtocolClient('http'|'https')`, plus `CFBundleURLTypes` in the packaged Info.plist). macOS `open-url` and Windows/Linux `second-instance` argv route to a small 900×650 window with a "Move to Space ▾" button that re-parents the WebContents into a main-window tab. This only works in the **packaged** app, since dev builds can't be the default browser.
 
-**Two-finger swipe between Spaces.** A horizontal `wheel` with deltaX in the sidebar, accumulated with a threshold and a direction lock. Electron's `swipe` event needs the macOS "swipe between pages" three-finger setting, so I'm not relying on it.
+**Two-finger swipe between Spaces.** A horizontal `wheel` with deltaX in the sidebar drives a live track (`src/shared/spaceSwipe.ts` model + `chrome/sidebar/SwipeTrack.tsx`): 1:1 follow, neighbours beside it, momentum-aware release, rubber band at the ends, `space:activate` once at the end. Electron's `swipe` event needs the macOS "swipe between pages" setting and is only used for page Back/Forward.
 
 **Pinned tabs.** They store `pinnedUrl`. If the current URL's origin+path differs, the row shows "↩ back to pinned URL". Pinned tabs are never archived and never discarded while in split view.
 

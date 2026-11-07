@@ -1,5 +1,14 @@
 # Changelog
 
+## Arc-style two-finger Space swipe (2026-11-07)
+
+- **Swipe between Spaces** on the sidebar, docked (chrome view) and floating (overlay): the tab column (Space header row + list) follows the fingers 1:1 through a compositor-only `transform` written straight to the DOM (no React state, layout or IPC per frame). The neighbouring Spaces' real header + list are mounted beside it for the length of the gesture only (`SwipeTrack.tsx`, `SpaceSlide`). The rail's active square is a separate `.sb-rail-ind` that moves between the rail items by progress (colour mixed between the two Spaces). Only after the snap animation does it call `space:activate` once; the neighbour stays on screen until the snapshot confirms (no flash, no replay of the slide-in nudge).
+- **Gesture model** `src/shared/spaceSwipe.ts` (pure, constants in `SPACE_SWIPE`, unit-tested): axis lock, 1:1 progress, rubber band at the first/last Space, end detection without wheel phases (Chromium does not expose them): a run of smoothly shrinking same-direction deltas means the fingers lifted and macOS momentum began, otherwise a gap in events; momentum after release is swallowed (a sudden big delta is a new touch); release velocity over a short window; snap to whichever Space is mostly showing, or the flick direction for a fast short flick. The snap uses the `--dur` / `--ease` tokens (reduced motion: instant).
+- Not in the swipe sequence: Inbox and Quick Search (not rail Spaces). No swipe while dragging, with a menu/dialog/rename open, with a button held (resize handle) or over inputs.
+- **TabHeader split:** `TabHeader` is now the top bar only; the Space header row is `SpaceHeadRow` and lives inside the swipe track. `swipe.ts` (discrete detector) is gone. No settings change (no `SETTINGS_VERSION` bump).
+- **Page back/forward:** a horizontal wheel over a page never reaches the sidebar and never switches Spaces. `BaseWindow` `swipe` (macOS "Swipe between pages", two/three fingers) now runs Back / Forward. Electron 45 exposes no live two-finger page overscroll gesture, see HANDOFF.
+- Tests: unit `spaceSwipe.test.ts`; e2e `spaceSwipe.spec.ts` (mid-gesture transform and rail square, past-half, flick, springback, both rubber bands, vertical scroll, page wheel, Inbox, floating sidebar, frame timing). Gallery: mid-swipe entry, light + dark.
+
 ## Sidebar rework: icon rail, top bar, Space settings, one list (2026-11-07)
 
 - **Space rail:** Spaces are Lucide glyphs (`Space.icon` = `lucide:<name>`, ~30 choices; emoji values keep working; no icon = a glyph guessed from the name, else `circle-dot`). The active Space sits on a rounded square tinted with its colour (`--space-tint-strength`). "+" is right below, the Inbox below it. Quick Search and Settings left the rail. **Settings v18:** `sidebar.spaceIconStyle` is `'icon' | 'circle' | 'emoji'`, default `'icon'` (the old default `'circle'` migrates to `'icon'`). The Space editor has an icon picker grid.

@@ -358,6 +358,11 @@ export class BrowserWindowController {
     })
     this.win.on('moved', saveBounds)
     this.win.on('focus', () => this.broadcastState())
+    // macOS "swipe between pages" (two/three-finger, the system trackpad setting): left = Back, right = Forward.
+    this.win.on('swipe', (_e, direction) => {
+      if (direction === 'left') this.run('nav.back')
+      else if (direction === 'right') this.run('nav.forward')
+    })
     this.win.on('blur', () => {
       closeExtensionPopup(this.win.id) // popups are transient: leaving the window dismisses them
       this.broadcastState()

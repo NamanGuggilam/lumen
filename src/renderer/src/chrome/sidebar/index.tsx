@@ -7,14 +7,14 @@ import { useTabDrag } from './drag'
 import { SidebarFooter } from './BottomStrip'
 import { ContextMenu } from './menu'
 import { SnoozePicker } from './SnoozePicker'
-import { buildSpaceView, neighborSpaceId, normalSpaces, spaceDirection } from './model'
+import { buildSpaceView, normalSpaces, spaceDirection } from './model'
 import { Favicon, ResizeHandle } from './parts'
-import { TabHeader } from './TabHeader'
+import { SpaceHeadRow, TabHeader } from './TabHeader'
 import { SpaceRail } from './SpaceRail'
 import { SpaceEditor } from './SpaceEditor'
 import { SpaceSettings } from './SpaceSettings'
 import { PageTree } from './PageTree'
-import { createSwipeDetector } from './swipe'
+import { SpaceSlide, useSpaceSwipe } from './SwipeTrack'
 import './sidebar.css'
 
 export type { SidebarActions } from './actions'
@@ -72,32 +72,22 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
     setMenu({ x: e.clientX, y: e.clientY, items })
   }, [])
 
+  // Two-finger swipe between Spaces (see SwipeTrack.tsx). Declared before the slide direction: a swiped-to Space
+  // arrives without the slide-in nudge because the track already showed it.
+  const trackRef = useRef<HTMLDivElement>(null)
+  const latest = useRef({ spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId, blocked: false })
+  latest.current = { spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId, blocked: !!drag || !!menu || !!picker || !!editor || !!editing }
+  const { live: swiping, swipedTo } = useSpaceSwipe(rootRef, trackRef, latest, !railOnly && !sidebar.collapsed)
+
   // Slide direction, derived during render from the previous active Space.
   const [track, setTrack] = useState<{ id: string; dir: 'none' | 'next' | 'prev' }>({ id: activeSpaceId, dir: 'none' })
   if (track.id !== activeSpaceId) {
-    setTrack({ id: activeSpaceId, dir: spaceDirection(spaces, track.id, activeSpaceId) })
+    setTrack({ id: activeSpaceId, dir: swipedTo.current === activeSpaceId ? 'none' : spaceDirection(spaces, track.id, activeSpaceId) })
   }
-
-  // Two-finger swipe between Spaces.
-  const latest = useRef({ spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId })
-  latest.current = { spaces, activeSpaceId, actions, activeTabId: snapshot.activeTabId }
-  useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-    const det = createSwipeDetector()
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.shiftKey || e.deltaMode !== 0) return
-      const r = det.push(e.deltaX, e.deltaY, e.timeStamp)
-      if (r.consumed) e.preventDefault()
-      if (r.direction) {
-        const { spaces: sp, activeSpaceId: cur, actions: act } = latest.current
-        const next = neighborSpaceId(normalSpaces(sp), cur, r.direction)
-        if (next) void act.activateSpace(next)
-      }
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [sidebar.collapsed])
+  const sequence = normalSpaces(spaces)
+  const at = sequence.findIndex((s) => s.id === activeSpaceId)
+  const prevSpace = swiping && at > 0 ? sequence[at - 1] : undefined
+  const nextSpace = swiping && at >= 0 ? sequence[at + 1] : undefined
 
   const newFolder = useCallback((tabIds?: string[]) => {
     void Promise.resolve(latest.current.actions.createFolder(tabIds?.length ? { tabIds } : undefined)).then((id) => {
@@ -154,6 +144,9 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
         {!railOnly && (
         <div className="sb-col">
           <TabHeader />
+          <div className="sb-swipe">
+          <div className="sb-track" ref={trackRef}>
+          <SpaceHeadRow />
           <div
             className="sb-body no-drag"
             onDoubleClick={(e) => {
@@ -174,6 +167,10 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
             <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
               <PageTree view={view} />
             </div>
+          </div>
+          {prevSpace && <SpaceSlide space={prevSpace} side="prev" />}
+          {nextSpace && <SpaceSlide space={nextSpace} side="next" />}
+          </div>
           </div>
           <SidebarFooter />
           <ResizeHandle />

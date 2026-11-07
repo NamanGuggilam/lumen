@@ -25,12 +25,14 @@
 }
 /* Unfocused window: content steps back, glass stays. */
 .sb-head,
+.sb-head2,
 .sb-body,
 .sb-rail {
   position: relative;
   transition: opacity var(--dur) var(--ease);
 }
 .sb-root.unfocused .sb-head,
+.sb-root.unfocused .sb-head2,
 .sb-root.unfocused .sb-body,
 .sb-root.unfocused .sb-rail {
   opacity: 0.72;
@@ -61,6 +63,47 @@ body.sb-dragging * {
 .sb-win-close:hover {
   background: var(--danger);
   color: var(--surface);
+}
+
+/* ── Space swipe track: header row + list, with the neighbouring Spaces beside it while swiping ── */
+.sb-swipe {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sb-track {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sb-root[data-swiping] .sb-track {
+  will-change: transform; /* compositor-only: the wheel writes transform, nothing else */
+}
+.sb-track.is-settling {
+  transition: transform var(--dur) var(--ease);
+}
+.sb-nb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  user-select: none;
+}
+.sb-nb[data-side='prev'] {
+  left: -100%;
+}
+.sb-nb[data-side='next'] {
+  left: 100%;
+}
+.sb-head2 {
+  flex: none;
 }
 
 /* ── body + Space slide ─────────────────────────────────────────────── */
@@ -895,6 +938,36 @@ body.sb-dragging * {
 .sb-rail-btn.active {
   background: color-mix(in srgb, var(--dot, var(--accent)) var(--space-tint-strength), transparent);
   color: var(--text);
+}
+.sb-rail-stack {
+  position: relative;
+}
+/* The moving square: shown only while a swipe is in flight, in place of the active button's own square. */
+.sb-rail-ind {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--rail-btn);
+  height: var(--rail-btn);
+  margin-left: calc(var(--rail-btn) / -2);
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, var(--dot, var(--accent)) var(--space-tint-strength), transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.sb-root[data-swiping] .sb-rail-ind {
+  opacity: 1;
+}
+.sb-root[data-swipe-settle] .sb-rail-ind {
+  transition: transform var(--dur) var(--ease);
+}
+.sb-root[data-swiping] .sb-rail-btn.active,
+.sb-root[data-swipe-end] .sb-rail-btn {
+  background: transparent;
+  transition: none;
+}
+.sb-root[data-swipe-end] .sb-rail-btn.active {
+  background: color-mix(in srgb, var(--dot, var(--accent)) var(--space-tint-strength), transparent);
 }
 .sb-rail-btn.active .sb-glyph {
   color: var(--text);
