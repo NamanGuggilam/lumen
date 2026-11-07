@@ -97,7 +97,14 @@ body.sb-dragging * {
   will-change: transform; /* compositor-only: the wheel writes transform, nothing else */
 }
 .sb-track.is-settling {
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur-swipe) var(--ease-swipe);
+}
+.sb-cur {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .sb-nb {
   position: absolute;
@@ -975,7 +982,7 @@ body.sb-dragging * {
   opacity: 1;
 }
 .sb-root[data-swipe-settle] .sb-rail-ind {
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur-swipe) var(--ease-swipe); /* moves with the list's snap */
 }
 .sb-root[data-swiping] .sb-rail-btn.active,
 .sb-root[data-swipe-end] .sb-rail-btn {

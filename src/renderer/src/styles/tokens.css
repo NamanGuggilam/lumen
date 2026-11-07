@@ -175,6 +175,9 @@
   --motion-scale: var(--user-motion-scale, 1);
   --dur: calc(180ms * var(--motion-scale));
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Space swipe snap: a little longer and softer than UI motion, so moving between Spaces never feels abrupt. */
+  --dur-swipe: calc(300ms * var(--motion-scale));
+  --ease-swipe: cubic-bezier(0.22, 1, 0.36, 1);
   --nudge: 6px; /* translate distance for enter/exit */
   /* Panels/sidebars: glide in (decelerate), slide away (accelerate). No springs, no bounce. */
   /* Base durations come from Settings → Sidebars (edges.openMs / closeMs). */

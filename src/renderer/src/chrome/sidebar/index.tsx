@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { BrowserSnapshot } from '../../../../shared/model'
+import type { BrowserSnapshot, Space } from '../../../../shared/model'
 import type { ExtensionInfo } from '../../../../shared/extensions'
 import type { SidebarActions } from './actions'
 import { SidebarCtx, type Editing, type EditorMode, type MenuItem, type SidebarCtxValue } from './context'
@@ -14,7 +14,7 @@ import { SpaceRail } from './SpaceRail'
 import { SpaceEditor } from './SpaceEditor'
 import { SpaceSettings } from './SpaceSettings'
 import { PageTree } from './PageTree'
-import { SpaceSlide, useSpaceSwipe } from './SwipeTrack'
+import { SpacePane, useSpaceSwipe } from './SwipeTrack'
 import './sidebar.css'
 
 export type { SidebarActions } from './actions'
@@ -149,30 +149,39 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
           <TabHeader />
           <div className="sb-swipe">
           <div className="sb-track" ref={trackRef}>
-          <SpaceHeadRow />
-          <div
-            className="sb-body no-drag"
-            onDoubleClick={(e) => {
-              // Double-click on empty sidebar space opens a new tab.
-              const t = e.target as HTMLElement
-              if (!t.closest('[data-dnd-row],button,input,.sb-menu,.sb-pop')) void actions.newTab()
-            }}
-            onContextMenu={(e) => {
-              if ((e.target as HTMLElement).closest('[data-dnd-row]')) return
-              const editable = space.kind !== 'inbox' && space.kind !== 'quick'
-              openMenu(e, [
-                { label: 'New Tab', onSelect: () => actions.newTab() },
-                { label: 'New Folder', onSelect: () => newFolder() },
-                { label: 'Edit Space…', disabled: !editable, onSelect: () => openSpaceEditor({ kind: 'edit', id: space.id }) },
-              ])
-            }}
-          >
-            <div className="sb-pane" key={activeSpaceId} data-dir={track.dir}>
-              <PageTree view={view} />
-            </div>
-          </div>
-          {prevSpace && <SpaceSlide space={prevSpace} side="prev" />}
-          {nextSpace && <SpaceSlide space={nextSpace} side="next" />}
+          {/* prev / current / next as one keyed list: a switch reuses the pane that was already rendered. */}
+          {/* Current first in the DOM (so "the first match" is always the live list); neighbours after, placed by CSS. */}
+          {[{ s: space, role: 'current' as const }, prevSpace && { s: prevSpace, role: 'prev' as const }, nextSpace && { s: nextSpace, role: 'next' as const }]
+            .filter((x): x is { s: Space; role: 'prev' | 'current' | 'next' } => !!x)
+            .map(({ s, role }) => (
+              <SpacePane
+                key={s.id}
+                space={s}
+                role={role}
+                view={role === 'current' ? view : undefined}
+                dir={role === 'current' ? track.dir : undefined}
+                bodyProps={
+                  role === 'current'
+                    ? {
+                        onDoubleClick: (e) => {
+                          // Double-click on empty sidebar space opens a new tab.
+                          const t = e.target as HTMLElement
+                          if (!t.closest('[data-dnd-row],button,input,.sb-menu,.sb-pop')) void actions.newTab()
+                        },
+                        onContextMenu: (e) => {
+                          if ((e.target as HTMLElement).closest('[data-dnd-row]')) return
+                          const editable = space.kind !== 'inbox' && space.kind !== 'quick'
+                          openMenu(e, [
+                            { label: 'New Tab', onSelect: () => actions.newTab() },
+                            { label: 'New Folder', onSelect: () => newFolder() },
+                            { label: 'Edit Space…', disabled: !editable, onSelect: () => openSpaceEditor({ kind: 'edit', id: space.id }) },
+                          ])
+                        },
+                      }
+                    : undefined
+                }
+              />
+            ))}
           </div>
           </div>
           <SidebarFooter />

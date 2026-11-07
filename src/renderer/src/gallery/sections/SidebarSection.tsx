@@ -22,7 +22,7 @@ import { UrlPillView } from '../../chrome/sidebar/UrlPill'
 import { ProfilePicker, ProfileSwitchConfirm } from '../../chrome/sidebar/ProfilePicker'
 import { SidebarFooter } from '../../chrome/sidebar/BottomStrip'
 import { RailIconButton, RailSpace, SpaceRail } from '../../chrome/sidebar/SpaceRail'
-import { SpaceSlide } from '../../chrome/sidebar/SwipeTrack'
+import { SpacePane } from '../../chrome/sidebar/SwipeTrack'
 import { SpaceSettingsView } from '../../chrome/sidebar/SpaceSettings'
 import { SpaceHeadRow, TabHeader } from '../../chrome/sidebar/TabHeader'
 import { ToastCard } from '../../chrome/sidebar/Toasts'
@@ -223,7 +223,7 @@ function SwipeDemo({ progress }: { progress: number }) {
                   <PageTree view={curView} />
                 </div>
               </div>
-              <SpaceSlide space={next} side="next" />
+              <SpacePane space={next} role="next" />
             </div>
           </div>
         </div>

@@ -266,16 +266,17 @@ describe('chaining swipes (no waiting out the momentum tail)', () => {
   })
 })
 
-describe('lighter default tuning (owner: swiping should be smoother and easier)', () => {
-  it('lands on the neighbour from 35% (was 50%), and a gentler flick advances', async () => {
+describe('default tuning (owner: a little resistance; the move between Spaces should not feel too fast)', () => {
+  it('lands on the neighbour from 45%, a firm flick advances, a gentle one does not', async () => {
     const { snapTarget, SPACE_SWIPE } = await import('../../../src/shared/spaceSwipe')
     const both = { hasPrev: true, hasNext: true }
-    expect(snapTarget(0.36, 0, 248, both)).toBe(1)
-    expect(snapTarget(0.3, 0, 248, both)).toBe(0)
-    expect(snapTarget(0.05, 0.3, 248, both)).toBe(1) // 12px at 0.3 px/ms
-    expect(SPACE_SWIPE.gain).toBeGreaterThan(1)
+    expect(snapTarget(0.46, 0, 248, both)).toBe(1)
+    expect(snapTarget(0.4, 0, 248, both)).toBe(0)
+    expect(snapTarget(0.1, 0.4, 248, both)).toBe(1) // ~25px at 0.4 px/ms
+    expect(snapTarget(0.1, 0.25, 248, both)).toBe(0)
+    expect(SPACE_SWIPE.gain).toBeLessThanOrEqual(1)
   })
-  it('content moves gain × finger travel', async () => {
+  it('content moves gain × finger travel (slightly under 1:1)', async () => {
     const { createSpaceSwipe, SPACE_SWIPE } = await import('../../../src/shared/spaceSwipe')
     const m = createSpaceSwipe()
     const ctx = { hasPrev: true, hasNext: true, width: 248 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Space switches reuse the pane; heavier, longer swipe (2026-11-07)
+
+- **No pop-in after a switch:** the previous / current / next Space are now one keyed list of `SpacePane`s, so the pane that was already showing as the swipe preview *becomes* the current list (same DOM: rows and favicons already there). Before, the current list was a separate element remounted on every Space change, so everything re-rendered and favicons re-loaded. Current stays first in the DOM.
+- **More resistance, longer move:** content moves 0.9× finger travel (was 1.25×), lands on the neighbour from 45% (was 35%), flicks need 0.35 px/ms over 16px, and the snap uses a new `--dur-swipe` token (300ms, soft deceleration `--ease-swipe`; rail square follows the same timing).
+- Test: the neighbour element becomes `.sb-cur` after a swipe (`spaceSwipe.spec.ts`).
+
 ## Lighter, easier Space swipes (2026-11-07)
 
 - Content moves 1.25× finger travel (`SPACE_SWIPE.gain`), it lands on the neighbour from 35% of the column (was 50%), a gentler flick advances (0.25 px/ms over 10px; was 0.4 over 16) and the swipe engages after 8px (was 10).

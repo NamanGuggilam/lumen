@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type MutableRefObject, type RefObject } from 'react'
 import type { Space } from '../../../../shared/model'
 import { createSpaceSwipe, SPACE_SWIPE, type SwipeCtx, type SwipeRelease } from '../../../../shared/spaceSwipe'
 import type { SidebarActions } from './actions'
 import { SidebarCtx, useSidebar } from './context'
-import { buildSpaceView, normalSpaces } from './model'
+import { buildSpaceView, normalSpaces, type SpaceView } from './model'
 import { PageTree } from './PageTree'
 import { SpaceHeadRow } from './TabHeader'
 
@@ -209,24 +209,46 @@ export function useSpaceSwipe(rootRef: RefObject<HTMLElement | null>, trackRef: 
 }
 
 /**
- * A neighbouring Space beside the current one while swiping: its real header row and tab list, laid out one column
- * to the side, inert (no focus, no pointer).
+ * One Space's header row + tab list. The previous, current and next Space are rendered as a keyed list of these,
+ * so when the active Space changes the pane that was already showing as the swipe preview simply becomes the
+ * current one: no remount, its rows and favicons are already there (nothing pops in after a switch).
+ * Neighbours sit one column to the side, inert (no focus, no pointer) and hidden until a swipe shows them.
  */
-export function SpaceSlide({ space, side }: { space: Space; side: 'prev' | 'next' }) {
+export function SpacePane({
+  space,
+  role,
+  view,
+  dir,
+  bodyProps,
+}: {
+  space: Space
+  role: 'current' | 'prev' | 'next'
+  view?: SpaceView
+  dir?: string
+  bodyProps?: HTMLAttributes<HTMLDivElement>
+}) {
   const ctx = useSidebar()
   const { snapshot } = ctx
+  const current = role === 'current'
   const sub = useMemo(
-    () => ({ ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id, activeTabId: snapshot.activeTabBySpace?.[space.id] ?? null }, editing: null }),
-    [ctx, snapshot, space.id],
+    () => (current ? ctx : { ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id, activeTabId: snapshot.activeTabBySpace?.[space.id] ?? null }, editing: null }),
+    [current, ctx, snapshot, space.id],
   )
-  const view = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
+  const own = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
   return (
-    <div className="sb-nb" data-side={side} data-testid="swipe-neighbor" data-space-id={space.id} aria-hidden="true" inert>
+    <div
+      className={current ? 'sb-cur' : 'sb-nb'}
+      data-side={current ? undefined : role}
+      data-testid={current ? undefined : 'swipe-neighbor'}
+      data-space-id={space.id}
+      aria-hidden={current ? undefined : true}
+      inert={!current}
+    >
       <SidebarCtx.Provider value={sub}>
         <SpaceHeadRow />
-        <div className="sb-body">
-          <div className="sb-pane">
-            <PageTree view={view} />
+        <div className={current ? 'sb-body no-drag' : 'sb-body'} {...(current ? bodyProps : {})}>
+          <div className="sb-pane" data-dir={current ? dir : undefined}>
+            <PageTree view={current && view ? view : own} />
           </div>
         </div>
       </SidebarCtx.Provider>

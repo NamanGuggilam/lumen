@@ -312,3 +312,16 @@ test('swipes chain: a second swipe that starts during the first one\'s momentum 
   await settled()
   expect(await acts()).toEqual([list[1]!.id, list[2]!.id])
 })
+
+test('the neighbour preview becomes the current list (same element: nothing is rebuilt or re-fetched after a switch)', async () => {
+  await goto(0)
+  const { w } = await trackPoint()
+  const list = await normal()
+  await chrome(`(() => { const n = document.querySelector('.dock [data-testid="swipe-neighbor"][data-side="next"]'); n.__marker = 'kept'; return n.dataset.spaceId })()`)
+  const n = Math.ceil((w * 0.75) / 14)
+  await wheels(repeat(n, 14))
+  await expect.poll(activeId).toBe(list[1]!.id)
+  await settled()
+  expect(await chrome<string>(`document.querySelector('.dock .sb-cur').__marker ?? 'rebuilt'`)).toBe('kept')
+  expect(await chrome<string>(`document.querySelector('.dock .sb-cur').dataset.spaceId`)).toBe(list[1]!.id)
+})
