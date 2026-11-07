@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "Lumen fixture wr2",
+  "version": "1.0",
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "config.js",
+      "bg.js"
+    ]
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAryWUnOTvwFyPhGzhmmfWZWenbauVpcjvj1XnwfPZrxeKA82b+Mzc2OVRqW8otmfvg+u81hcPafC+YgU4oiM4/fx0AniIhiy7iNlFXQmpVHwNw4EF7cfOYgZ66RzEGyKIVvfQUptv/v78akIbgiryPUxWoT0SU1jvsk+jsB/sBhS3nQcwHCZ8KvM5UfocaCFgw8t71W/fBG/AXZFLeegC6Xwzu5kF2HVqQ4H0VTNDR9GXH6EkbYEx+c4UTwpKwaNGiF3f0fi7MHIawDoFlHAbbkWYHdT4RWdRKuY/KYe+bjW4PjJMdwbzGFIwVtO3qfj7kgIvbXEBo//0ZbdVVw5vmwIDAQAB"
+}

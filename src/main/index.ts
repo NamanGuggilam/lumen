@@ -5,7 +5,7 @@ import { PaletteIndexer } from './palette/indexer'
 import { SuggestionService } from './palette/suggest'
 import { cleanUserAgent, reduceChromeUA } from './compat/userAgent'
 import { applyChromeIdentity } from './compat/uaOverride'
-import { setProfileRegistry } from './profiles/registry'
+import { profileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/googleSignIn'
 import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
@@ -13,9 +13,11 @@ import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads 
 import { PermissionStore } from './privacy/permissions'
 import { PermissionManager } from './privacy/permissionManager'
 import { originOf } from '../shared/permissions'
+import { requestRuntimePermission, setPermissionPromptSink } from './extensions/permissionBroker'
+import { installExtensionCompat } from './extensions/compat'
 import { getSession, getUaPolicy, isWebSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
-import { ExtensionsService } from './extensions/service'
+import { ExtensionsService, onExtensionsReady, setExtensionPermissionRequester } from './extensions/service'
 import { ExtensionsRepo } from './extensions/repo'
 import { setExtensionsApi } from './extensions/api'
 import { registerIpc } from './ipc'
@@ -157,6 +159,12 @@ void app.whenReady().then(async () => {
   core.launch()
   // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).
   setProfileRegistry(core.profiles)
+  // chrome.permissions.request prompts go to the active window's overlay (the UI draws the card).
+  setPermissionPromptSink((p) => {
+    const w = focused()
+    if (!w) return false
+    w.pushExtensionPermission(p)
+  })
   const permissionStore = new PermissionStore(core.db.raw)
   setPermissionManager(new PermissionManager(permissionStore, (wcId) => [...windows].map((w) => w.permissions).find((p) => p.ownsContents(wcId)) ?? null))
 
@@ -249,6 +257,20 @@ void app.whenReady().then(async () => {
   if (process.env.LUMEN_TEST && process.env.LUMEN_FAKE_EXTENSIONS) void import('./extensions/fakeApi').then((m) => m.installFakeExtensions())
   if (process.env.LUMEN_GALLERY) return openGallery()
   // Chrome extensions (Phase 7): per-profile instances, loaded only into profile sessions.
+  // 7b compatibility attaches to each profile's extension instance before any extension loads
+  // (preload order: compat pre, library, compat post). Runtime chrome.permissions requests go to the broker.
+  onExtensionsReady((ext, ses, profileId) => {
+    const partition = profileRegistry().get(profileId)?.partition
+    installExtensionCompat(ext, ses, {
+      profileId,
+      partition,
+      openSidePanel: (r) => focused()?.showExtensionPanel(r.url, r.title, r.partition ?? partition ?? ''),
+      // Test seams only (never set in normal runs).
+      ...(process.env.LUMEN_TEST && process.env.LUMEN_NATIVE_HOST_DIRS ? { nativeHostDirs: process.env.LUMEN_NATIVE_HOST_DIRS.split(':') } : {}),
+      ...(process.env.LUMEN_TEST && process.env.LUMEN_EXT_WR_BUDGET_MS ? { webRequestBudgetMs: Number(process.env.LUMEN_EXT_WR_BUDGET_MS) } : {}),
+    })
+  })
+  setExtensionPermissionRequester((_profileId, extension, request) => requestRuntimePermission(extension, request))
   const extensions = new ExtensionsService({
     repo: new ExtensionsRepo(core.db.raw),
     root: join(app.getPath('userData'), 'extensions'),

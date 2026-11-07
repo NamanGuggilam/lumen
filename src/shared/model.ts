@@ -183,6 +183,8 @@ export interface PanelDef {
   service?: MusicPreset
   /** Remembered size (Mini / Wide / Full). Unset: Music opens Wide, others Mini. */
   size?: 'mini' | 'wide' | 'full'
+  /** Set only for extension side panels: the profile session they run in. Never persisted. */
+  partition?: string
 }
 
 /** Media Session state reported by a tab or panel (metadata + playback state only). */

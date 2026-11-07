@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Lumen fixture api",
+  "version": "1.0",
+  "permissions": [
+    "identity",
+    "fontSettings",
+    "nativeMessaging",
+    "sidePanel",
+    "webRequest"
+  ],
+  "optional_permissions": [
+    "bookmarks"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA20E8eCHSp2zJIxF5sRXap1+25h9GFt7VwZ/h2b7LUWZW3MkRogPOM9MXqMr2XyypJvzniR5A2tkmYXYvMsMu20YE2s+9GOXnt4pRcIY6JQ2dM3ud2R6ho7FOX7q9IK8ybNeP8cHDSMKoUYQXScqEoLc+dnNmnk9jvWFrA+xfEvdKyQWCo9TO7KTd1nltywJxbZUL+sxMxkOccqmEKbFZDVai2yVte3wrRjqT/KhhIArdW8SWGQe81soV7HPDDqaklAj8mvzqCdGTZPs4h++qw90BZ65fB1kaA+LBcAt5EiflDnc42Z3gJyhTtQUqqQjJE+KMPfbF6V59WWwShhiefQIDAQAB"
+}

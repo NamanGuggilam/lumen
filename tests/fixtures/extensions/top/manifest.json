@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Lumen fixture top",
+  "version": "1.0",
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Zs7jm7QW52qof6ONj0T1InvoBlX0nrBhNpFrqA5I884iWhzhRxyGAeD5bRX/pRZKP8DlIDmgURRgLMCQPe7DwT3ebbAl/Q03pOwkPVrhtUfWz+V033FrauYtvbxd2U4RzVq+Oa7FPDwPdyyGY9BNfXdMvoP7qR74bQqhJL09FjboOxRbsMR2qIJwP13OJSJA9XEEQ5aGkHabh0wXybn/d26jHUV7j3z/On+B/0wMU4nnHjWl3+GcfQ6XbvwzjGVIV+hWkc+UwMtcmgsa/h2wQwrn63/DwmyJZhY95rO74TfucznnbZPBUINXHfJZxW2ajOfnSGgGK+tPpRbBOvpRQIDAQAB"
+}

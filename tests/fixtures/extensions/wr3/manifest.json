@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Lumen fixture wr3",
+  "version": "1.0",
+  "permissions": [
+    "webRequest",
+    "webRequestAuthProvider"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4g2ck4mAj34pRgoWF2YKrCTorT/dSucIB0JXOOXVoC01XqUhqm1mfy1KCCAK7wVN3qlA6Q6AZQg6nzjPWhUxtY65h6scMNDhi+DAIZbip7fKCdz7IeHjlvxcMDRGS8FzAlJvb2ZDwokWKHWsv2CFTWVyebe5WcJVCFEQgIbu6X3mVFy8LmbXWNFOaWcEU9AMXVAatRIYOxSpMIimQ1Aop/sNfBDp3w6dx6pI12naa2mWQKXk0gie6ZNVWU+4yU07nrB5pvyPWpVX0EmRaHsLcQ0b0Hx4QtW2DvZw8u2z7VCuZVxR+2KmCVMo68+xA5/DuXrUdaBjysTdZIXO9FJRRQIDAQAB"
+}

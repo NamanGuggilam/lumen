@@ -14,10 +14,19 @@ export function canLoadInto(partition: string | null | undefined, profilePartiti
   return profilePartitions.includes(partition)
 }
 
+/**
+ * TEST ONLY: lets fixture extensions use Manifest V2 so the webRequest blocking/ordering machinery can be
+ * exercised end to end. Real installs always refuse MV2 (Chrome dropped it; the Web Store no longer serves it).
+ */
+let allowMv2ForTests = false
+export function setAllowManifestV2ForTests(on: boolean): void {
+  allowMv2ForTests = on && !!process.env.LUMEN_TEST
+}
+
 /** Why Lumen refuses to run this extension, or undefined when it may run. */
 export function blockedReasonFor(m: ManifestLike): string | undefined {
   if (hasProxyPermission(m)) return PROXY_BLOCKED_MESSAGE
-  if (m.manifest_version !== 3) return MV2_BLOCKED_MESSAGE
+  if (m.manifest_version !== 3 && !allowMv2ForTests) return MV2_BLOCKED_MESSAGE
   return undefined
 }
 

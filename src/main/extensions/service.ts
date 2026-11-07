@@ -31,7 +31,7 @@ import {
 import type { Profile } from '../../shared/profiles'
 import type { Rect } from '../../shared/ipc'
 import type { ExtensionsApi } from './api'
-import { blockedReasonFor, canLoadInto, newestVersionDir, profileDirName, withRetry } from './policy'
+import { blockedReasonFor, canLoadInto, newestVersionDir, profileDirName, withRetry, setAllowManifestV2ForTests } from './policy'
 import { respondExtensionPermission } from './permissionBroker'
 import { lastPopupRequest, openExtensionPopup } from './popupHost'
 import type { ExtensionsRepo } from './repo'
@@ -161,6 +161,11 @@ export class ExtensionsService implements ExtensionsApi {
       cpSync(from, dest, { recursive: true })
       return dest
     }
+  }
+
+  /** Test seam (LUMEN_TEST only): allow Manifest V2 fixtures. */
+  allowManifestV2ForTests(on: boolean): void {
+    setAllowManifestV2ForTests(on)
   }
 
   /** Test seam: the last popup the (minimal) popup host was asked to open. */

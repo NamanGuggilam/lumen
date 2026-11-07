@@ -131,3 +131,8 @@ export function normalizeBadgeColor(c: unknown): string | null {
   }
   return null
 }
+
+/** A runtime chrome.permissions.request ({ permissions, origins }), in the same plain language as the install card. */
+export function describePermissionRequest(req: { permissions?: readonly string[]; origins?: readonly string[] }, opts: DescribeOptions = {}): string[] {
+  return describePermissions({ permissions: [...(req.permissions ?? [])], host_permissions: [...(req.origins ?? [])] }, opts)
+}
