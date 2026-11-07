@@ -1,5 +1,21 @@
 # Changelog
 
+## Fixes — Google links, Vivaldi import (2026-11-06)
+
+- **Google: "nothing opens."** With Google sign-in compatibility on (the default), every navigation that redirected through accounts.google.com was aborted (`ERR_ABORTED`) and snapped back to the previous page. That covers signed-out Gmail, Classroom and Docs, plus the search results and links that open them.
+  - **Root cause:** `attachGoogleSignInCompat` called `webContents.setUserAgent()` on `did-start-navigation` and `will-redirect`. Changing a WebContents' UA override mid-navigation cancels it.
+  - **Fix:** removed the per-tab switch. The session-level header rewrite already covers every request to accounts.google.com, and the identity script covers the page's JS.
+  - **Bisected:** compat off made it work and compat on (either mode) broke it. Ad blocker, DNT/GPC, Peek and window routing were each ruled out.
+  - **Regression test:** `tests/e2e/google.spec.ts` drives the built app over raw CDP (`tests/e2e/helpers/cdp.ts`), because Playwright's Electron launcher sets `navigator.webdriver` and Google then serves its bot page.
+    - Covers: google.com loads; Gmail, Classroom and Docs links redirect through accounts and land (both modes); search plus normal, ⌘ and middle click on results; the accounts.google.com sign-in page with the Chrome identity; no identity on google.com.
+    - Fails on the old code.
+    - The search test skips when Google serves `/sorry` to a fresh profile. `LUMEN_E2E_GOOGLE_PROFILE=<userData dir>` runs it on a copy of a real profile.
+- **Onboarding import: Vivaldi first,** then Chrome, Brave and Edge (same Chromium profile format).
+  - A browser picker shows when more than one is installed.
+  - Vivaldi's `trash` root and Partner (sponsored) speed dials are never imported.
+  - Under `LUMEN_TEST`, a browser is only detected through `LUMEN_<ID>_DIR`, so tests never read a real profile.
+  - The IPC channel `onboarding:importChrome` is now `onboarding:import { browser, … }`.
+
 ## Phase 6 — Polish & safety (2026-11-06)
 Five agents worked in parallel worktrees (each worktree was deleted right after its merge). Integration, the settings bump and the animation sweep were done on main.
 
