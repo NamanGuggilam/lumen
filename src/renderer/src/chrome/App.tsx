@@ -69,9 +69,13 @@ export function App() {
   const space = state.spaces.find((s) => s.id === state.activeSpaceId)
   const split = state.splitPanes && state.splitPanes.length > 1 ? state.splitPanes : null
   const hints = state.settings.edges.showHints && !state.focusMode
+  // Same strip as main's contentRect: the tab side's rail is part of its docked width, and a kept rail keeps its strip.
   const reserve = (s: 'left' | 'right') => {
     const e = state.edges[s]
-    return e.visible && !e.floating ? `${Math.round(e.width)}px` : 'var(--page-inset)'
+    const rail = s === side ? (state.rail?.width ?? 0) : 0
+    if (e.visible && !e.floating) return `${Math.round(e.width) + rail}px`
+    if (s === side && state.rail?.keptVisible) return `${rail}px`
+    return 'var(--page-inset)'
   }
 
   return (

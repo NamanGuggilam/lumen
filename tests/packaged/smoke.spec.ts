@@ -74,6 +74,8 @@ test('extension preloads: the library injects chrome.* and Lumen compat mirrors 
 })
 
 test('Widevine (castLabs) is available in the packaged app', async () => {
+  // EME needs a secure context (a data: page is not one).
+  await ev(`w => w.activeLive().wc.loadURL('https://example.com/')`)
   const ok = await ev<string>(
     `w => w.activeLive().wc.executeJavaScript("navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs=\\"mp4a.40.2\\"' }] }]).then(() => 'ok', (e) => 'no: ' + e.message)")`,
   )
