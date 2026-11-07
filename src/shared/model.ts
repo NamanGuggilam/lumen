@@ -19,6 +19,11 @@ export interface Space {
   /** Electron session partition, e.g. 'persist:space-<id>'. Cookies/logins are separate per Space. */
   partition: string
   /**
+   * Profile (Phase 7) this Space uses; `partition` above is then the profile's partition. Absent for
+   * private Spaces, which never use a profile.
+   */
+  profileId?: ID
+  /**
    * 'normal' Spaces are user Spaces. 'inbox' is the single built-in Inbox where links opened from
    * other apps land; it is not listed with the Spaces, appears in the sidebar's bottom strip, and
    * can't be deleted. (Phase 2.75)
@@ -207,6 +212,8 @@ export interface BrowserSnapshot {
   settings: Settings
   sidebar: { width: number; collapsed: boolean }
   spaces: Space[] // sorted by order
+  /** Profiles (Phase 7): sessions Spaces can use. */
+  profiles?: import('./profiles').Profile[]
   folders: Folder[] // all spaces
   tabs: TabView[] // all spaces
   activeSpaceId: ID

@@ -17,7 +17,7 @@ import { PeekSection } from './sections/PeekSection'
 import { PermissionSection } from './sections/PermissionSection'
 import { SiteInfoSection } from './sections/SiteInfoSection'
 import { SnoozeSection } from './sections/SnoozeSection'
-import { SettingsSection } from './sections/SettingsSection'
+import { ProfilesDemo, SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
 import { SplitSection } from './sections/SplitSection'
 import { Sidebar } from '../chrome/sidebar'
@@ -153,6 +153,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Settings controls">
         <SettingsSection />
+      </Section>
+
+      <Section title="Profiles (Settings block)">
+        <ProfilesDemo />
       </Section>
 
       <Section title="Peek (link preview)">

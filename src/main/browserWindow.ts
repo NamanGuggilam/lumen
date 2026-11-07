@@ -236,6 +236,7 @@ export class BrowserWindowController {
           this.panels.setSize(smallerPanelSize(size))
         })
       },
+      partition: () => this.core.profiles.panelsPartition(), // Personal's session
       mediaPreload: join(__dirname, '../preload/media.js'),
       framePreload: join(__dirname, '../preload/index.js'),
       loadFrame: (wc) => {
@@ -1059,6 +1060,7 @@ export class BrowserWindowController {
       settings: this.core.settings,
       sidebar: { ...this.sidebar },
       spaces: [...m.spaces],
+      profiles: this.core.profiles.list(),
       folders: [...m.folders],
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',

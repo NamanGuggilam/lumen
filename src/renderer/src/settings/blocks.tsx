@@ -11,6 +11,7 @@ import { ThemePreview } from './ThemePreview'
 import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { parseTheme } from '../../../shared/theme'
 import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
+import { PERSONAL_PROFILE_ID, PROFILE_COLORS, type Profile } from '../../../shared/profiles'
 
 const api = () => window.browserAPI
 
@@ -128,6 +129,87 @@ export function SpacesBlock({ spaces }: { spaces: Space[] }) {
         </button>
       </form>
     </div>
+  )
+}
+
+// ── Profiles ────────────────────────────────────────────────────────────────
+
+export interface ProfilesViewProps {
+  profiles: Profile[]
+  spaces: Space[]
+  onCreate(name: string, color: string): void
+  onUpdate(id: string, patch: { name?: string; color?: string }): void
+  onDelete(id: string, eraseData: boolean): void
+}
+
+/** Presentational list of profiles (Settings > Spaces and the gallery). */
+export function ProfilesView({ profiles, spaces, onCreate, onUpdate, onDelete }: ProfilesViewProps) {
+  const [name, setName] = useState('')
+  const [colorOpen, setColorOpen] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [erase, setErase] = useState(false)
+  const using = (id: string) => spaces.filter((s) => !s.private && (s.profileId ?? PERSONAL_PROFILE_ID) === id)
+  const add = () => {
+    const n = name.trim()
+    if (!n) return
+    onCreate(n, PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]!)
+    setName('')
+  }
+  return (
+    <div className="st-items">
+      {profiles.map((p) => {
+        const used = using(p.id)
+        const locked = p.id === PERSONAL_PROFILE_ID || used.length > 0
+        return (
+          <div key={p.id} className="st-item">
+            <div className="st-item-main">
+              <button type="button" className="st-dot" style={{ background: p.color }} aria-label={`Colour of ${p.name}`} aria-expanded={colorOpen === p.id} onClick={() => setColorOpen(colorOpen === p.id ? null : p.id)} />
+              <TextField value={p.name} label={`Name of profile ${p.name}`} onChange={(v) => v.trim() && onUpdate(p.id, { name: v.trim() })} />
+              <span className="st-item-url st-dim" title={used.map((s) => s.name).join(', ')}>
+                {used.length ? used.map((s) => s.name).join(', ') : 'No Spaces use this'}
+              </span>
+              <button type="button" className="icon-btn" aria-label={`Delete profile ${p.name}`} title={p.id === PERSONAL_PROFILE_ID ? 'Personal cannot be deleted' : used.length ? 'Move its Spaces to another profile first' : `Delete ${p.name}`} disabled={locked} onClick={() => { setDeleting(p.id); setErase(false) }}>
+                <IconTrash />
+              </button>
+            </div>
+            {colorOpen === p.id && <ColorSwatches value={p.color} colors={[...PROFILE_COLORS]} label={`Colour of ${p.name}`} onChange={(c) => onUpdate(p.id, { color: c })} />}
+            {deleting === p.id && (
+              <div className="st-confirm" role="group" aria-label={`Delete ${p.name}`}>
+                <span className="st-note">{`Delete the ${p.name} profile?`}</span>
+                <label className="st-note">
+                  <input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} /> Also erase its logins and site data
+                </label>
+                <button type="button" className="btn btn-secondary st-small st-danger" autoFocus onClick={() => { onDelete(p.id, erase); setDeleting(null) }}>
+                  {erase ? 'Delete and erase' : 'Delete, keep data'}
+                </button>
+                <button type="button" className="btn btn-ghost st-small" onClick={() => setDeleting(null)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <form className="st-list-add" onSubmit={(e) => { e.preventDefault(); add() }}>
+        <input className="input st-text" value={name} placeholder="New profile name" aria-label="New profile name" maxLength={40} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn btn-secondary st-small" disabled={!name.trim()}>
+          <IconPlus />
+          Add profile
+        </button>
+      </form>
+    </div>
+  )
+}
+
+export function ProfilesBlock({ profiles, spaces }: { profiles: Profile[]; spaces: Space[] }) {
+  return (
+    <ProfilesView
+      profiles={profiles}
+      spaces={spaces}
+      onCreate={(name, color) => void api().invoke('profiles:create', { name, color })}
+      onUpdate={(id, patch) => void api().invoke('profiles:update', { id, ...patch })}
+      onDelete={(id, eraseData) => void api().invoke('profiles:delete', { id, eraseData })}
+    />
   )
 }
 
@@ -468,8 +550,10 @@ export function ShortcutsResetBlock({ settings }: { settings: Settings }) {
   )
 }
 
-export function SectionBlock({ section, settings, spaces, panels }: { section: SectionId; settings: Settings; spaces: Space[]; panels: PanelDef[] }) {
+export function SectionBlock({ section, settings, spaces, panels, profiles }: { section: SectionId; settings: Settings; spaces: Space[]; panels: PanelDef[]; profiles: Profile[] }) {
   switch (section) {
+    case 'profiles':
+      return <ProfilesBlock profiles={profiles} spaces={spaces} />
     case 'spaces':
       return <SpacesBlock spaces={spaces} />
     case 'panels':

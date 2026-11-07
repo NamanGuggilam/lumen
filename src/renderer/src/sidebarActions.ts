@@ -39,6 +39,7 @@ export function useSidebarActions(): SidebarActions {
         const { private: _ignored, ...rest } = patch // privacy is chosen at creation only
         return api.invoke('space:update', { spaceId, ...rest })
       },
+      setSpaceProfile: (spaceId, profileId) => api.invoke('space:setProfile', { spaceId, profileId }),
       deleteSpace: (spaceId) => api.invoke('space:delete', { spaceId }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),
       openInbox: () => api.invoke('inbox:open'),

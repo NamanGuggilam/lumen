@@ -2,6 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { SPACE_PALETTE } from '../../../../shared/model'
 import { ColorSwatches, FolderRow, Keys, ListEditor, MultiToggle, Segmented, Select, Slider, TextField, Toggle } from '../../settings/controls'
 import { ShortcutRecorder } from '../../settings/controls'
+import { ProfilesView } from '../../settings/blocks'
+import type { Profile } from '../../../../shared/profiles'
+import type { Space } from '../../../../shared/model'
 import { ThemePreview } from '../../settings/ThemePreview'
 import { ContrastConfirm } from '../../settings/contrastGuard'
 import '../../settings/controls.css'
@@ -15,6 +18,25 @@ function Demo({ label, hint, children }: { label: string; hint: string; children
         <div className="st-desc">{hint}</div>
       </div>
       <div className="st-row-control">{children}</div>
+    </div>
+  )
+}
+
+const DEMO_PROFILES: Profile[] = [
+  { id: 'personal', name: 'Personal', partition: 'persist:p', color: '#7c6cff', createdAt: 0 },
+  { id: 'school', name: 'School', partition: 'persist:s', color: '#2f9e6f', createdAt: 0 },
+  { id: 'spare', name: 'Spare', partition: 'persist:x', color: '#d9822b', createdAt: 0 },
+]
+const DEMO_SPACES: Space[] = [
+  { id: 'a', name: 'Research', color: '#7c6cff', order: 0, createdAt: 0, partition: 'persist:p', profileId: 'personal' },
+  { id: 'b', name: 'Classes', color: '#2f9e6f', order: 1, createdAt: 0, partition: 'persist:s', profileId: 'school' },
+]
+
+/** Gallery: Settings > Profiles block. */
+export function ProfilesDemo() {
+  return (
+    <div className="st-card">
+      <ProfilesView profiles={DEMO_PROFILES} spaces={DEMO_SPACES} onCreate={() => {}} onUpdate={() => {}} onDelete={() => {}} />
     </div>
   )
 }

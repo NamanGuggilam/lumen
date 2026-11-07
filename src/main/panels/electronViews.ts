@@ -6,9 +6,9 @@ import type { FrameHandle, PanelMenuItem, PanelViewCallbacks, PanelViewHandle } 
 import type { PanelDef } from '../../shared/model'
 import type { PanelUiState } from '../../shared/panels'
 
-export const PANELS_PARTITION = 'persist:panels'
-
 export interface ElectronViewDeps {
+  /** Partition web panels use (the Personal profile's). */
+  partition(): string
   /** Absolute path of the built media preload (out/preload/media.js). */
   mediaPreload: string
   /** Absolute path of the built main preload (out/preload/index.js): gives the frame window.browserAPI. */
@@ -36,9 +36,10 @@ function memoBounds(view: { setBounds(r: Rect, o?: Electron.BoundsOptions): void
 export function createElectronPanelFactories(d: ElectronViewDeps) {
   return {
     createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle {
+      const partition = d.partition()
       const view = new WebContentsView({
         webPreferences: {
-          partition: PANELS_PARTITION, // shared across all Spaces
+          partition, // Personal profile's session, shared across all Spaces
           preload: d.mediaPreload,
           sandbox: true,
           contextIsolation: true,
@@ -49,7 +50,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
           // plugins / EME are left at their defaults: Widevine (castLabs ECS) must stay available
         },
       })
-      getSession(PANELS_PARTITION) // apply Lumen's permission policy once
+      getSession(partition) // apply Lumen's permission policy once
       view.setBackgroundColor('#ffffff')
       d.onView?.(view)
       const wc = view.webContents

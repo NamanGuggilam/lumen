@@ -78,7 +78,7 @@ export interface InvokeMap {
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
   'tab:mute': [{ tabId: ID; muted: boolean }, void]
-  'space:create': [{ name: string; color: string; icon?: string; private?: boolean; activate?: boolean }, void]
+  'space:create': [{ name: string; color: string; icon?: string; private?: boolean; profileId?: ID; activate?: boolean }, void]
   'space:update': [{ spaceId: ID; name?: string; color?: string; icon?: string | null }, void]
   'space:delete': [{ spaceId: ID }, void]
   'space:activate': [{ spaceId: ID }, void]
@@ -118,6 +118,13 @@ export interface InvokeMap {
   'extensions:openMenu': [{ anchor: Rect }, void]
   'extensions:respondPermission': [{ requestId: string; allow: boolean }, void]
   'profiles:list': [void, Profile[]]
+  // ── Profiles management (Phase 7, Arc-style) ──
+  'profiles:create': [{ name: string; color?: string }, Profile]
+  'profiles:update': [{ id: ID; name?: string; color?: string }, void]
+  /** Refused while any Space uses the profile (and for Personal). `eraseData` also wipes its cookies/storage; default keep. */
+  'profiles:delete': [{ id: ID; eraseData?: boolean }, void]
+  /** Point a Space at a profile; its tabs reload in the new session. */
+  'space:setProfile': [{ spaceId: ID; profileId: ID }, void]
   // ── Themes (Phase 5) ──
   /** The current visual settings as a theme JSON file. */
   'theme:export': [{ name: string }, string]
@@ -313,6 +320,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'extensions:openMenu',
   'extensions:respondPermission',
   'profiles:list',
+  'profiles:create',
+  'profiles:update',
+  'profiles:delete',
+  'space:setProfile',
   'tab:unsnooze',
   'snoozed:list',
   'peek:open',

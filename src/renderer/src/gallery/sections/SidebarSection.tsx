@@ -8,6 +8,7 @@ import { IconArchive, IconChevron, IconDone, IconInbox, IconLock, IconPlus, Icon
 import { ArchivePanel } from '../../chrome/sidebar/BottomStrip'
 import { MOCK_ARCHIVE, MOCK_NOW } from '../../chrome/sidebar/mock'
 import { PrivateToggle } from '../../chrome/sidebar/SpaceEditor'
+import { ProfilePicker, ProfileSwitchConfirm } from '../../chrome/sidebar/ProfilePicker'
 
 const fav = (hue: number) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="hsl(${hue} 35% 52%)"/></svg>`)}`
@@ -99,6 +100,24 @@ export function SidebarSection() {
           <div className="sb-pop" role="group" aria-label="New Space (Private toggle)">
             <input className="sb-input sb-pop-name" defaultValue="Scratch" />
             <PrivateToggle checked={priv} onChange={setPriv} />
+          </div>
+        </div>
+        <div style={box} className="g-sb-static">
+          <div className="sb-pop" role="group" aria-label="Space editor profile picker">
+            <ProfilePicker
+              profiles={[
+                { id: 'personal', name: 'Personal', partition: 'persist:p', color: '#7c6cff', createdAt: 0 },
+                { id: 'school', name: 'School', partition: 'persist:s', color: '#2f9e6f', createdAt: 0 },
+              ]}
+              value="school"
+              onChange={() => {}}
+            />
+            <ProfileSwitchConfirm profileName="School" onConfirm={() => {}} onCancel={() => {}} />
+          </div>
+        </div>
+        <div style={box} className="g-sb-static">
+          <div className="sb-pop" role="group" aria-label="Private Space has no profile">
+            <ProfilePicker profiles={[]} value="" onChange={() => {}} isPrivate />
           </div>
         </div>
       </Group>

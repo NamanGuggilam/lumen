@@ -978,3 +978,28 @@ button.sb-space-name:not(:disabled):hover {
     transform: rotate(360deg);
   }
 }
+
+/* ── profile picker (Space editor) ───────────────────────────────────── */
+.sb-profile-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sb-profile-dot {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: 50%;
+  background: var(--swatch, var(--text-tertiary));
+}
+.sb-profile-note {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+.sb-profile-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
