@@ -44,6 +44,11 @@ import { buildArchiveToast } from './model'
 
 const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 
+/** Symmetric ease for stepped slides (slow start and end). */
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+}
+
 type BoundsAnimation = { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' }
 
 const IDLE_RUNTIME: TabRuntime = {
@@ -290,6 +295,12 @@ export class BrowserWindowController {
       onChange: () => this.broadcastState(),
       onResize: (width) => {
         const { width: W } = this.win.getContentBounds()
+        // Dragging resizes whatever size is showing: Wide changes the Wide share of the window, Mini its width.
+        if (this.edges.view(this.panelSide).visible && this.panelShownSize() === 'wide') {
+          const frac = Math.min(0.8, Math.max(0.3, width / Math.max(1, W)))
+          core.setSettings({ rightPanel: { wideFraction: Math.round(frac * 1000) / 1000 } })
+          return
+        }
         const max = Math.round(W * core.settings.rightPanel.maxFraction)
         this.edges.setWidth(this.panelSide, Math.min(width, max))
         core.setSettings({ rightPanel: { width: this.edges.view(this.panelSide).width } })
@@ -494,6 +505,9 @@ export class BrowserWindowController {
       for (const p of this.extPrompts) this.denyExtensionPrompt(p.requestId)
       this.extPrompts = []
       clearInterval(this.discardTimer)
+    this.cancelPanelStep()
+    if (this.panelHideTimer) clearInterval(this.panelHideTimer)
+    this.panelHideTimer = null
       this.edges.dispose()
       for (const u of this.unsubs) u()
       if (this.peekCloseTimer) clearTimeout(this.peekCloseTimer)
@@ -1133,6 +1147,44 @@ export class BrowserWindowController {
   }
 
   /** Native bounds animation matching the CSS tokens: open = decelerate, close = accelerate. */
+  /** Where the right panel frame is right now (during a stepped slide), and the slide in progress. */
+  private panelPos: Rect | null = null
+  private panelStepTimer: NodeJS.Timeout | null = null
+  private panelStepTo: Rect | null = null
+  private cancelPanelStep(): void {
+    if (this.panelStepTimer) clearInterval(this.panelStepTimer)
+    this.panelStepTimer = null
+    this.panelStepTo = null
+  }
+  /** Stepped slide of the right panel frame + page (plain setBounds each ~16ms; see layoutPanelInner). */
+  private stepPanel(from: Rect, to: Rect, ms: number, curve: 'out' | 'inout'): void {
+    this.cancelPanelStep()
+    const webFor = (r: Rect) => webRectFor(r)
+    if (ms <= 0) {
+      this.panels.slideTo(to, webFor(to))
+      this.panelPos = to
+      return
+    }
+    this.panelStepTo = to
+    const start = performance.now()
+    const step = () => {
+      const target = this.panelStepTo ?? to
+      const t = Math.min(1, (performance.now() - start) / ms)
+      const k = curve === 'out' ? 1 - (1 - t) ** 3 : easeInOut(t)
+      const r = {
+        x: Math.round(from.x + (target.x - from.x) * k),
+        y: Math.round(from.y + (target.y - from.y) * k),
+        width: Math.round(from.width + (target.width - from.width) * k),
+        height: Math.round(from.height + (target.height - from.height) * k),
+      }
+      this.panels.slideTo(r, webFor(r))
+      this.panelPos = r
+      if (t >= 1) this.cancelPanelStep()
+    }
+    this.panelStepTimer = setInterval(step, 16)
+    step()
+  }
+
   /** Right panel slide-out: its own setting (scaled like every motion), so it never snaps shut. */
   private panelCloseMs(): number {
     if (this.reduced()) return 0
@@ -1226,28 +1278,51 @@ export class BrowserWindowController {
       pageAnim = this.motion(order.indexOf(size) > order.indexOf(prevSize))
     this.syncPanelHold(v.visible && size !== 'mini' && !this.panelDismissed)
 
+    // The right panel never uses macOS's native animated setBounds: after one animated move, later plain moves of
+    // that view stopped rendering (blank close slide, blank Now Playing pill; verified with slow-motion captures).
+    // Every slide is stepped here instead (~60 fps of plain moves).
     if (v.visible) {
       if (this.panelHideTimer) {
-        clearTimeout(this.panelHideTimer) // reverse a slide-out in progress
+        clearInterval(this.panelHideTimer) // reverse a slide-out in progress, from where it is
         this.panelHideTimer = null
-        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: this.motion(true) })
+        this.stepPanel(this.panelPos ?? off, frame, openMs(this.core.settings), 'out')
       } else if (!this.panelShown && slide) {
         this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // start just off-screen
-        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: this.motion(true) })
+        this.panelPos = off
+        this.stepPanel(off, frame, openMs(this.core.settings), 'out')
+      } else if (this.panelStepTimer) {
+        this.panelStepTo = frame // a slide in progress: just retarget it
+      } else if (pageAnim && this.panelPos && (this.panelPos.x !== frame.x || this.panelPos.width !== frame.width)) {
+        this.panels.layout({ frame: this.panelPos, web: webRectFor(this.panelPos), visible: true })
+        this.stepPanel(this.panelPos, frame, pageAnim.duration, 'inout')
       } else {
-        this.panels.layout({ frame, web: webRectFor(frame), visible: true, animate: pageAnim })
+        this.panels.layout({ frame, web: webRectFor(frame), visible: true })
+        this.panelPos = frame
       }
       this.panelShown = true
     } else {
       if (this.panelShown && slide && !this.panelHideTimer) {
-        const panelClose = this.panelCloseMs()
-        // ease-in-out: an accelerate-only curve crammed most of the wide panel's travel into the last frames.
-        this.panels.layout({ frame: off, web: webRectFor(off), visible: true, animate: { duration: panelClose, easing: 'ease-in-out' } })
-        this.panelHideTimer = setTimeout(() => {
-          this.panelHideTimer = null
-          this.panelShown = false
-          this.layoutPanel()
-        }, panelClose + 30)
+        // Stepped slide-out (~60 fps of plain moves). macOS does not render a native animated move whose
+        // destination is outside the window: the panel vanished at once (verified with slow-motion captures).
+        this.cancelPanelStep()
+        const panelClose = Math.max(1, this.panelCloseMs())
+        const from = this.panelPos ?? frame
+        const start = performance.now()
+        const step = () => {
+          const t = Math.min(1, (performance.now() - start) / panelClose)
+          const k = easeInOut(t)
+          const r = { ...from, x: Math.round(from.x + (off.x - from.x) * k) }
+          this.panels.slideTo(r, webRectFor(r))
+          this.panelPos = r
+          if (t >= 1 && this.panelHideTimer) {
+            clearInterval(this.panelHideTimer)
+            this.panelHideTimer = null
+            this.panelShown = false
+            this.layoutPanel()
+          }
+        }
+        this.panelHideTimer = setInterval(step, 16)
+        step()
       } else if (!this.panelHideTimer) {
         this.panelShown = false
         this.panelDismissed = false // next reveal opens at the remembered size again

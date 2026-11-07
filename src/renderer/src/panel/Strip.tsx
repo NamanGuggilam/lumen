@@ -112,22 +112,36 @@ export function PanelStrip(p: StripProps) {
   const drag = useRef<{ x: number; w: number } | null>(null)
   const renaming = p.form?.kind === 'rename' ? p.panels.find((d) => d.id === (p.form as { id: ID }).id) : undefined
 
+  // The drag is tracked on the window (screen coordinates): the frame view itself moves and resizes while dragging,
+  // which can drop element pointer capture.
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId)
+    e.preventDefault()
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // best-effort
+    }
+    const id = e.pointerId
     drag.current = { x: e.screenX, w: p.currentWidth ?? window.innerWidth }
-  }
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (d) p.onResize?.(d.w + (d.x - e.screenX)) // handle is on the left edge: dragging left widens
-  }
-  const up = (e: PointerEvent<HTMLDivElement>) => {
-    drag.current = null
-    e.currentTarget.releasePointerCapture(e.pointerId)
+    const move = (ev: globalThis.PointerEvent) => {
+      const d = drag.current
+      if (d && ev.pointerId === id) p.onResize?.(d.w + (d.x - ev.screenX)) // handle is on the left edge: dragging left widens
+    }
+    const up = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== id) return
+      drag.current = null
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
   }
 
   return (
     <div className="pn-frame">
-      <div className="pn-resize no-drag" onPointerDown={down} onPointerMove={move} onPointerUp={up} role="separator" aria-orientation="vertical" />
+      <div className="pn-resize no-drag" onPointerDown={down} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
       <div className="pn-strip" style={{ height: PANEL_STRIP_HEIGHT }}>
         {p.panels.map((d) => (
           <button

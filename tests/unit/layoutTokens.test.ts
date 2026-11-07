@@ -10,3 +10,13 @@ describe('Space rail width', () => {
     expect(Number(m![1])).toBe(SPACE_RAIL_PX)
   })
 })
+
+describe('Right panel grip', () => {
+  it('the CSS token --panel-grip matches PANEL_GRIP_PX', async () => {
+    const { PANEL_GRIP_PX } = await import('../../src/shared/panels')
+    const css = readFileSync('src/renderer/src/styles/tokens.css', 'utf8')
+    const m = /--panel-grip:\s*(\d+)px/.exec(css)
+    expect(m, '--panel-grip missing from tokens.css').not.toBeNull()
+    expect(Number(m![1])).toBe(PANEL_GRIP_PX)
+  })
+})

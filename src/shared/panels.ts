@@ -96,6 +96,8 @@ export function musicUrl(preset: MusicPreset, customUrl: string): string {
 // ── geometry + timing (single source; not hardcoded in components) ─────────
 /** Height of the switcher strip at the top of the panel frame, CSS px. */
 export const PANEL_STRIP_HEIGHT = 40
+/** Resize grip along the panel's inner edge, left uncovered by the page (mirrors --panel-grip in tokens.css). */
+export const PANEL_GRIP_PX = 6
 /** Mirrors settings.rightPanel.width bounds (zod enforces them in main). */
 export const PANEL_WIDTH_MIN = 280
 export const PANEL_WIDTH_MAX = 2400 // hard ceiling; the real cap is settings.rightPanel.maxFraction of the window
@@ -103,7 +105,9 @@ export const PANEL_WIDTH_MAX = 2400 // hard ceiling; the real cap is settings.ri
 /** Where the web view goes inside a panel frame rect (below the strip). Pure helper for the integrator. */
 export function webRectFor(frame: Rect): Rect {
   const h = Math.min(PANEL_STRIP_HEIGHT, frame.height)
-  return { x: frame.x, y: frame.y + h, width: frame.width, height: Math.max(0, frame.height - h) }
+  // The page leaves the grip strip on the panel's inner (left) edge uncovered, so it can be dragged at any height.
+  const g = Math.min(PANEL_GRIP_PX, frame.width)
+  return { x: frame.x + g, y: frame.y + h, width: Math.max(0, frame.width - g), height: Math.max(0, frame.height - h) }
 }
 
 /** Drag-resize cap: a fraction of the window (settings.rightPanel.maxFraction, default 60%). */

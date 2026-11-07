@@ -60,8 +60,16 @@ setUaPolicy({
 // UA string, Sec-CH-UA* headers (incl. Accept-CH high-entropy) and navigator.userAgentData from one place.
 // Lumen's own UI (default + internal partitions) is left alone.
 app.on('web-contents-created', (_e, wc) => {
-  if (isWebSession(wc.session))
+  if (isWebSession(wc.session)) {
     applyChromeIdentity(wc, { userAgent: app.userAgentFallback, hints: chromeHintsPayload, platform: process.platform, acceptLanguage: systemAcceptLanguages() }, (m) => console.warn(m))
+    // Now Playing: Chromium's own "this page is making sound" covers players the media preload can't see.
+    wc.on('audio-state-changed', (e) => {
+      for (const w of windows) {
+        const src = w.mediaSourceFor(wc.id)
+        if (src) return w.media.setAudible(src.source, e.audible, src.title)
+      }
+    })
+  }
 })
 
 process.on('uncaughtException', (err) => console.error('[main] uncaught', err))

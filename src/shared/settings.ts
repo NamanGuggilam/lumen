@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 24
+export const SETTINGS_VERSION = 25
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -80,7 +80,7 @@ export const SettingsSchema = z.object({
     .object({
       /** Moving toward the edge reveals at once; this is the wait when resting there (or after sliding along it). */
       revealDelayMs: z.number().min(0).max(1000).default(40),
-      hideDelayMs: z.number().min(0).max(3000).default(320),
+      hideDelayMs: z.number().min(0).max(3000).default(200),
       /** A revealed sidebar stays open while the pointer is within this many px past its edge. */
       leaveMarginPx: z.number().min(0).max(120).default(32),
       /** Moving toward an edge reveals within this distance (px) of it, and when the pointer flies out through it. */
@@ -350,6 +350,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   // v23 → v24: edges.approachZonePx (default 32) is new: heading for an edge reveals before the thin hot strip,
   // and flying out of the window through it counts. Defaults fill it in.
   23: (s) => ({ ...s, version: 24 }),
+  // v24 → v25 (owner: left sidebar "closes too slowly"): the hide delay's 320ms default becomes 200ms.
+  24: (s) => {
+    const edges = { ...((s.edges as Record<string, unknown>) ?? {}) }
+    if (edges.hideDelayMs === 320) edges.hideDelayMs = 200
+    return { ...s, edges, version: 25 }
+  },
 }
 
 /**

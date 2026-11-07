@@ -64,7 +64,7 @@ describe('v21 migration (sidebar feel)', () => {
   it('slows a too-fast open slide, trims the hide delay default, keeps the close slide', async () => {
     const { loadSettings } = await import('../../src/shared/settings')
     const s = loadSettings({ version: 17, edges: { openMs: 60, closeMs: 60, hideDelayMs: 150 } })
-    expect(s.edges).toMatchObject({ openMs: 220, closeMs: 60, hideDelayMs: 320 })
+    expect(s.edges).toMatchObject({ openMs: 220, closeMs: 60, hideDelayMs: 200 })
     expect(loadSettings({ version: 20, edges: { openMs: 300, hideDelayMs: 500 } }).edges).toMatchObject({ openMs: 300, hideDelayMs: 500 })
   })
 })

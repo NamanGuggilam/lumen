@@ -3,6 +3,7 @@ import {
   MUSIC_PRESETS,
   PANEL_PAYLOAD_SCHEMAS,
   PANEL_STRIP_HEIGHT,
+  PANEL_GRIP_PX,
   clampPanelWidth,
   musicUrl,
   normalizePanelUrl,
@@ -38,10 +39,11 @@ describe('normalizePanelUrl', () => {
 
 describe('geometry + payloads', () => {
   it('web rect sits below the strip', () => {
+    // The page leaves the resize grip uncovered along the panel's inner edge.
     expect(webRectFor({ x: 10, y: 20, width: 360, height: 500 })).toEqual({
-      x: 10,
+      x: 10 + PANEL_GRIP_PX,
       y: 20 + PANEL_STRIP_HEIGHT,
-      width: 360,
+      width: 360 - PANEL_GRIP_PX,
       height: 500 - PANEL_STRIP_HEIGHT,
     })
     expect(webRectFor({ x: 0, y: 0, width: 360, height: 10 }).height).toBe(0)

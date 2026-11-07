@@ -27,6 +27,7 @@ test('pill appears after the panel slides out, with previous / play-pause / next
       return r.end(wav())
     }
     r.setHeader('content-type', 'text/html')
+    if (q.url === '/detached') return r.end('<title>Web Player</title><script>window.player = new Audio("/a.wav"); player.loop = true</script>')
     r.end('<title>Song Page</title><audio id=a src=/a.wav loop></audio>')
   })
   await new Promise<void>((res) => srv.listen(0, '127.0.0.1', res))
@@ -57,5 +58,24 @@ test('pill appears after the panel slides out, with previous / play-pause / next
   // Pause from the pill.
   await pillJs(`document.querySelector('[aria-label="Pause"]').click(); 1`)
   await expect.poll(() => pageJs(`document.getElementById('a').paused`), { timeout: 5000 }).toBe(true)
+  await app.close()
+})
+
+test('a Spotify-style player (an Audio() element not in the page, no media session state) still gets the pill', async () => {
+  test.setTimeout(90_000)
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/detached`
+  const app = await launchLumen({ userData: freshUserData('lumen-pill2-') })
+  const ev = <T>(src: string) => app.evaluate((_e, s) => new Function('w', 'core', `return (${s})(w, core)`)((globalThis as any).__lumen.focused(), (globalThis as any).__lumen.core), src) as Promise<T>
+  const id = await ev<string>(`(w) => { const d = w.panels.add(${JSON.stringify(url)}, 'Web Player'); w.panels.select(d.id); w.testFocused = true; return d.id }`)
+  const W = await ev<number>('w => w.win.getContentBounds().width')
+  await ev(`w => { w.testCursor = { x: ${W - 2}, y: 300 }; w.edges.tick() }`)
+  const pageJs = (code: string) => ev<string>(`async (w) => { const v = w.panels.views.get(${JSON.stringify(id)}); const wc = v && (v.webContents ?? v.view?.webContents ?? v.wc); return wc ? await wc.executeJavaScript(${JSON.stringify(code)}, true) : 'no view' }`)
+  await expect.poll(() => pageJs(`typeof window.player`), { timeout: 15_000 }).toBe('object')
+  expect(await pageJs(`player.play().then(() => 'playing', (e) => 'ERR ' + e.message)`)).toBe('playing')
+  // The preload can't see a detached element; Chromium's audible state fills in.
+  await expect.poll(() => ev<string>('w => w.media.current()?.playbackState ?? "none"'), { timeout: 10_000 }).toBe('playing')
+  await ev('w => w.onPageMouseDown()')
+  await ev(`w => { w.testCursor = { x: 300, y: 300 }; w.edges.tick() }`)
+  await expect.poll(() => ev<boolean>('w => !!w.panels.pillView?.view.getVisible()'), { timeout: 8000 }).toBe(true)
   await app.close()
 })

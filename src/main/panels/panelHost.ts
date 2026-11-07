@@ -354,6 +354,15 @@ export class PanelHost {
     this.pushState()
   }
 
+  /** One frame of a stepped slide: move the frame and the active page only (no state push, no visibility churn). */
+  slideTo(frame: Rect, web: Rect): void {
+    if (this.mode !== 'frame') return
+    this.webRect = web
+    this.frame?.setBounds(frame)
+    const v = this.active ? this.views.get(this.active) : undefined
+    if (v && this.visible && this.form === null) v.setBounds(web)
+  }
+
   /** Right panel hidden: the frame view shrinks to the pill (or hides). Web views keep running. */
   layoutPill(l: { frame: Rect; visible: boolean }): void {
     this.mode = 'pill'

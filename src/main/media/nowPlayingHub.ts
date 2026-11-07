@@ -50,6 +50,13 @@ const keyOf = (s: MediaSource) => `${s.kind}:${s.id}`
  */
 export class NowPlayingHub {
   private readonly entries = new Map<string, Entry>()
+  /**
+   * Views Chromium says are making sound. Some players (Spotify web) play through an <audio> element that isn't in
+   * the DOM and never set mediaSession.playbackState, so the preload sees nothing playing; audibility fills that in.
+   */
+  private readonly audible = new Map<string, { source: MediaSource; title: string }>()
+  /** The page's own last report per view, before the audible fill-in. */
+  private readonly reported = new Map<string, NowPlaying>()
   private seq = 0
   private last: NowPlaying | null = null
   private readonly listeners = new Set<(np: NowPlaying | null) => void>()
@@ -62,10 +69,10 @@ export class NowPlayingHub {
     const key = keyOf(source)
     const title = r.title || fallbackTitle.trim().slice(0, MEDIA_LIMITS.text)
 
-    // Nothing playing, nothing to show.
+    // Nothing playing, nothing to show (unless it is audibly playing; see `audible`).
     if (r.playbackState === 'none' && !r.title) {
-      this.entries.delete(key)
-      this.emit()
+      this.reported.delete(key)
+      this.apply(key)
       return true
     }
 
@@ -77,18 +84,43 @@ export class NowPlayingHub {
       ...(r.album ? { album: r.album } : {}),
       ...(r.artworkUrl ? { artworkUrl: r.artworkUrl } : {}),
     }
+    this.reported.set(key, np)
+    this.apply(key)
+    return true
+  }
+
+  /** Chromium's audible state for a view (webContents 'audio-state-changed'). */
+  setAudible(source: MediaSource, audible: boolean, fallbackTitle = ''): void {
+    const key = keyOf(source)
+    if (audible) this.audible.set(key, { source: { kind: source.kind, id: source.id }, title: fallbackTitle.trim().slice(0, MEDIA_LIMITS.text) })
+    else if (!this.audible.delete(key)) return
+    this.apply(key)
+  }
+
+  /** Merge the page's report with audibility into the entry for `key`. */
+  private apply(key: string): void {
+    const rep = this.reported.get(key)
+    const aud = this.audible.get(key)
+    let np: NowPlaying | null = rep ?? null
+    if (aud) np = rep ? { ...rep, playbackState: 'playing' } : { source: aud.source, title: aud.title || 'Playing', playbackState: 'playing' }
+    if (!np) {
+      if (this.entries.delete(key)) this.emit()
+      return
+    }
     const prev = this.entries.get(key)
     const wasPlaying = prev?.np.playbackState === 'playing'
     const isPlaying = np.playbackState === 'playing'
     const touched = !prev || wasPlaying !== isPlaying ? ++this.seq : prev.touched
     this.entries.set(key, { np, touched })
     this.emit()
-    return true
   }
 
   /** The view closed (or navigated away). */
   remove(source: MediaSource): void {
-    if (this.entries.delete(keyOf(source))) this.emit()
+    const key = keyOf(source)
+    this.reported.delete(key)
+    this.audible.delete(key)
+    if (this.entries.delete(key)) this.emit()
   }
 
   removeWhere(pred: (s: MediaSource) => boolean): void {
@@ -96,6 +128,8 @@ export class NowPlayingHub {
     for (const [k, e] of this.entries) {
       if (pred(e.np.source)) {
         this.entries.delete(k)
+        this.reported.delete(k)
+        this.audible.delete(k)
         changed = true
       }
     }

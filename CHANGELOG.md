@@ -1,5 +1,13 @@
 # Changelog
 
+## Spotify pill, real right-panel close slide, drag-resize the right panel, quicker left close (2026-11-07)
+
+- **Spotify gets the Now Playing pill:** players that play through an `Audio()` element not in the page and never set the media session state (Spotify web) looked silent to the preload. Chromium's audible state (`audio-state-changed`) now fills in "playing" (`NowPlayingHub.setAudible`).
+- **The right panel's close slide is real now:** captures showed that after the first native animated `setBounds`, later moves of the panel view stopped rendering (blank close, blank pill). The right panel never uses the native animation any more; open, close and size changes are stepped (~60 fps of plain moves). Verified with slow-motion mid-slide captures.
+- **Drag to resize the right panel:** the grip runs the full height of the panel's inner edge (the page no longer covers it; `PANEL_GRIP_PX` / `--panel-grip`), the drag is tracked on the window, and it resizes whatever size is showing (Mini width or the Wide share).
+- **Left sidebar closes sooner:** hide delay 320 → 200 ms (settings v25, old default only).
+- Tests: stepped close + grip drag (`panelClose.spec.ts`), Spotify-style detached player pill (`nowPlayingPill.spec.ts`), audible fill-in unit tests.
+
 ## Sidebar detects "heading for the edge" sooner (2026-11-07)
 
 - The reveal used to wait until the pointer was inside a ~10px strip at the edge. A quick move left often crosses that strip between two mouse events, and when the window doesn't touch the screen edge the pointer flies straight out of the window, so nothing opened until you came back and hovered.
