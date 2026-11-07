@@ -14,6 +14,7 @@ import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
 import { addPane, edgeDropTarget, paneRects, removePane, resize as resizeSplit, sanitize, swap as swapSplit, EDGE_FRACTION } from './split/layout'
 import { selectTabsToSuspend } from './views/suspend'
+import { notifyTabsSynced } from './extensions/tabHook'
 import { controlMedia } from './media/nextTrack'
 import { NowPlayingHub } from './media/nowPlayingHub'
 import { webContentsTarget } from './media/webContentsTarget'
@@ -617,6 +618,32 @@ export class BrowserWindowController {
     this.syncToast()
     this.syncPermission()
     this.broadcastState()
+    notifyTabsSynced(this)
+  }
+
+  /** Extensions (chrome.tabs.create with active:false): make sure a background tab has a live view. */
+  ensureLiveTab(id: ID): LiveTab | undefined {
+    const tab = this.core.model.getTab(id)
+    const space = tab && this.core.model.getSpace(tab.spaceId)
+    if (!tab || !space) return undefined
+    if (!this.views.isLive(id)) {
+      getSession(space.partition)
+      this.livePartition.set(id, space.partition)
+      this.runtime.set(id, { ...IDLE_RUNTIME, live: true })
+      this.views.ensureLive(tab, space.partition)
+    }
+    return this.views.get(id)
+  }
+
+  /** Extension list push: chrome, overlay and any open internal page (Settings). */
+  pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
+    if (this.win.isDestroyed()) return
+    this.send(this.chrome, 'extensions:update', payload)
+    this.send(this.overlay, 'extensions:update', payload)
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      if (lt?.internal && !lt.wc.isDestroyed()) lt.wc.send('extensions:update', payload)
+    }
   }
 
   // ── toasts: a small passive overlay, bottom-centre of the page card ───────

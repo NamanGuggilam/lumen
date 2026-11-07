@@ -15,6 +15,9 @@ import { PermissionManager } from './privacy/permissionManager'
 import { originOf } from '../shared/permissions'
 import { getSession, getUaPolicy, isWebSession, refreshRequestHeaders, setPermissionManager, setSessionHooks, setUaPolicy } from './sessions'
 import { AppCore } from './core'
+import { ExtensionsService } from './extensions/service'
+import { ExtensionsRepo } from './extensions/repo'
+import { setExtensionsApi } from './extensions/api'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
 import { ShortcutDispatcher } from './shortcuts'
@@ -243,8 +246,18 @@ void app.whenReady().then(async () => {
     suggest: (query) => suggestions.suggest(query),
   }, downloadHandlers(downloads))
   if (process.env.LUMEN_GALLERY) return openGallery()
-  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker, downloads }
+  // Chrome extensions (Phase 7): per-profile instances, loaded only into profile sessions.
+  const extensions = new ExtensionsService({
+    repo: new ExtensionsRepo(core.db.raw),
+    root: join(app.getPath('userData'), 'extensions'),
+    core,
+    sessionFor: (partition) => getSession(partition),
+    windows: () => windows,
+  })
+  setExtensionsApi(extensions)
+  if (process.env.LUMEN_TEST) (globalThis as Record<string, unknown>).__lumen = { windows, focused, core, blocker, downloads, extensions }
   createWindow()
+  extensions.start({ updates: !process.env.LUMEN_TEST })
   // First run (or "Show again"): a calm welcome page in its own tab. Tests skip it unless LUMEN_ONBOARDING=1.
   if (!core.settings.startup.onboardingDone && (!process.env.LUMEN_TEST || process.env.LUMEN_ONBOARDING === '1')) {
     if (!core.model.tabs.some((t) => t.url === WELCOME_URL)) core.model.createTab({ url: WELCOME_URL })

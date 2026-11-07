@@ -28,6 +28,11 @@ export interface ExtensionInfo {
   action: ExtensionAction | null
   /** Set when Lumen refuses to run it (e.g. needs chrome.proxy). */
   blockedReason?: string
+  /**
+   * Set when allowPrivate is on: Electron cannot load extensions into private (temporary) Spaces, so the
+   * switch is remembered but has no effect. The UI shows this text instead of pretending it works.
+   */
+  privateNote?: string
 }
 
 export interface InstallPreview {
@@ -41,6 +46,16 @@ export interface InstallPreview {
 }
 
 export const MAX_PINNED_EXTENSIONS = 3
+
+/** Behaviour values for the extensions service (main). */
+export const EXTENSIONS_PUSH_MS = 120
+export const EXTENSIONS_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000
+/** A dropped download is retried this many times before an install fails. */
+export const EXTENSION_DOWNLOAD_RETRIES = 1
+
+/** Shown while "run in private Spaces" is on: Electron has no extension support in temporary sessions. */
+export const PRIVATE_UNSUPPORTED_MESSAGE =
+  "Lumen can't run extensions in private Spaces yet (the browser engine doesn't allow it there), so this setting has no effect."
 
 /** Friendly refusal for extensions that need chrome.proxy (a stub in Electron: would fake "connected"). */
 export const PROXY_BLOCKED_MESSAGE =

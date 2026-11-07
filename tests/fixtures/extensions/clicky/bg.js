@@ -1,0 +1,1 @@
+chrome.action.onClicked.addListener((tab) => { chrome.action.setBadgeText({ text: 'ok' }); chrome.action.setBadgeBackgroundColor({ color: '#ff0000' }); chrome.storage.local.set({ clicked: tab && tab.url }) })

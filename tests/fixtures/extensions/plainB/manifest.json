@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Lumen Fixture plainB",
+  "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArEepC74B7RHusJEsF2LMGvqgNfTmKHdTn0PVbIN69AUanw4FF2zQB6JxLkSJzzWIOdodilOG3UEQvUEFLbltXiHIAdMVJ7HVb7uFaoHBucJWz8uc4mppr6ahcjNFPeHAHia/Z55zxbA/nBSsARCvxRuUz3Q237AaZc4o4bmhMDFF7zN/Wiw2yV0SGSkUNkBFXN3l0sqpyOjU9tCJ1uKqHo8BkoIS5bB+rP+aa7OwtUY/UvkanSoTSAPBTJ07l5sCSNKGAZ6K/UcVMAA1kV+bMc1Lu1fkywSVvOc+jZM3htiqksDQ1c1Bev8sKBcd6eHRd155L3Iz1zyY7iqj5V9nQQIDAQAB",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "plainB"
+  },
+  "background": {
+    "service_worker": "bg.js"
+  }
+}
