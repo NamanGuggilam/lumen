@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promis
 import { dirname, join } from 'node:path'
 import type { Session } from 'electron'
 import { ElectronBlocker, Request, adsAndTrackingLists, type Fetch } from '@ghostery/adblocker-electron'
+import { PageBlockCounter } from './siteInfo'
 import { hostMatchesException, hostOfUrl, normalizeExceptions } from './hosts'
 
 export interface BlockerStatus {
@@ -53,6 +54,7 @@ export class ContentBlocker {
   private enabled = true
   private exceptions = new Set<string>()
   private blockedTotal = 0
+  private readonly pages = new PageBlockCounter()
   private error: string | undefined
   private timer: NodeJS.Timeout | null = null
   private loading: Promise<void> | null = null
@@ -152,6 +154,16 @@ export class ContentBlocker {
     this.exceptions = new Set(normalizeExceptions(hosts))
   }
 
+  /** Requests blocked on the page currently loaded in a webContents (resets on each new main-frame load). */
+  blockedOnPage(webContentsId: number): number {
+    return this.pages.get(webContentsId)
+  }
+
+  private count(d: RequestDetails): void {
+    this.blockedTotal++
+    if (d.webContentsId !== undefined) this.pages.increment(d.webContentsId)
+  }
+
   status(): BlockerStatus {
     const s: BlockerStatus = { enabled: this.enabled, ready: this.engine !== null, blockedTotal: this.blockedTotal }
     if (this.error) s.error = this.engine ? `Using cached lists; last refresh failed: ${this.error}` : this.error
@@ -189,8 +201,11 @@ export class ContentBlocker {
   /** Decides block / redirect / pass for one request. Exposed for tests. */
   decide(d: RequestDetails): Verdict {
     const engine = this.engine
+    if (d.resourceType === 'mainFrame') {
+      if (d.webContentsId !== undefined) this.pages.reset(d.webContentsId) // a new page starts at zero
+      return {}
+    }
     if (!this.enabled || !engine) return {}
-    if (d.resourceType === 'mainFrame') return {}
     const pages = this.pageUrls(d)
     if (this.exceptions.size > 0) {
       for (const u of pages) if (hostMatchesException(hostOfUrl(u), this.exceptions)) return {}
@@ -208,11 +223,11 @@ export class ContentBlocker {
       if (engine.config.guessRequestTypeFromUrl && request.type === 'other') request.guessTypeOfRequest()
       const { redirect, match } = engine.match(request)
       if (redirect) {
-        this.blockedTotal++
+        this.count(d)
         return { redirectURL: redirect.dataUrl }
       }
       if (match) {
-        this.blockedTotal++
+        this.count(d)
         return { cancel: true }
       }
     } catch {

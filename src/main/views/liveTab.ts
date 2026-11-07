@@ -11,8 +11,9 @@ const RENDERER_URL = process.env['ELECTRON_RENDERER_URL']
 function loadInternalPage(wc: Electron.WebContents, url: string): void {
   const page = url.replace(/^lumen:\/\//i, '').split(/[/?#]/)[0] || 'settings'
   const name = page === 'settings' ? 'settings' : 'settings' // only Settings exists today
-  if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html`).catch(() => {})
-  else void wc.loadFile(join(__dirname, `../renderer/${name}.html`)).catch(() => {})
+  const hash = /^[a-z]+$/i.test(url.split('#')[1] ?? '') ? url.split('#')[1]! : '' // lumen://settings#privacy
+  if (RENDERER_URL) void wc.loadURL(`${RENDERER_URL}/${name}.html${hash ? `#${hash}` : ''}`).catch(() => {})
+  else void wc.loadFile(join(__dirname, `../renderer/${name}.html`), hash ? { hash } : undefined).catch(() => {})
 }
 import { WebContentsView, type WebContents } from 'electron'
 import type { ID, Tab, TabRuntime } from '../../shared/model'

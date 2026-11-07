@@ -170,9 +170,10 @@ export class BrowserWindowController {
       },
       onVisit: (id, url) => {
         const typed = this.typedNav.delete(id)
+        if (core.isPrivateTab(id)) return // private Spaces never write history
         core.recordVisit(url, core.model.getTab(id)?.title ?? '', typed)
       },
-      onTitle: (_id, url, title) => core.updateHistoryTitle(url, title),
+      onTitle: (id, url, title) => !core.isPrivateTab(id) && core.updateHistoryTitle(url, title),
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
         core.model.createTab({ spaceId: opener?.spaceId, url, activate: disposition !== 'background-tab' })
@@ -1239,11 +1240,18 @@ export class BrowserWindowController {
   }
 
   /** ⌘, / gear: focus the Settings tab if one is open anywhere, else open it in the current Space. */
-  openSettings(): void {
+  openSettings(section?: string): void {
     const m = this.core.model
+    const url = section ? `${SETTINGS_URL}#${section}` : SETTINGS_URL
     const existing = m.tabs.find((t) => isInternalUrl(t.url))
-    if (existing) return m.activateTab(existing.id)
-    m.createTab({ url: SETTINGS_URL })
+    if (existing) {
+      if (section) {
+        m.updateTabMeta(existing.id, { url })
+        void this.views.get(existing.id)?.wc.executeJavaScript(`location.hash = ${JSON.stringify(section)}`).catch(() => {})
+      }
+      return m.activateTab(existing.id)
+    }
+    m.createTab({ url })
   }
 
   navigate(input: string, opts: { newTab?: boolean; tabId?: ID } = {}): void {

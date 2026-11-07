@@ -11,6 +11,7 @@ import { EdgeSection } from './sections/EdgeSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
 import { PeekSection } from './sections/PeekSection'
+import { SiteInfoSection } from './sections/SiteInfoSection'
 import { SnoozeSection } from './sections/SnoozeSection'
 import { SettingsSection } from './sections/SettingsSection'
 import { SidebarSection } from './sections/SidebarSection'
@@ -152,6 +153,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Peek (link preview)">
         <PeekSection />
+      </Section>
+
+      <Section title="Site info (ad blocking)">
+        <SiteInfoSection />
       </Section>
 
       <Section title="Snooze">

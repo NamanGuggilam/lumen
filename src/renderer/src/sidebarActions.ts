@@ -53,6 +53,7 @@ export function useSidebarActions(): SidebarActions {
       forward: () => api.invoke('tab:forward', {}),
       reload: () => api.invoke('tab:reload', {}),
       stop: () => api.invoke('tab:stop', {}),
+      openSiteInfo: () => api.invoke('siteinfo:open'),
       setSidebarWidth: (width) => api.invoke('layout:setSidebar', { width }),
       windowControl: (action) => api.invoke('window:control', { action }),
       openSettings: () => api.invoke('settings:open'),

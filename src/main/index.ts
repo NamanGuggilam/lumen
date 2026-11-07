@@ -112,6 +112,11 @@ void app.whenReady().then(async () => {
     }),
   })
   core.launch()
+  // A deleted private Space takes its cookies, storage and cache with it (the partition is in-memory anyway).
+  core.onPrivateSpaceRemoved((partition) => {
+    const s = getSession(partition)
+    void Promise.all([s.clearStorageData(), s.clearCache(), s.clearAuthCache()]).then(() => s.closeAllConnections())
+  })
 
   // ⌘T palette: one app-wide index (tabs in every Space, top 10k history, archive, actions), pushed to
   // every window's overlay when it changes; the overlay ranks locally on each keystroke.
@@ -144,6 +149,7 @@ void app.whenReady().then(async () => {
 
   registerIpc(core, (sender) => [...windows].find((w) => w.isUiSender(sender)) ?? null, () => windows, {
     adblockStatus: () => blocker!.status(),
+    blockedOnPage: (id) => blocker?.blockedOnPage(id) ?? 0,
     // Every Lumen session: all Spaces (incl. Inbox, not-yet-opened ones), private Spaces, panels.
     clearData: (opts) =>
       clearBrowsingData(opts, {
