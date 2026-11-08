@@ -29,10 +29,11 @@ const host = <T>(fn: string) =>
 
 test('default Music panel is created, selectable and survives hide/show', async () => {
   test.skip(!wired, 'PanelHost is not wired into the window yet')
-  expect(await host<string[]>('p => p.list().map(d => d.kind)')).toEqual(['music'])
+  // Music, then the built-in Claude panel (never saved with the user's panels).
+  expect(await host<string[]>(`p => p.list().map(d => d.builtin ? d.id : d.kind)`)).toEqual(['music', 'claude'])
   await host<void>('p => p.setVisible(true)')
   await host<void>('p => p.setVisible(false)')
-  expect(await host<number>('p => p.list().length')).toBe(1)
+  expect(await host<number>('p => p.list().length')).toBe(2)
 })
 
 test('adding a site creates a second, active panel', async () => {

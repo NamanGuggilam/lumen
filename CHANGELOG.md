@@ -1,5 +1,11 @@
 # Changelog
 
+## Right panel: page Notes and Claude (2026-11-07)
+
+- **Notes** (built-in panel, after your panels): a scratchpad for the page you're on, saved as you type (one note per page: origin + path + meaningful query; tracking params and #fragments ignored), then "Other notes" (click opens the page, x deletes). Off in Incognito. DB migration 12 (`page_notes`). `src/shared/notes.ts`, `src/renderer/src/panel/Notes.tsx`.
+- **Claude** (built-in web panel: claude.ai in the Personal profile, so its sign-ins apply; never saved with your panels; your own panels are added before it). **Ask Claude About This Page** (⇧⌘K, palette, or the button in the panel strip when Claude is showing) puts the page's text, or just your selection, into Claude's message box (a paste, so long pages become an attachment), ready for your question. Your clipboard is put back afterwards. Tests use a local stand-in page (`LUMEN_TEST_CLAUDE_URL`) and never load claude.ai.
+- Tests: `notes.test.ts`, e2e `notesClaude.spec.ts`; `panels.spec.ts` updated for the Claude panel.
+
 ## Built-in passwords (no extension or other browser needed) (2026-11-07)
 
 - **Store:** logins table (DB migration 11: `logins`, `login_never`), passwords encrypted with the macOS Keychain via safeStorage; one store for every profile. `src/main/passwords/store.ts`.

@@ -269,6 +269,22 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Page notes (right panel → Notes): one note per page (`key` = shared/notes.ts noteKey).
+    version: 12,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE page_notes (
+          key TEXT PRIMARY KEY,
+          url TEXT NOT NULL,
+          title TEXT NOT NULL,
+          text TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_page_notes_updated ON page_notes(updated_at);
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

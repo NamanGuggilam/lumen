@@ -6,6 +6,7 @@
  * The two media channels are NOT part of browserAPI: they are raw
  * `ipcRenderer.send` / `webContents.send` between the media preload and main.
  */
+import { NOTE_MAX_CHARS, type NotesUiState } from './notes'
 import { z } from 'zod'
 import type { Rect } from './ipc'
 import type { ID, MusicPreset, NowPlaying, PanelDef } from './model'
@@ -187,6 +188,8 @@ export interface PanelUiState {
   nowPlaying: NowPlaying | null
   /** The Read Later list (drawn when the Read Later panel is active). */
   readLater: ReadLaterItem[]
+  /** The Notes panel: the current page's note and the other notes. */
+  notes: NotesUiState | null
 }
 
 export type PillAction = 'toggle' | 'next' | 'previous' | 'reveal'
@@ -210,6 +213,12 @@ export interface PanelInvokeMap {
   /** Read Later: open a saved page in a new tab (current Space) / remove it from the list. */
   'panel:readLaterOpen': [{ id: ID }, void]
   'panel:readLaterRemove': [{ id: ID }, void]
+  /** Notes: save the current page's note (empty deletes) / open a noted page in a new tab / delete a note. */
+  'panel:noteSave': [{ key: string; text: string }, void]
+  'panel:noteOpen': [{ key: string }, void]
+  'panel:noteDelete': [{ key: string }, void]
+  /** Claude panel: put the current page (or its selection) into Claude's message box. */
+  'panel:claudeSendPage': [void, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -237,6 +246,10 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:setSize': z.object({ size: z.enum(['mini', 'wide', 'full']) }),
   'panel:readLaterOpen': z.object({ id }),
   'panel:readLaterRemove': z.object({ id }),
+  'panel:noteSave': z.object({ key: z.string().max(4096), text: z.string().max(NOTE_MAX_CHARS) }),
+  'panel:noteOpen': z.object({ key: z.string().max(4096) }),
+  'panel:noteDelete': z.object({ key: z.string().max(4096) }),
+  'panel:claudeSendPage': z.undefined(),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

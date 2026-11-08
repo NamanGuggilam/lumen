@@ -1,3 +1,4 @@
+import { NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type PageNote } from '../shared/notes'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
@@ -504,6 +505,37 @@ export class AppCore {
   onReadLater(l: () => void): () => void {
     this.readLaterListeners.add(l)
     return () => this.readLaterListeners.delete(l)
+  }
+
+  // ── Page notes (right panel → Notes) ──────────────────────────────────────
+  private readonly notesListeners = new Set<() => void>()
+  note(key: string): PageNote | null {
+    const r = this.db.raw.prepare('SELECT key, url, title, text, updated_at FROM page_notes WHERE key = ?').get(key) as { key: string; url: string; title: string; text: string; updated_at: number } | undefined
+    return r ? { key: r.key, url: r.url, title: r.title, text: r.text, updatedAt: r.updated_at } : null
+  }
+  recentNotes(limit = NOTES_RECENT_LIMIT): PageNote[] {
+    return (this.db.raw.prepare('SELECT key, url, title, text, updated_at FROM page_notes ORDER BY updated_at DESC LIMIT ?').all(limit) as { key: string; url: string; title: string; text: string; updated_at: number }[]).map((r) => ({ key: r.key, url: r.url, title: r.title, text: r.text, updatedAt: r.updated_at }))
+  }
+  /** Save (empty text deletes). The key must be the page's own noteKey. */
+  saveNote(page: { url: string; title: string }, text: string): boolean {
+    const key = noteKey(page.url)
+    if (!key) return false
+    const body = text.slice(0, NOTE_MAX_CHARS)
+    if (!body.trim()) this.db.raw.prepare('DELETE FROM page_notes WHERE key = ?').run(key)
+    else
+      this.db.raw
+        .prepare('INSERT INTO page_notes (key, url, title, text, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET url = excluded.url, title = excluded.title, text = excluded.text, updated_at = excluded.updated_at')
+        .run(key, page.url, page.title.slice(0, 300) || page.url, body, Date.now())
+    for (const l of this.notesListeners) l()
+    return true
+  }
+  deleteNote(key: string): void {
+    this.db.raw.prepare('DELETE FROM page_notes WHERE key = ?').run(key)
+    for (const l of this.notesListeners) l()
+  }
+  onNotes(l: () => void): () => void {
+    this.notesListeners.add(l)
+    return () => this.notesListeners.delete(l)
   }
 
   onHistory(l: () => void): () => void {

@@ -6,6 +6,7 @@ import type { NowPlaying, PanelDef } from '../../../../shared/model'
 import { NowPlayingPill } from '../../panel/Pill'
 import { PanelStrip } from '../../panel/Strip'
 import { ReadLaterList } from '../../panel/ReadLater'
+import { NotesPanel } from '../../panel/Notes'
 import '../../panel/panel.css'
 
 const noop = () => {}
@@ -71,6 +72,23 @@ export function PanelSection() {
         </div>
         <div style={{ position: 'relative', width: 360, height: 140 }}>
           <ReadLaterList hint="⇧⌘D" items={[]} onOpen={noop} onRemove={noop} />
+        </div>
+      </div>
+      <h2 className="caps">Notes (built-in panel)</h2>
+      <div className="g-line">
+        <div style={{ position: 'relative', width: 360, height: 420 }}>
+          <NotesPanel
+            state={{
+              current: { key: 'k', url: 'https://arxiv.org/abs/2401.00001', title: 'ISCO of Kerr-Newman black holes', text: 'ISCO shrinks as spin grows.\nCheck eq. 14 for the charged case.', private: false },
+              recent: [{ key: 'e', url: 'https://www.quantamagazine.org/er-epr', title: 'Wormholes and entanglement (ER = EPR)', preview: 'Compare with Maldacena-Susskind', updatedAt: 0 }],
+            }}
+            onSave={noop}
+            onOpen={noop}
+            onDelete={noop}
+          />
+        </div>
+        <div style={{ position: 'relative', width: 360, height: 140 }}>
+          <NotesPanel state={{ current: { key: 'p', url: 'https://example.com', title: 'Private page', text: '', private: true }, recent: [] }} onSave={noop} onOpen={noop} onDelete={noop} />
         </div>
       </div>
       <h2 className="caps">Now Playing pill</h2>

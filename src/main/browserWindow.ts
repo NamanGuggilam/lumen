@@ -1,6 +1,31 @@
+import { CLAUDE_PAGE_MAX_CHARS, CLAUDE_PANEL_ID, CLAUDE_URL, noteKey, notePreview, type NotesUiState } from '../shared/notes'
+/** A copy of the clipboard that can be written back (items from read() can't be written directly). */
+async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
+  try {
+    const items = await clipboard.read()
+    return await Promise.all(
+      items.map(async (it) => {
+        const parts: Record<string, Blob | string> = {}
+        for (const t of it.types) {
+          const v = await it.getType(t).catch(() => null)
+          if (v instanceof Blob || typeof v === 'string') parts[t] = v
+        }
+        return new ClipboardItem(parts)
+      }),
+    )
+  } catch {
+    return null
+  }
+}
+/** Isolated world Lumen uses to read a page's text (never the page's own world). */
+const LUMEN_READ_WORLD = 1002
+/** Waiting for claude.ai's message box: tries × interval. */
+const CLAUDE_BOX_WAIT_TRIES = 40
+const CLAUDE_BOX_WAIT_MS = 250
+const CLAUDE_CLIPBOARD_RESTORE_MS = 1000
 import { AutofillController, type AutofillCard } from './passwords/autofillController'
 import { PW_FILL_CHANNEL, type PwFieldMsg, type PwSubmitMsg } from '../shared/passwordChannels'
-import { app, BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { app, BaseWindow, clipboard, ClipboardItem, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs'
 import type { CommandId } from '../shared/commands'
@@ -330,6 +355,18 @@ export class BrowserWindowController {
         if (item) core.model.createTab({ url: item.url })
       },
       onReadLaterRemove: (id) => core.removeReadLater(id),
+      getNotes: () => this.notesState(),
+      onNoteSave: (key, text) => {
+        const page = this.notePages.get(key)
+        if (page && !page.private) core.saveNote(page, text)
+      },
+      onNoteOpen: (key) => {
+        const n = core.note(key)
+        if (n) core.model.createTab({ url: n.url })
+      },
+      onNoteDelete: (key) => core.deleteNote(key),
+      claudePanel: { url: (process.env.LUMEN_TEST && process.env.LUMEN_TEST_CLAUDE_URL) || CLAUDE_URL },
+      onClaudeSendPage: () => void this.sendPageToClaude(),
       onReveal: (source) => {
         if (source.kind === 'tab') core.model.activateTab(source.id)
         else if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
@@ -407,6 +444,7 @@ export class BrowserWindowController {
 
     this.unsubs.push(core.onChange(() => this.sync()))
     this.unsubs.push(core.onReadLater(() => this.panels.readLaterChanged()))
+    this.unsubs.push(core.onNotes(() => this.panels.notesChanged()))
     this.unsubs.push(
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
@@ -943,6 +981,11 @@ export class BrowserWindowController {
 
   private syncOnce(): void {
     const model = this.core.model
+    const pageKey = `${model.activeTabId}|${this.activeTab()?.url ?? ''}|${this.activeTab()?.title ?? ''}`
+    if (pageKey !== this.lastNotesPage) {
+      this.lastNotesPage = pageKey
+      this.panels.notesChanged()
+    }
     if (this.autofill.showing) this.autofill.tabChanged(model.activeTabId)
     for (const id of this.views.liveIds()) {
       const tab = model.getTab(id)
@@ -999,6 +1042,83 @@ export class BrowserWindowController {
   /** Extension list push: chrome, overlay and any open internal page (Settings). */
   pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
     this.pushExtensionsUpdate(payload)
+  }
+
+  // ── right panel: page notes and Claude ─────────────────────────────────────
+
+  private lastNotesPage = ''
+  /** Pages the Notes panel has shown (key → page), so a late save lands on the page it was typed for. */
+  private readonly notePages = new Map<string, { url: string; title: string; private: boolean }>()
+
+  notesState(): NotesUiState {
+    const tab = this.activeTab()
+    const key = tab ? noteKey(tab.url) : null
+    let current: NotesUiState['current'] = null
+    if (tab && key) {
+      const priv = this.core.isPrivateTab(tab.id)
+      const title = tab.customTitle ?? tab.title ?? tab.url
+      this.notePages.set(key, { url: tab.url, title, private: priv })
+      if (this.notePages.size > 200) this.notePages.delete(this.notePages.keys().next().value!)
+      current = { key, url: tab.url, title, text: priv ? '' : (this.core.note(key)?.text ?? ''), private: priv }
+    }
+    const recent = this.core
+      .recentNotes()
+      .filter((n) => n.key !== key)
+      .map((n) => ({ key: n.key, url: n.url, title: n.title, preview: notePreview(n.text), updatedAt: n.updatedAt }))
+    return { current, recent }
+  }
+
+  /**
+   * "Ask Claude about this page": the page's text (or just your selection) goes into Claude's message box in the
+   * right panel, ready for your question. Uses the clipboard for one paste and puts your previous text back.
+   */
+  async sendPageToClaude(): Promise<void> {
+    const lt = this.activeLive()
+    const toast = (text: string) => this.core.pushToast({ id: 'claude', kind: 'info', text, archivedIds: [] })
+    if (!lt || lt.wc.isDestroyed() || !/^https?:/i.test(lt.wc.getURL())) return toast('Open a web page first')
+    let page: { title: string; url: string; text: string; selection: boolean }
+    try {
+      page = await lt.wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [
+        {
+          code: `(() => { const sel = String(getSelection() || '').trim(); const t = sel || (document.body ? document.body.innerText : ''); return { title: document.title, url: location.href, text: t.slice(0, ${CLAUDE_PAGE_MAX_CHARS}), selection: !!sel } })()`,
+        },
+      ])
+    } catch {
+      return toast('Could not read this page')
+    }
+    const head = page.selection ? `From "${page.title}" (${page.url}):` : `Here is a page I'm reading: "${page.title}" (${page.url})`
+    const message = `${head}
+
+${page.text.trim() || '(The page has no readable text; it may be a PDF or an image.)'}
+
+`
+    this.panels.select(CLAUDE_PANEL_ID)
+    if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
+    // Wait for claude.ai's message box (the panel may be loading for the first time).
+    const findBox = `(() => { const el = document.querySelector('div[contenteditable="true"]'); if (!el) return false; el.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true })()`
+    let wc: Electron.WebContents | undefined
+    for (let i = 0; i < CLAUDE_BOX_WAIT_TRIES; i++) {
+      const id = this.panels.webContentsIdOf(CLAUDE_PANEL_ID)
+      wc = id === null ? undefined : webContents.fromId(id)
+      if (wc && !wc.isDestroyed() && !wc.isLoading()) {
+        wc.focus()
+        const ok = await wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code: findBox }]).catch(() => false)
+        if (ok) break
+      }
+      wc = undefined
+      await new Promise((r) => setTimeout(r, CLAUDE_BOX_WAIT_MS))
+    }
+    if (!wc) {
+      await clipboard.writeText(message)
+      return toast('Copied the page. Sign in to Claude in the right panel, then paste it')
+    }
+    const before = await snapshotClipboard()
+    await clipboard.writeText(message)
+    wc.paste()
+    // Put back whatever you had copied.
+    setTimeout(() => {
+      if (before) void clipboard.write(before).catch(() => {})
+    }, CLAUDE_CLIPBOARD_RESTORE_MS)
   }
 
   // ── built-in passwords: account picker / save card (passive overlay, never steals typing) ──
@@ -2171,6 +2291,8 @@ export class BrowserWindowController {
         return
       case 'tab.incognito':
         return this.openIncognito()
+      case 'page.askClaude':
+        return void this.sendPageToClaude()
       case 'space.new':
         return this.sendSidebarIntent({ kind: 'newSpace' }, { needsColumn: false })
       case 'folder.new':

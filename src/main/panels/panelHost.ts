@@ -17,6 +17,7 @@ import {
   type PillAction,
 } from '../../shared/panels'
 import { READ_LATER_PANEL_ID, READ_LATER_PANEL_TITLE, type ReadLaterItem } from '../../shared/readLater'
+import { CLAUDE_PANEL_ID, CLAUDE_PANEL_TITLE, NOTES_PANEL_ID, NOTES_PANEL_TITLE, type NotesUiState } from '../../shared/notes'
 import type { MediaTarget } from '../media/nextTrack'
 import { controlMedia } from '../media/nextTrack'
 
@@ -99,6 +100,14 @@ export interface PanelHostOptions {
   getReadLater?: () => ReadLaterItem[]
   onReadLaterOpen?: (id: ID) => void
   onReadLaterRemove?: (id: ID) => void
+  /** The built-in Notes panel (present when given) and its actions. */
+  getNotes?: () => NotesUiState
+  onNoteSave?: (key: string, text: string) => void
+  onNoteOpen?: (key: string) => void
+  onNoteDelete?: (key: string) => void
+  /** Adds the built-in Claude web panel (claude.ai, Personal profile); tests pass a local URL. */
+  claudePanel?: { url: string }
+  onClaudeSendPage?: () => void
 }
 
 const FRAME_HIDDEN: Rect = { x: 0, y: 0, width: 0, height: 0 }
@@ -151,6 +160,8 @@ export class PanelHost {
     // One Music panel per chosen service (old single Music panels get a service assigned).
     this.reconcileMusic(fresh || this.defs.some((d) => d.kind === 'music') ? undefined : [])
     if (fresh) this.persist()
+    if (o.claudePanel && !this.defs.some((d) => d.id === CLAUDE_PANEL_ID))
+      this.defs.push({ id: CLAUDE_PANEL_ID, title: CLAUDE_PANEL_TITLE, url: o.claudePanel.url, order: this.defs.length, kind: 'web', builtin: true })
     this.active = this.defs[0]?.id ?? null
   }
 
@@ -162,7 +173,14 @@ export class PanelHost {
     return this.active
   }
   has(id: ID): boolean {
-    return this.defs.some((d) => d.id === id) || (id === READ_LATER_PANEL_ID && this.hasReadLater)
+    return this.defs.some((d) => d.id === id) || (id === READ_LATER_PANEL_ID && this.hasReadLater) || (id === NOTES_PANEL_ID && !!this.o.getNotes)
+  }
+  private notesDef(): PanelDef {
+    return { id: NOTES_PANEL_ID, title: NOTES_PANEL_TITLE, url: '', order: this.defs.length, kind: 'notes' }
+  }
+  /** The web view's webContents id of a panel that has been shown (Claude panel: send the page). */
+  webContentsIdOf(id: ID): number | null {
+    return this.views.get(id)?.webContentsId ?? null
   }
   /** The built-in Read Later panel: always last in the strip, never saved with the user's panels. */
   private get hasReadLater(): boolean {
@@ -175,13 +193,14 @@ export class PanelHost {
   uiState(): PanelUiState {
     return {
       mode: this.mode,
-      panels: this.hasReadLater ? [...this.list(), this.readLaterDef()] : this.list(),
+      panels: [...this.list(), ...(this.o.getNotes ? [this.notesDef()] : []), ...(this.hasReadLater ? [this.readLaterDef()] : [])],
       activeId: this.active,
       form: this.form,
       canAddMusic: !this.defs.some((d) => d.kind === 'music'), // all music panels removed: offer them back
       nowPlaying: this.nowPlaying,
       activeSize: this.o.shownSize?.() ?? this.activeSize(),
       readLater: this.o.getReadLater?.() ?? [],
+      notes: this.o.getNotes?.() ?? null,
     }
   }
 
@@ -206,6 +225,11 @@ export class PanelHost {
     this.pushState()
   }
 
+  /** The current page or its note changed: redraw the Notes panel (only when it is showing). */
+  notesChanged(): void {
+    if (this.active === NOTES_PANEL_ID) this.pushState()
+  }
+
   /** Select the Read Later panel (e.g. after saving a page from the keyboard). */
   selectReadLater(): void {
     this.select(READ_LATER_PANEL_ID)
@@ -224,7 +248,13 @@ export class PanelHost {
     const given = title?.trim()
     const def: PanelDef = { id: this.uid(), title: given || host, url: norm, order: this.defs.length, kind: 'web' }
     if (!given) this.autoTitle.add(def.id)
-    this.defs.push(def)
+    // Your panels go before the built-in ones (Claude), at the end of your own list.
+    const at = this.defs.findIndex((d) => d.builtin)
+    if (at < 0) this.defs.push(def)
+    else {
+      this.defs.splice(at, 0, def)
+      this.defs.forEach((d, i) => (d.order = i))
+    }
     this.select(def.id)
     this.afterChange()
     return { ...def }
@@ -462,6 +492,16 @@ export class PanelHost {
         return this.o.onReadLaterOpen?.((p as { id: ID }).id)
       case 'panel:readLaterRemove':
         return this.o.onReadLaterRemove?.((p as { id: ID }).id)
+      case 'panel:noteSave': {
+        const a = p as { key: string; text: string }
+        return this.o.onNoteSave?.(a.key, a.text)
+      }
+      case 'panel:noteOpen':
+        return this.o.onNoteOpen?.((p as { key: string }).key)
+      case 'panel:noteDelete':
+        return this.o.onNoteDelete?.((p as { key: string }).key)
+      case 'panel:claudeSendPage':
+        return this.o.onClaudeSendPage?.()
     }
   }
 
@@ -470,6 +510,7 @@ export class PanelHost {
     const i = this.defs.findIndex((d) => d.id === id)
     if (i < 0) return []
     const def = this.defs[i]!
+    if (def.builtin) return [{ label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) }]
     return [
       { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) },
       { label: '', separator: true },
@@ -545,7 +586,7 @@ export class PanelHost {
     this.defs.forEach((d, i) => (d.order = i))
   }
   private persist(): void {
-    this.o.store.save(this.list().filter((d) => !d.partition))
+    this.o.store.save(this.list().filter((d) => !d.partition && !d.builtin))
   }
   private afterChange(): void {
     this.persist()

@@ -36,11 +36,11 @@ export async function copyPassword(store: PasswordStore, id: string): Promise<bo
   if (!l || !(await confirmOwner(`copy your password for ${loginSite(l.origin)}`))) return false
   const pw = store.password(id)
   if (pw === null) return false
-  clipboard.writeText(pw)
+  await clipboard.writeText(pw)
   if (clearTimer) clearTimeout(clearTimer)
   clearTimer = setTimeout(() => {
     clearTimer = null
-    void Promise.resolve(clipboard.readText()).then((now) => {
+    void clipboard.readText().then((now) => {
       if (now === pw) clipboard.clear()
     })
   }, CLIPBOARD_CLEAR_MS)

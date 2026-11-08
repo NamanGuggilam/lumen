@@ -199,11 +199,13 @@ export interface PanelDef {
   order: number
   /** Built-in Music panels follow settings.panels.musicServices (one panel per service). 'readLater': the built-in
    *  Read Later list, drawn by the panel frame itself (no web view). */
-  kind: 'music' | 'web' | 'readLater'
+  kind: 'music' | 'web' | 'readLater' | 'notes'
   /** Which music service a Music panel shows (absent on old saved lists: assigned on load). */
   service?: MusicPreset
   /** Remembered size (Mini / Wide / Full). Unset: Music opens Wide, others Mini. */
   size?: 'mini' | 'wide' | 'full'
+  /** Built-in web panel (Claude): added by Lumen at startup, never saved with the user's panels. */
+  builtin?: boolean
   /** Set only for extension side panels: the profile session they run in. Never persisted. */
   partition?: string
 }

@@ -51,6 +51,8 @@ export const COMMANDS = {
   'space.new': { label: 'New Space…', menu: 'File', accelerator: 'Alt+CmdOrCtrl+N' },
   /** Opens a tab in the Incognito Space (a private Space, created on first use): nothing is saved after you quit. */
   'tab.incognito': { label: 'New Incognito Tab', menu: 'File', accelerator: 'Shift+CmdOrCtrl+N' },
+  /** The page (or your selection) goes into the Claude panel's message box. */
+  'page.askClaude': { label: 'Ask Claude About This Page', menu: 'View', accelerator: 'Shift+CmdOrCtrl+K' },
   'folder.new': { label: 'New Folder', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+N' },
 } as const satisfies Record<string, CommandDef>
 

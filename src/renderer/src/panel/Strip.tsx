@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { ID, PanelDef } from '../../../shared/model'
 import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
-import { IconAdd, IconCollapse, IconExpand, IconMusic, IconReadLater, IconSite } from './icons'
+import { IconAdd, IconCollapse, IconExpand, IconMusic, IconNotes, IconReadLater, IconSite } from './icons'
 import type { ReactNode } from 'react'
 
 export interface StripProps {
@@ -24,6 +24,8 @@ export interface StripProps {
   onSetSize?(size: PanelSize): void
   /** Drawn under the strip when the active panel has no web view (the built-in Read Later list). */
   body?: ReactNode
+  /** Extra buttons for the active panel (e.g. Claude's "Ask about this page"), before the Expand button. */
+  actions?: ReactNode
 }
 
 function Favicon({ def }: { def: PanelDef }) {
@@ -31,7 +33,7 @@ function Favicon({ def }: { def: PanelDef }) {
   if (def.faviconUrl && !failed) {
     return <img className="pn-fav" src={def.faviconUrl} alt="" onError={() => setFailed(true)} />
   }
-  return def.kind === 'music' ? <IconMusic /> : def.kind === 'readLater' ? <IconReadLater /> : <IconSite />
+  return def.kind === 'music' ? <IconMusic /> : def.kind === 'readLater' ? <IconReadLater /> : def.kind === 'notes' ? <IconNotes /> : <IconSite />
 }
 
 function UrlForm({ onSubmit, onCancel, canAddMusic, onAddMusic }: {
@@ -165,12 +167,9 @@ export function PanelStrip(p: StripProps) {
         <button className="icon-btn" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
           <IconAdd />
         </button>
-        {p.size && p.onSetSize && (
-          <>
-            <span className="pn-spacer" />
-            <ExpandButton size={p.size} onSetSize={p.onSetSize} />
-          </>
-        )}
+        {(p.actions || (p.size && p.onSetSize)) && <span className="pn-spacer" />}
+        {p.actions}
+        {p.size && p.onSetSize && <ExpandButton size={p.size} onSetSize={p.onSetSize} />}
       </div>
       {p.form?.kind === 'add' && (
         <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />

@@ -236,3 +236,36 @@
 .rl-remove:focus-visible {
   opacity: 1;
 }
+
+/* Notes panel */
+.nt-current {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 var(--space-2) var(--space-3);
+}
+.nt-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.nt-text {
+  margin-top: var(--space-2);
+  min-height: calc(var(--space-16) * 3);
+  resize: vertical;
+  padding: var(--space-2);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+}
+.nt-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.nt-other {
+  margin-top: var(--space-2);
+}

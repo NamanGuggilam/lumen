@@ -5,6 +5,9 @@ import { useTheme } from '../theme'
 import { NowPlayingPill } from './Pill'
 import { PanelStrip } from './Strip'
 import { ReadLaterList } from './ReadLater'
+import { NotesPanel } from './Notes'
+import { CLAUDE_PANEL_ID } from '../../../shared/notes'
+import { IconSendPage } from './icons'
 
 const bridge = () => window.browserAPI as unknown as PanelBridge
 
@@ -62,8 +65,28 @@ export function PanelApp() {
       onResize={resize}
       size={state.activeSize}
       onSetSize={(size) => void api.invoke('panel:setSize', { size })}
+      actions={
+        state.activeId === CLAUDE_PANEL_ID ? (
+          <button
+            className="icon-btn"
+            title={`Ask about this page  ${api.platform === 'darwin' ? '⇧⌘K' : 'Ctrl+Shift+K'}`}
+            aria-label="Ask Claude about this page"
+            data-testid="claude-send-page"
+            onClick={() => void api.invoke('panel:claudeSendPage')}
+          >
+            <IconSendPage />
+          </button>
+        ) : null
+      }
       body={
-        state.panels.find((d) => d.id === state.activeId)?.kind === 'readLater' ? (
+        state.panels.find((d) => d.id === state.activeId)?.kind === 'notes' && state.notes ? (
+          <NotesPanel
+            state={state.notes}
+            onSave={(key, text) => void api.invoke('panel:noteSave', { key, text })}
+            onOpen={(key) => void api.invoke('panel:noteOpen', { key })}
+            onDelete={(key) => void api.invoke('panel:noteDelete', { key })}
+          />
+        ) : state.panels.find((d) => d.id === state.activeId)?.kind === 'readLater' ? (
           <ReadLaterList
             items={state.readLater}
             hint={api.platform === 'darwin' ? '⇧⌘D' : 'Ctrl+Shift+D'}
