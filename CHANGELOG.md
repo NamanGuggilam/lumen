@@ -1,5 +1,9 @@
 # Changelog
 
+## Closing a tab goes back to the tab you were on (2026-11-07)
+
+- Closing (Done), snoozing or moving away the active tab now shows the tab you were on before it (per-Space visit order, in memory, last 50), skipping tabs that are gone, snoozed or hidden in a collapsed parent or folder. With no such history it falls back to the old rule (below, else above). Previously ⌘T then ⌘W landed on the tab just above the new one. Unit tests in `tabsAsTasks.test.ts`.
+
 ## Sidebar no longer gets stuck "open but not shown" (window buttons showing while collapsed) (2026-11-07)
 
 - Cause: when another overlay took the floating sidebar's place (⌘T palette, link preview, extensions menu, a prompt) or it was closed directly, the edge machine still counted it as revealed, especially with the cursor resting where the sidebar had been, or a hold its now-hidden renderer never released (e.g. `space-settings` for 408s in the trace). The window buttons followed that state, and the next trip to the edge did nothing because it was "already open".

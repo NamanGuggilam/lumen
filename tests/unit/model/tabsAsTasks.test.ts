@@ -268,6 +268,29 @@ describe('subpages', () => {
     model.activateTab(z.id)
     expect(model.closeTab(z.id)).toBe(x.id) // above, skipping hidden y
   })
+  it('closing the active tab goes back to the tab you were on before it, not the one above', () => {
+    const { model } = makeModel({ settings: bottom })
+    const [a, b, c] = mk(model, ['a', 'b', 'c'])
+    model.activateTab(a.id)
+    const n = model.createTab({ url: 'https://new' }) // opens at the bottom, below c
+    expect(model.activeTabId).toBe(n.id)
+    expect(model.closeTab(n.id)).toBe(a.id) // last open tab, not c (the one above)
+    model.activateTab(b.id)
+    model.activateTab(c.id)
+    expect(model.closeTab(c.id)).toBe(b.id)
+    expect(model.closeTab(b.id)).toBe(a.id)
+  })
+  it('closing with no earlier tab to go back to falls back to the tab below, else above', () => {
+    const { model } = makeModel({ settings: bottom })
+    const [x, y] = mk(model, ['x', 'y'])
+    model.closeTab(x.id)
+    model.activateTab(y.id)
+    const z = model.createTab({ url: 'https://z' })
+    model.closeTab(y.id) // not active: z stays
+    expect(model.activeTabId).toBe(z.id)
+    const w = model.createTab({ url: 'https://w', activate: false })
+    expect(model.closeTab(z.id)).toBe(w.id)
+  })
   it('closeTab on a locked tab throws locked and changes nothing', () => {
     const { model } = makeModel()
     const a = model.createTab({ url: 'https://a' })

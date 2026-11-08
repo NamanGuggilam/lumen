@@ -21,6 +21,9 @@ import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES } from '../../share
 import type { Settings } from '../../shared/settings'
 import { ModelError } from './errors'
 
+/** How many recently visited tabs per Space are remembered for picking the tab after a close. */
+const VISITED_LIMIT = 50
+
 export { ModelError }
 
 export const CLOSED_STACK_LIMIT = 25
@@ -725,6 +728,7 @@ export class BrowserModel {
     if (losing && losing.id !== id) this.stamp(losing, now)
     this._activeSpaceId = tab.spaceId
     this._activeTabBySpace[tab.spaceId] = id
+    this.noteVisited(tab.spaceId, id)
     this.stamp(tab, now)
     // The tab you're on decides where new tabs go: inside a folder (or a subpage of a tab in one) → that folder.
     const home = tab.folderId ?? (tab.parentId ? (this._tabs.get(tab.parentId)?.folderId ?? null) : null)
@@ -1466,11 +1470,38 @@ export class BrowserModel {
     this.renumberContainer(c)
   }
 
-  /** Next below in the visual list, else above, else null. Children hidden under collapsed parents are skipped. */
+  /** Per Space, tabs in the order you were last on them (most recent last; in memory only). */
+  private readonly _visited: Record<ID, ID[]> = {}
+  private noteVisited(spaceId: ID, id: ID): void {
+    const list = (this._visited[spaceId] ??= [])
+    const i = list.indexOf(id)
+    if (i >= 0) list.splice(i, 1)
+    list.push(id)
+    if (list.length > VISITED_LIMIT) list.splice(0, list.length - VISITED_LIMIT)
+  }
+
+  /**
+   * The tab to show when `tab` (the active one) goes away: the tab you were on before it (most recent first, still
+   * in the Space and not hidden in a collapsed parent or folder); with no such history, next below in the visual
+   * list, else above, else null.
+   */
   private neighborOf(tab: Tab): ID | null {
+    const list = this.reachableFrom(tab)
+    const reachable = new Set(list)
+    const visited = this._visited[tab.spaceId] ?? []
+    for (let i = visited.length - 1; i >= 0; i--) {
+      const id = visited[i]!
+      if (id !== tab.id && reachable.has(id)) return id
+    }
+    const i = list.indexOf(tab.id)
+    return list[i + 1] ?? list[i - 1] ?? null
+  }
+
+  /** The Space's visual list as seen from `tab`: children hidden under collapsed parents (and collapsed folders) are skipped. */
+  private reachableFrom(tab: Tab): ID[] {
     const folderOf = (t: Tab) => (t.parentId ? this._tabs.get(t.parentId)?.folderId : t.folderId) ?? null
     const myFolder = folderOf(tab)
-    const list = this.visualOrder(tab.spaceId, { includeCollapsed: true }).filter((id) => {
+    return this.visualOrder(tab.spaceId, { includeCollapsed: true }).filter((id) => {
       if (id === tab.id) return true
       const t = this._tabs.get(id)!
       const f = folderOf(t)
@@ -1478,8 +1509,6 @@ export class BrowserModel {
       if (!t.parentId || t.parentId === tab.parentId || t.parentId === tab.id) return true
       return !this._tabs.get(t.parentId)?.collapsed
     })
-    const i = list.indexOf(tab.id)
-    return list[i + 1] ?? list[i - 1] ?? null
   }
 }
 
