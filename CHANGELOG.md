@@ -1,5 +1,10 @@
 # Changelog
 
+## Auto picture in picture; sleeping tabs look asleep (2026-11-07)
+
+- **Auto picture in picture** (`tabs.autoPictureInPicture`, on by default; Settings → Tabs): switching away from a tab whose video plays with sound pops the video into a floating window; returning to the tab puts it back. Muted/background videos and videos showing in split view are left alone; a popped-out tab never goes to sleep. Runs in an isolated world with the switch as the user gesture. `autoPip.spec.ts`.
+- **Tab sleep** was already built (`tabs.discardAfterMin`, 30 min, Settings → Tabs "Put idle tabs to sleep"): a sleeping tab's icon now fades and greys along with its title.
+
 ## Right panel: page Notes and Claude (2026-11-07)
 
 - **Notes** (built-in panel, after your panels): a scratchpad for the page you're on, saved as you type (one note per page: origin + path + meaningful query; tracking params and #fragments ignored), then "Other notes" (click opens the page, x deletes). Off in Incognito. DB migration 12 (`page_notes`). `src/shared/notes.ts`, `src/renderer/src/panel/Notes.tsx`.

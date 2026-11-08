@@ -981,6 +981,11 @@ export class BrowserWindowController {
 
   private syncOnce(): void {
     const model = this.core.model
+    if (model.activeTabId !== this.pipLastActive) {
+      const left = this.pipLastActive
+      this.pipLastActive = model.activeTabId
+      this.autoPip(left, model.activeTabId)
+    }
     const pageKey = `${model.activeTabId}|${this.activeTab()?.url ?? ''}|${this.activeTab()?.title ?? ''}`
     if (pageKey !== this.lastNotesPage) {
       this.lastNotesPage = pageKey
@@ -1042,6 +1047,40 @@ export class BrowserWindowController {
   /** Extension list push: chrome, overlay and any open internal page (Settings). */
   pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
     this.pushExtensionsUpdate(payload)
+  }
+
+  // ── auto picture in picture ────────────────────────────────────────────────
+
+  private pipLastActive: ID | null = null
+  /** Tabs whose video Lumen popped out (they're exempt from sleep while it floats). */
+  private readonly pipTabs = new Set<ID>()
+
+  /**
+   * Leaving a tab whose video is playing with sound pops the video out; coming back puts it back. Runs in an
+   * isolated world with a user gesture (the switch is one); muted background videos are left alone.
+   */
+  private autoPip(left: ID | null, entered: ID | null): void {
+    if (entered && this.pipTabs.has(entered)) {
+      this.pipTabs.delete(entered)
+      const lt = this.views.get(entered)
+      if (lt && !lt.wc.isDestroyed())
+        void lt.wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code: `document.pictureInPictureElement ? document.exitPictureInPicture().then(() => true, () => false) : false` }]).catch(() => {})
+    }
+    if (!left || !this.core.settings.tabs.autoPictureInPicture || this.shownPaneIds().includes(left)) return
+    const lt = this.views.get(left)
+    if (!lt || lt.wc.isDestroyed() || !this.core.model.getTab(left)) return
+    const code = `(() => {
+      if (document.pictureInPictureElement || !document.pictureInPictureEnabled) return false
+      const v = [...document.querySelectorAll('video')].find((v) => !v.paused && !v.ended && !v.muted && v.volume > 0 && v.readyState > 2 && v.videoWidth > 0 && !v.disablePictureInPicture)
+      if (!v) return false
+      return v.requestPictureInPicture().then(() => true, () => false)
+    })()`
+    void lt.wc
+      .executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code }], true)
+      .then((ok) => {
+        if (ok === true && this.core.model.activeTabId !== left) this.pipTabs.add(left)
+      })
+      .catch(() => {})
   }
 
   // ── right panel: page notes and Claude ─────────────────────────────────────
@@ -1209,6 +1248,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   }
 
   private dropView(id: ID): void {
+    this.pipTabs.delete(id)
     this.media.remove({ kind: 'tab', id })
     void this.views.discard(id)
     if (!this.core.model.getTab(id)) this.views.forget(id)
@@ -1230,7 +1270,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       afterMin: this.core.settings.tabs.discardAfterMin,
       exempt: {
         locked: new Set(this.core.model.tabs.filter((t) => t.pinned).map((t) => t.id)),
-        audible: new Set(this.audibleTabIds()),
+        audible: new Set([...this.audibleTabIds(), ...this.pipTabs]),
         panelIds: new Set(),
       },
     })

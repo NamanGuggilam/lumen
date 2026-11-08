@@ -249,6 +249,11 @@ body.sb-dragging * {
 .sb-row.asleep:not(.active) .sb-title {
   color: var(--text-tertiary);
 }
+/* Sleeping tab (memory freed): its icon fades too. */
+.sb-row.asleep:not(.active) .sb-icon-slot img {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
 .sb-row.title-full {
   padding-top: var(--space-1);
   padding-bottom: var(--space-1);
