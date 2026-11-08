@@ -347,3 +347,38 @@ describe('subpages opened from a page', () => {
     void space
   })
 })
+
+describe('smart folders', () => {
+  it('setting rules files matching loose tabs now; new and navigating tabs follow; others stay put', () => {
+    const { model, space, ids } = setup(3)
+    const f = model.createFolder({ spaceId: space, name: 'Research' })
+    model.setFolderCollapsed(f.id, true) // not "current": new tabs aren't sent there by the open-folder rule
+    model.updateTabMeta(ids[1]!, { url: 'https://arxiv.org/abs/1' })
+    expect(model.getTab(ids[1]!)!.folderId).toBe(null) // a plain folder takes nothing
+    model.setFolderRules(f.id, ['https://www.arXiv.org/', 'junk'])
+    expect(model.folders.find((x) => x.id === f.id)!.rules).toEqual(['arxiv.org'])
+    expect(model.getTab(ids[1]!)!.folderId).toBe(f.id)
+    expect(model.getTab(ids[0]!)!.folderId).toBe(null)
+    const t = model.createTab({ spaceId: space, url: 'https://export.arxiv.org/abs/2', activate: false })
+    expect(model.getTab(t.id)!.folderId).toBe(f.id)
+    model.updateTabMeta(ids[2]!, { url: 'https://arxiv.org/list/gr-qc' })
+    expect(model.getTab(ids[2]!)!.folderId).toBe(f.id)
+    assertDense(model)
+  })
+  it('the active tab moving in opens the folder; locked tabs and subpages are never moved; clearing rules stops it', () => {
+    const { model, space, ids } = setup(2)
+    const f = model.createFolder({ spaceId: space, name: 'Research' })
+    model.setFolderCollapsed(f.id, true)
+    model.setFolderRules(f.id, ['arxiv.org'])
+    model.activateTab(ids[0]!)
+    model.updateTabMeta(ids[0]!, { url: 'https://arxiv.org/abs/1' })
+    expect(model.folders.find((x) => x.id === f.id)!.collapsed).toBe(false)
+    model.lockTab(ids[1]!)
+    model.updateTabMeta(ids[1]!, { url: 'https://arxiv.org/abs/9' })
+    expect(model.getTab(ids[1]!)!.folderId).toBe(null)
+    model.setFolderRules(f.id, [])
+    expect(model.folders.find((x) => x.id === f.id)!.rules).toBeUndefined()
+    const t = model.createTab({ spaceId: space, url: 'https://arxiv.org/abs/3', activate: false, intoFolder: false })
+    expect(model.getTab(t.id)!.folderId).toBe(null)
+  })
+})

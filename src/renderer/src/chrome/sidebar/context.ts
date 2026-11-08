@@ -28,7 +28,7 @@ export interface DragState {
 /** The Space dialogs: create, edit (name · colour · icon · profile), or the settings popover opened by the gear. */
 export type EditorMode = { kind: 'edit'; id: string } | { kind: 'create' } | { kind: 'settings'; id: string }
 /** Inline rename in progress. */
-export type Editing = { kind: 'tab' | 'folder'; id: string } | null
+export type Editing = { kind: 'tab' | 'folder' | 'folderRules'; id: string } | null
 
 export interface SidebarCtxValue {
   snapshot: BrowserSnapshot
@@ -48,6 +48,11 @@ export interface SidebarCtxValue {
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void
   /** Open the snooze date & time popover for a tab, anchored near (x, y). */
   openSnoozePicker: (tabId: string, x: number, y: number) => void
+  /**
+   * Rail peek (hold ⌘ over a Space icon): show that Space's tabs over the column. `hover` reports the pointer
+   * entering / leaving the rail icon or the peek itself; the peek ends shortly after it leaves both.
+   */
+  railPeek?: { id: string | null; start(id: string): void; hover(over: boolean): void; end(): void }
 }
 
 export const SidebarCtx = createContext<SidebarCtxValue | null>(null)

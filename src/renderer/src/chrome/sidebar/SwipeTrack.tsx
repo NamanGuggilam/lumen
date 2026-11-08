@@ -315,3 +315,37 @@ export function SpacePane({
     </div>
   )
 }
+
+/**
+ * Rail peek: another Space's tabs over the column, without switching. Clicking a tab goes to it (and its Space).
+ * Read-only in spirit: the same rows as the Space itself, so menus and drags still work on them.
+ */
+export function PeekPane({ space }: { space: Space }) {
+  const ctx = useSidebar()
+  const { snapshot } = ctx
+  const sub = useMemo(
+    () => ({ ...ctx, snapshot: { ...snapshot, activeSpaceId: space.id, activeTabId: snapshot.activeTabBySpace?.[space.id] ?? null }, editing: null }),
+    [ctx, snapshot, space.id],
+  )
+  const view = useMemo(() => buildSpaceView(snapshot, space.id), [snapshot.tabs, snapshot.folders, space.id])
+  return (
+    <div
+      className="sb-peek no-drag"
+      data-testid="rail-peek"
+      data-space-id={space.id}
+      style={{ '--space-tint': space.color } as React.CSSProperties}
+      onMouseEnter={() => ctx.railPeek?.hover(true)}
+      onMouseLeave={() => ctx.railPeek?.hover(false)}
+    >
+      <SidebarCtx.Provider value={sub}>
+        <SpaceHeadRow />
+        <p className="sb-peek-hint">Peeking. Click a tab to go there.</p>
+        <div className="sb-body">
+          <div className="sb-pane">
+            <PageTree view={view} />
+          </div>
+        </div>
+      </SidebarCtx.Provider>
+    </div>
+  )
+}

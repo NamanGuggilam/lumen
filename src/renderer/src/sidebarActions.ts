@@ -48,6 +48,7 @@ export function useSidebarActions(): SidebarActions {
         }
       },
       renameFolder: (folderId, name) => api.invoke('folder:rename', { folderId, name }),
+      setFolderRules: (folderId, rules) => api.invoke('folder:setRules', { folderId, rules }),
       setFolderCollapsed: (folderId, collapsed) => api.invoke('folder:setCollapsed', { folderId, collapsed }),
       deleteFolder: (folderId, closeTabs) => api.invoke('folder:delete', { folderId, closeTabs }),
       moveFolder: (folderId, t) => api.invoke('folder:move', { folderId, ...t }),

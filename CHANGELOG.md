@@ -1,5 +1,12 @@
 # Changelog
 
+## Space colours, smart folders, rail peek (2026-11-07)
+
+- **Space colours in the sidebar** (`appearance.ambientSpaces`, on; Settings → Appearance): a soft glow of the Space's colour from the sidebar's top corner and a fainter one from the bottom (docked and floating). Token `--ambient-strength` (light 16%, dark 22%).
+- **Smart folders**: folder menu → "Make smart folder (collect sites)…" → type sites ("arxiv.org, github.com/you, *.edu"). Loose tabs in that Space on a matching page move in now, and new or navigating loose tabs follow (a folder that is "current" because you opened it still wins for new tabs). Locked tabs, subpages, favorites and tabs already in a folder are never moved. Smart folders show a search-folder icon and list their sites in the tooltip; "Stop collecting" makes it plain again. Rules: `src/shared/smartFolders.ts` (site + subdomains, path prefix, wildcard host; never lookalikes). DB migration 13 (`folders.rules`, JSON, re-cleaned on read). IPC `folder:setRules`.
+- **Rail peek** (`sidebar.railPeek`, on; Settings → Sidebars): hold ⌘ while hovering a Space's rail icon to see its tabs over the column without switching; move into the list and click a tab to go there; leaving or Esc ends it.
+- Tests: `smartFolders.test.ts`, folder model + DB round-trip tests, e2e `smartFolder.spec.ts`, `railPeek.spec.ts`. `sidebar-ui.spec.ts` follows the "Password manager extension" label.
+
 ## Auto picture in picture; sleeping tabs look asleep (2026-11-07)
 
 - **Auto picture in picture** (`tabs.autoPictureInPicture`, on by default; Settings → Tabs): switching away from a tab whose video plays with sound pops the video into a floating window; returning to the tab puts it back. Muted/background videos and videos showing in split view are left alone; a popped-out tab never goes to sleep. Runs in an isolated world with the switch as the user gesture. `autoPip.spec.ts`.

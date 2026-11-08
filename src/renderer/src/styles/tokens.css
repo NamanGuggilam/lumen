@@ -41,6 +41,7 @@
   --glass-alpha: 0.94;
   --space-tint-alpha: 0.035;
   --space-tint-strength: 22%; /* active Space row / rail square: the Space colour at this strength */
+  --ambient-strength: 16%; /* ambient Space colour glow behind the sidebar (appearance.ambientSpaces) */
   color-scheme: light;
 }
 
@@ -74,6 +75,7 @@
   --glass-alpha: 0.88;
   --space-tint-alpha: 0.05;
   --space-tint-strength: 30%;
+  --ambient-strength: 22%;
   color-scheme: dark;
 }
 
@@ -104,6 +106,7 @@
     --glass-alpha: 0.88;
     --space-tint-alpha: 0.05;
     --space-tint-strength: 30%;
+    --ambient-strength: 22%;
     color-scheme: dark;
   }
 }

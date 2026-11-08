@@ -1,3 +1,4 @@
+import { SMART_FOLDER_MAX_RULES } from '../shared/smartFolders'
 import { PW_FIELD_CHANNEL, PW_MAX_PASSWORD, PW_MAX_USERNAME, PW_SUBMIT_CHANNEL } from '../shared/passwordChannels'
 import { loginOrigin } from '../shared/passwords'
 import { importBrowserPasswords, passwordImportSources } from './importers/browserPasswords'
@@ -60,6 +61,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'tab:duplicate': z.object({ tabId: id }),
   'folder:create': z.object({ spaceId: id.optional(), name: z.string().max(200).optional(), tabIds: z.array(id).max(500).optional(), index: z.number().int().min(0).max(100_000).optional() }),
   'folder:rename': z.object({ folderId: id, name: z.string().max(200) }),
+  'folder:setRules': z.object({ folderId: id, rules: z.array(z.string().max(200)).max(SMART_FOLDER_MAX_RULES) }),
   'folder:setCollapsed': z.object({ folderId: id, collapsed: z.boolean() }),
   'folder:delete': z.object({ folderId: id, closeTabs: z.boolean().optional() }),
   'folder:move': z.object({ folderId: id, spaceId: id.optional(), index: z.number().int().min(0).max(100_000) }),
@@ -240,6 +242,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     core.model.duplicateTab(p.tabId)
   },
   'folder:create': ({ core }, p) => ({ folderId: core.model.createFolder(p).id }),
+  'folder:setRules': ({ w, core }, p) => w.tryModel(() => core.model.setFolderRules(p.folderId, p.rules)),
   'folder:rename': ({ core }, p) => {
     core.model.renameFolder(p.folderId, p.name)
   },

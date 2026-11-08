@@ -10,6 +10,20 @@
   display: flex;
   flex-direction: row; /* Space rail | tab column */
   height: 100%;
+  isolation: isolate;
+}
+/* Ambient Space colour (appearance.ambientSpaces): a soft glow of the Space's colour from the top corner and a
+   fainter one from the bottom, behind everything in the sidebar. Fades to the next Space's colour on a switch. */
+.sb-root[data-ambient]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--space-tint) var(--ambient-strength), transparent), transparent 70%),
+    radial-gradient(90% 40% at 100% 100%, color-mix(in srgb, var(--space-tint) calc(var(--ambient-strength) / 2), transparent), transparent 70%);
+  transition: background var(--dur) var(--ease);
 }
 /*
  * Window dragging: ONLY empty leaf elements are drag regions (the top bar's blanks, the rail's blank top and
@@ -1687,4 +1701,38 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-tail:hover .sb-newfolder,
 .sb-tail .sb-newfolder:focus-visible {
   opacity: 1;
+}
+
+/* Rail peek: another Space's tabs over the column (hold ⌘ over its rail icon). */
+.sb-swipe {
+  position: relative;
+}
+.sb-peek {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(color-mix(in srgb, var(--space-tint) var(--ambient-strength), transparent) 0 0),
+    var(--bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-radius: var(--radius-row);
+  animation: sb-peek-in var(--dur) var(--ease);
+}
+@keyframes sb-peek-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--nudge)));
+  }
+}
+.sb-peek .sb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sb-peek-hint {
+  margin: 0 var(--space-3) var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
 }

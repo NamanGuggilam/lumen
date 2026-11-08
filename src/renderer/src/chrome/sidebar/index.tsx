@@ -14,7 +14,10 @@ import { SpaceRail } from './SpaceRail'
 import { SpaceEditor } from './SpaceEditor'
 import { SpaceSettings } from './SpaceSettings'
 import { PageTree } from './PageTree'
-import { SpacePane, useSpaceSwipe } from './SwipeTrack'
+import { PeekPane, SpacePane, useSpaceSwipe } from './SwipeTrack'
+
+/** Pointer left the rail icon and the peek: the peek ends after this (time to cross into it). */
+const RAIL_PEEK_LEAVE_MS = 250
 import './sidebar.css'
 
 export type { SidebarActions } from './actions'
@@ -152,9 +155,37 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
     return () => latest.current.actions.holdOpen('drag', false)
   }, [dragging])
 
+  // ── rail peek (hold ⌘ over a Space icon) ──
+  const [peekId, setPeekId] = useState<string | null>(null)
+  const peekLeave = useRef<number | null>(null)
+  const railPeek = useMemo(
+    () => ({
+      id: peekId,
+      start: (id: string) => {
+        if (peekLeave.current !== null) window.clearTimeout(peekLeave.current)
+        peekLeave.current = null
+        setPeekId(id === activeSpaceId ? null : id)
+      },
+      hover: (over: boolean) => {
+        if (peekLeave.current !== null) window.clearTimeout(peekLeave.current)
+        peekLeave.current = over ? null : window.setTimeout(() => setPeekId(null), RAIL_PEEK_LEAVE_MS)
+      },
+      end: () => setPeekId(null),
+    }),
+    [peekId, activeSpaceId],
+  )
+  useEffect(() => setPeekId(null), [activeSpaceId]) // going somewhere ends the peek
+  useEffect(() => {
+    if (!peekId) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPeekId(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [peekId])
+  const peekSpace = peekId && settings.sidebar.railPeek ? spaces.find((s) => s.id === peekId) : undefined
+
   const ctx = useMemo<SidebarCtxValue>(
-    () => ({ snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, setEditing, openSpaceEditor, newFolder, openMenu, openSnoozePicker }),
-    [snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, openSpaceEditor, newFolder, openMenu, openSnoozePicker],
+    () => ({ snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, setEditing, openSpaceEditor, newFolder, openMenu, openSnoozePicker, railPeek: settings.sidebar.railPeek ? railPeek : undefined }),
+    [snapshot, actions, extensions, drag, beginDrag, beginFolderDrag, editing, openSpaceEditor, newFolder, openMenu, openSnoozePicker, railPeek, settings.sidebar.railPeek],
   )
   const space = spaces.find((s) => s.id === activeSpaceId) ?? spaces[0]
   const view = useMemo(() => buildSpaceView(snapshot, activeSpaceId), [snapshot.tabs, snapshot.folders, activeSpaceId])
@@ -168,6 +199,7 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
         data-side={settings.sidebar.side}
         data-rail={hideRail ? 'hidden' : railOnly ? 'only' : undefined}
         style={{ '--space-tint': space.color } as CSSProperties}
+        data-ambient={settings.appearance.ambientSpaces ? '' : undefined}
         aria-label="Sidebar"
         data-edge-hold={drag ? 'drag' : undefined}
       >
@@ -211,6 +243,7 @@ export function Sidebar({ snapshot, actions, extensions = NO_EXTENSIONS, focused
               />
             ))}
           </div>
+          {peekSpace && !railOnly && <PeekPane key={peekSpace.id} space={peekSpace} />}
           </div>
           <SidebarFooter />
           <ResizeHandle />

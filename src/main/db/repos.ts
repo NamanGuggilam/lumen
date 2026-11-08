@@ -1,3 +1,4 @@
+import { parseRules } from '../../shared/smartFolders'
 import type { Database, Statement } from 'better-sqlite3'
 import type { Favorite } from '../../shared/favorites'
 import { normalizeSpaceIcon } from '../../shared/spaceIcons'
@@ -106,6 +107,7 @@ interface FolderRow {
   name: string
   collapsed: number
   sort_order: number
+  rules?: string | null
 }
 
 export class FoldersRepo {
@@ -116,28 +118,43 @@ export class FoldersRepo {
 
   all(): Folder[] {
     const rows = this.q.get('SELECT * FROM folders ORDER BY space_id, sort_order').all() as FolderRow[]
-    return rows.map((r) => ({
-      id: r.id,
-      spaceId: r.space_id,
-      name: r.name,
-      collapsed: bool(r.collapsed),
-      order: r.sort_order,
-    }))
+    return rows.map((r) => {
+      const rules = parseStoredRules(r.rules)
+      return {
+        id: r.id,
+        spaceId: r.space_id,
+        name: r.name,
+        collapsed: bool(r.collapsed),
+        order: r.sort_order,
+        ...(rules.length ? { rules } : {}),
+      }
+    })
   }
 
   upsert(f: Folder): void {
     this.q
       .get(
-        `INSERT INTO folders (id, space_id, name, collapsed, sort_order)
-      VALUES (@id, @spaceId, @name, @collapsed, @order)
+        `INSERT INTO folders (id, space_id, name, collapsed, sort_order, rules)
+      VALUES (@id, @spaceId, @name, @collapsed, @order, @rules)
       ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, name=excluded.name,
-        collapsed=excluded.collapsed, sort_order=excluded.sort_order`,
+        collapsed=excluded.collapsed, sort_order=excluded.sort_order, rules=excluded.rules`,
       )
-      .run({ id: f.id, spaceId: f.spaceId, name: f.name, collapsed: num(f.collapsed), order: f.order })
+      .run({ id: f.id, spaceId: f.spaceId, name: f.name, collapsed: num(f.collapsed), order: f.order, rules: f.rules?.length ? JSON.stringify(f.rules) : null })
   }
 
   delete(id: ID): void {
     this.q.get('DELETE FROM folders WHERE id = ?').run(id)
+  }
+}
+
+/** Stored smart-folder rules: a JSON array of strings, re-cleaned on read (never trust the file). */
+function parseStoredRules(raw: string | null | undefined): string[] {
+  if (!raw) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) ? parseRules(v.filter((x): x is string => typeof x === 'string').join('\n')) : []
+  } catch {
+    return []
   }
 }
 

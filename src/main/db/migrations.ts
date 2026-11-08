@@ -284,6 +284,12 @@ export const MIGRATIONS: Migration[] = [
         CREATE INDEX idx_page_notes_updated ON page_notes(updated_at);
       `)
     },
+  },  {
+    // Smart folders: site rules as a JSON array (NULL = a plain folder).
+    version: 13,
+    up: (db) => {
+      db.exec('ALTER TABLE folders ADD COLUMN rules TEXT')
+    },
   },
 ]
 

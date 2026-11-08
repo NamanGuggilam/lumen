@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
-import { IconChevron, IconDone, IconFolder, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
+import { IconChevron, IconDone, IconFolder, IconFolderSmart, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
 import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
+import { parseRules } from '../../../../shared/smartFolders'
 import { Favicon, RenameInput, moveToFolderItem, moveToSpaceItem, snoozeItem } from './parts'
 
 interface RowProps {
@@ -325,7 +326,9 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
   const { folder } = node
   const open = !folder.collapsed
   const renaming = editing?.kind === 'folder' && editing.id === folder.id
-  useHold('rename', renaming)
+  const editingRules = editing?.kind === 'folderRules' && editing.id === folder.id
+  const smart = !!folder.rules?.length
+  useHold('rename', renaming || editingRules)
   const target = drag?.target?.zone === 'tree' ? drag.target : null
   const edge = target?.anchorId === folder.id ? target.edge : null
   const into = target?.folderId === folder.id && target.edge === 'into'
@@ -339,6 +342,8 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
   }
   const menu = (): MenuItem[] => [
     { label: 'Rename', onSelect: () => setEditing({ kind: 'folder', id: folder.id }) },
+    { label: smart ? 'Smart folder: edit sites…' : 'Make smart folder (collect sites)…', onSelect: () => setEditing({ kind: 'folderRules', id: folder.id }) },
+    ...(smart ? [{ label: 'Stop collecting (plain folder)', onSelect: () => void actions.setFolderRules(folder.id, []) }] : []),
     { label: open ? 'Collapse' : 'Expand', onSelect: toggle },
     { label: 'Delete folder (keep tabs)', onSelect: () => actions.deleteFolder(folder.id) },
     { label: 'Delete folder and close tabs', danger: true, disabled: node.tabCount === 0, onSelect: () => actions.deleteFolder(folder.id, true) },
@@ -360,7 +365,7 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
       data-has-children={node.nodes.length > 0}
       className={['sb-row', 'sb-folder', drag?.tabId === folder.id && 'dragging', edge === 'before' && 'drop-before', edge === 'after' && 'drop-after', into && 'drop-into'].filter(Boolean).join(' ')}
       onClick={(e) => {
-        if (renaming || (e.target as HTMLElement).closest('input,[data-act]')) return
+        if (renaming || editingRules || (e.target as HTMLElement).closest('input,[data-act]')) return
         if (click.current) clearTimeout(click.current)
         click.current = setTimeout(toggle, CLICK_DELAY_MS)
       }}
@@ -377,16 +382,12 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
         }
       }}
       onPointerDown={(e) => {
-        if (!renaming) beginFolderDrag(e, folder)
+        if (!renaming && !editingRules) beginFolderDrag(e, folder)
       }}
       onContextMenu={(e) => openMenu(e, menu())}
     >
       <span className={'sb-icon-slot has-children' + (open ? '' : ' is-collapsed')}>
-        {open && (
-          <span className="sb-favicon">
-            <IconFolder />
-          </span>
-        )}
+        {open && <span className="sb-favicon">{smart ? <IconFolderSmart /> : <IconFolder />}</span>}
         <button
           className={'sb-chevron' + (open ? ' open' : '')}
           tabIndex={-1}
@@ -402,8 +403,19 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
       </span>
       {renaming ? (
         <RenameInput initial={folder.name} label="Folder name" onCommit={commit} onCancel={() => setEditing(null)} />
+      ) : editingRules ? (
+        <RenameInput
+          initial={folder.rules?.join(', ') ?? ''}
+          label={`Sites ${folder.name || DEFAULT_FOLDER_NAME} collects`}
+          placeholder="arxiv.org, github.com/you"
+          onCommit={(v) => {
+            setEditing(null)
+            void actions.setFolderRules(folder.id, parseRules(v))
+          }}
+          onCancel={() => setEditing(null)}
+        />
       ) : (
-        <span className="sb-title" data-testid="folder-title">
+        <span className="sb-title" data-testid="folder-title" title={smart ? `Smart folder: collects ${folder.rules!.join(', ')}` : undefined}>
           {folder.name || DEFAULT_FOLDER_NAME}
           {!open && <span className="sb-folder-count"> ({tabCountLabel(node.tabCount)})</span>}
         </span>

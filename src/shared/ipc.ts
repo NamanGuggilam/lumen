@@ -89,6 +89,8 @@ export interface InvokeMap {
   // Sigma-style sidebar (#4): folders in the Tabs section.
   'folder:create': [{ spaceId?: ID; name?: string; tabIds?: ID[]; index?: number }, { folderId: ID }]
   'folder:rename': [{ folderId: ID; name: string }, void]
+  /** Smart folder: site rules (empty = plain folder). Matching loose tabs in its Space move in. */
+  'folder:setRules': [{ folderId: ID; rules: string[] }, void]
   'folder:setCollapsed': [{ folderId: ID; collapsed: boolean }, void]
   /** closeTabs: archive its tabs too; otherwise they move out of the folder in place. */
   'folder:delete': [{ folderId: ID; closeTabs?: boolean }, void]
@@ -347,6 +349,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'tab:duplicate',
   'folder:create',
   'folder:rename',
+  'folder:setRules',
   'folder:setCollapsed',
   'folder:delete',
   'folder:move',

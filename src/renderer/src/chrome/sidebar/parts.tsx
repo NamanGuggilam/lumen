@@ -68,11 +68,13 @@ export function RenameInput({
   label,
   onCommit,
   onCancel,
+  placeholder,
 }: {
   initial: string
   label: string
   onCommit: (value: string) => void
   onCancel: () => void
+  placeholder?: string
 }) {
   const [draft, setDraft] = useState(initial)
   const done = useRef(false)
@@ -90,6 +92,7 @@ export function RenameInput({
       autoFocus
       value={draft}
       aria-label={label}
+      placeholder={placeholder}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value)}
       onClick={(e) => e.stopPropagation()}

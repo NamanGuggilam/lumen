@@ -91,6 +91,8 @@ export interface SidebarActions {
   /** New folder in the active Space (optionally holding `tabIds`); resolves to its id (null if main refused). */
   createFolder(input?: { name?: string; tabIds?: ID[]; index?: number }): Promise<ID | null>
   renameFolder(id: ID, name: string): Maybe<void>
+  /** Smart folder: the sites whose pages it collects (empty = a plain folder). */
+  setFolderRules(id: ID, rules: string[]): Maybe<void>
   setFolderCollapsed(id: ID, collapsed: boolean): Maybe<void>
   /** `closeTabs`: archive its tabs too; otherwise they stay, out of the folder. */
   deleteFolder(id: ID, closeTabs?: boolean): Maybe<void>

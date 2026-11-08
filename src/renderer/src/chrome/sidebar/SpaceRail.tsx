@@ -85,7 +85,7 @@ export function RailIconButton({
 
 /** Far-left column: the Spaces (colour circles or glyphs), "+" right below them, then the Inbox. */
 export function SpaceRail() {
-  const { snapshot, actions, drag, openMenu, openSpaceEditor } = useSidebar()
+  const { snapshot, actions, drag, openMenu, openSpaceEditor, railPeek } = useSidebar()
   const { spaces, activeSpaceId, settings } = snapshot
   const style = settings.sidebar.spaceIconStyle ?? 'icon'
   const list = normalSpaces(spaces)
@@ -180,7 +180,16 @@ export function SpaceRail() {
               (reorder && reorder.at === i && reorder.id !== s.id ? ' insert-before' : '') +
               (reorder && reorder.at === list.length && i === list.length - 1 ? ' insert-after' : '')
             }
-            onClick={() => actions.activateSpace(s.id)}
+            onClick={() => {
+              railPeek?.end()
+              void actions.activateSpace(s.id)
+            }}
+            onMouseMove={(e) => {
+              // Hold ⌘ over a Space to peek at its tabs (Settings → Sidebars → Peek at a Space).
+              if (e.metaKey && railPeek && railPeek.id !== s.id) railPeek.start(s.id)
+              if (railPeek?.id) railPeek.hover(true)
+            }}
+            onMouseLeave={() => railPeek?.id && railPeek.hover(false)}
             onPointerDown={(e) => onPointerDown(e, s.id)}
             onContextMenu={(e) => openMenu(e, spaceMenu(s))}
           />

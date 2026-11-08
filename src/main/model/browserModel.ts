@@ -15,6 +15,7 @@
  * locked grid, then the top level depth-first, skipping the children of collapsed parents and the
  * tabs of collapsed folders.
  */
+import { matchSmartFolder, parseRules } from '../../shared/smartFolders'
 import { normalizeSpaceIcon } from '../../shared/spaceIcons'
 import type { Folder, ID, Space, Tab } from '../../shared/model'
 import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES } from '../../shared/model'
@@ -703,10 +704,55 @@ export class BrowserModel {
     } else if (into) {
       tab.folderId = into
       this.placeTab(tab, { kind: 'folder', folderId: into }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
-    } else this.placeTab(tab, { kind: 'top', spaceId }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
+    } else {
+      // A smart folder whose sites match takes it (only when no folder is current: that one was your choice).
+      const smart = matchSmartFolder(input.url, [...this._folders.values()], spaceId)
+      if (smart) {
+        tab.folderId = smart
+        this.placeTab(tab, { kind: 'folder', folderId: smart }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
+        if (input.activate ?? true) this.openFolder(smart)
+      } else this.placeTab(tab, { kind: 'top', spaceId }, atTop ? 0 : Number.MAX_SAFE_INTEGER)
+    }
     if (input.activate ?? true) this.doActivateTab(tab.id)
     this.emit()
     return clone(this._tabs.get(tab.id)!)
+  }
+
+  /**
+   * Smart folders: a loose top-level tab (not locked, not a subpage, not a favorite, not snoozed) whose page now
+   * matches one of its Space's smart folders moves to the end of that folder. Returns true when it moved.
+   */
+  private fileIntoSmartFolder(tab: Tab): boolean {
+    if (tab.folderId || tab.parentId || tab.pinned || tab.favoriteId || tab.snoozedUntil !== undefined) return false
+    const smart = matchSmartFolder(tab.url, [...this._folders.values()], tab.spaceId)
+    if (!smart) return false
+    const source = this.containerOf(tab)
+    tab.folderId = smart
+    this.placeTab(tab, { kind: 'folder', folderId: smart }, this.deps.settings().tabs.newTabPosition === 'top' ? 0 : Number.MAX_SAFE_INTEGER)
+    this.renumberContainer(source)
+    if (this._activeTabBySpace[tab.spaceId] === tab.id) this.openFolder(smart)
+    return true
+  }
+
+  /** Expand a folder (so the tab you're on stays visible inside it). */
+  private openFolder(id: ID): void {
+    const f = this._folders.get(id)
+    if (f?.collapsed) {
+      f.collapsed = false
+      this.markF(f)
+    }
+  }
+
+  /** Make a folder smart (site rules; empty = a plain folder again). Matching loose tabs in its Space move in now. */
+  setFolderRules(id: ID, rules: string[]): Folder {
+    const f = this.needFolder(id)
+    const clean = parseRules(rules.join('\n'))
+    if (clean.length) f.rules = clean
+    else delete f.rules
+    this.markF(f)
+    if (clean.length) for (const t of [...this._tabs.values()]) if (t.spaceId === f.spaceId) this.fileIntoSmartFolder(t)
+    this.emit()
+    return clone(f)
   }
 
   /** Switches Space if needed. Stamps lastFocusedAt on the tab losing focus and the one gaining it. */
@@ -872,6 +918,7 @@ export class BrowserModel {
     }
     if (changed) {
       this.markT(tab)
+      if ('url' in patch) this.fileIntoSmartFolder(tab)
       this.emit()
     }
     return clone(tab)

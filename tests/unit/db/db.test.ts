@@ -55,6 +55,15 @@ describe('round trips', () => {
     db.folders.upsert(folder('f', 'a'))
     expect(db.folders.all()).toEqual([folder('f', 'a')])
   })
+  it('smart folder rules round-trip, and stored junk is cleaned on read', () => {
+    db.spaces.upsert(space('a'))
+    db.folders.upsert({ ...folder('f', 'a'), rules: ['arxiv.org', 'github.com/me'] })
+    expect(db.folders.all()[0]!.rules).toEqual(['arxiv.org', 'github.com/me'])
+    db.raw.prepare('UPDATE folders SET rules = ? WHERE id = ?').run('["ok.com", 5, "bad site"]', 'f')
+    expect(db.folders.all()[0]!.rules).toEqual(['ok.com'])
+    db.raw.prepare('UPDATE folders SET rules = ? WHERE id = ?').run('not json', 'f')
+    expect(db.folders.all()[0]!.rules).toBeUndefined()
+  })
   it('tab with every optional field, and with none', () => {
     db.spaces.upsert(space('a'))
     db.folders.upsert(folder('f', 'a'))

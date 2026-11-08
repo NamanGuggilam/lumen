@@ -433,11 +433,11 @@ test('no modifier-less key handlers: Delete / Backspace / letters on a focused r
   expect(await ev<number>('w => w.snapshot().tabs.length')).toBe(before)
 })
 
-test('Settings: the password manager is a picker of installed extensions plus None', async () => {
+test('Settings: the optional password manager extension is a picker of installed extensions plus None', async () => {
   const inSettings = await openSettings(app, 'Extensions')
   const opts = await inSettings<string[]>(`(async () => {
-    for (let i = 0; i < 40 && !document.querySelector('select[aria-label="Password manager"]'); i++) await new Promise((r) => setTimeout(r, 100))
-    const s = document.querySelector('select[aria-label="Password manager"]')
+    for (let i = 0; i < 40 && !document.querySelector('select[aria-label="Password manager extension"]'); i++) await new Promise((r) => setTimeout(r, 100))
+    const s = document.querySelector('select[aria-label="Password manager extension"]')
     return s ? [...s.options].map((o) => o.textContent) : []
   })()`)
   expect(opts[0]).toBe('None')

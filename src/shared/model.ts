@@ -44,6 +44,8 @@ export interface Folder {
   name: string
   collapsed: boolean
   order: number
+  /** Smart folder: site rules (shared/smartFolders.ts). Loose tabs in this Space that open a matching page move in. */
+  rules?: string[]
 }
 
 /** Name of the temporary Quick Search Space. */
