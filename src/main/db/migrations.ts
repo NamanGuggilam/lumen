@@ -248,6 +248,27 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Built-in passwords: one store for all profiles (like a system keychain). `password` is ciphertext from the
+    // OS key store (Electron safeStorage); plaintext never touches disk. `login_never` = sites you said Never to.
+    version: 11,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE logins (
+          id TEXT PRIMARY KEY,
+          origin TEXT NOT NULL,
+          username TEXT NOT NULL,
+          password BLOB NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          last_used_at INTEGER,
+          UNIQUE (origin, username)
+        );
+        CREATE INDEX idx_logins_origin ON logins(origin);
+        CREATE TABLE login_never (origin TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

@@ -19,6 +19,7 @@ export type CategoryId =
   | 'rightPanel'
   | 'shortcuts'
   | 'privacy'
+  | 'passwords'
   | 'extensions'
   | 'advanced'
 
@@ -31,6 +32,7 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
   { id: 'rightPanel', label: 'Right panel', blurb: 'Web panels, music and Now Playing.' },
   { id: 'shortcuts', label: 'Shortcuts', blurb: 'Click a shortcut, then press the keys you want.' },
   { id: 'privacy', label: 'Privacy & security', blurb: 'Blocking, permissions and clearing data.' },
+  { id: 'passwords', label: 'Passwords', blurb: 'Saved logins, kept in the macOS Keychain. No extension needed.' },
   { id: 'extensions', label: 'Extensions', blurb: 'Chrome extensions for each profile.' },
   { id: 'advanced', label: 'Advanced', blurb: 'Custom CSS, import, export and reset.' },
 ]
@@ -88,6 +90,7 @@ export type SectionId =
   | 'shortcutsReset'
   | 'theme'
   | 'extensions'
+  | 'passwords'
 
 export interface Entry {
   /** Schema path ("appearance.glass.blur") for settings; "section.<id>" for blocks. */
@@ -178,6 +181,7 @@ toggle('downloads.askWhereToSave', 'general', { label: 'Ask where to save each f
 add('startup.onboardingDone', 'general', { label: 'Welcome tour', description: 'Replay the first-run welcome the next time Lumen starts.', keywords: ['onboarding', 'intro', 'first run', 'show again'] }, { kind: 'onboarding' })
 
 // ── Appearance ──────────────────────────────────────────────────────────────
+toggle('appearance.ambientSpaces', 'appearance', { label: 'Space colours in the sidebar', description: 'Each Space tints the sidebar with a soft glow of its colour, so you can tell Spaces apart at a glance.', keywords: ['ambient', 'tint', 'theme', 'glow', 'colour', 'color', 'space'] })
 add('appearance.appIcon', 'appearance', { label: 'App icon', description: 'The icon in the Dock while Lumen is open. Finder always shows Serif L.', keywords: ['icon', 'dock', 'logo', 'glow', 'page card', 'serif'] }, { kind: 'appIcon', options: optionsFor('appearance.appIcon', { serif: 'Serif L', glow: 'Glow', card: 'Page card' }) })
 segmented('appearance.theme', 'appearance', { label: 'Theme', description: 'Follow the system, or always use light or dark.', keywords: ['dark mode', 'light mode', 'colour scheme'] }, { system: 'System', light: 'Light', dark: 'Dark' })
 add('appearance.accent', 'appearance', { label: 'Accent colour', description: 'Used for focus rings, markers and progress. Default follows the theme.', keywords: ['color', 'highlight', 'terracotta'] }, { kind: 'accent' })
@@ -213,6 +217,7 @@ toggle('sidebar.showSpaceNames', 'sidebars', { label: 'Show Space names', descri
 segmented('sidebar.spaceIconStyle', 'sidebars', { label: 'Space icon style', description: 'How Spaces show in the Space rail.', keywords: ['rail', 'circle', 'icon', 'colour', 'glyph'] }, { circle: 'Colour circle', icon: 'Icon' })
 toggle('sidebar.showUrlPill', 'sidebars', { label: 'Show URL pill', description: 'A slim pill under the top bar with the site\'s domain and a lock. Click it to edit the address.', keywords: ['address', 'domain', 'lock', 'secure', 'https', 'url bar'] })
 toggle('sidebar.keepRailVisible', 'sidebars', { label: 'Keep Space rail visible when sidebar is hidden', description: 'In auto-hide mode the narrow Space rail stays on screen; the tab list still slides in at the edge.', keywords: ['rail', 'spaces', 'auto-hide', 'always'] })
+toggle('sidebar.railPeek', 'sidebars', { label: 'Peek at a Space from the rail', description: 'Hold ⌘ while hovering a Space icon to see its tabs without switching. Click a tab to go to it.', keywords: ['preview', 'hover', 'rail', 'space', 'command'] })
 toggle('sidebar.subpagesOnCmdClick', 'tabs', { label: 'Links open as subpages', description: 'A page a link opens in a new tab (click or ⌘-click) sits right below the page that opened it, in the same folder.', keywords: ['subpage', 'nested', 'child', 'command click', 'tree', 'folder', 'opener'] })
 toggle('sidebar.collapsed', 'sidebars', { label: 'Start collapsed', description: 'Keep the sidebar contents tucked away until you ask for them.', keywords: ['hide', 'minimise'] })
 segmented('rightPanel.mode', 'sidebars', { label: 'Right panel', description: 'Auto-hide slides in at the right edge; Pinned stays docked.', keywords: ['pin', 'dock', 'auto-hide', 'web panel'] }, { auto: 'Auto-hide', pinned: 'Pinned' })
@@ -235,6 +240,7 @@ segmented('tabs.closeBehavior', 'tabs', { label: 'Closing a tab', description: '
 segmented('tabs.newTabPosition', 'tabs', { label: 'New tabs go', description: 'Where new tabs appear in the list.', keywords: ['top', 'bottom', 'order'] }, { top: 'Top', bottom: 'Bottom' })
 slider('tabs.discardAfterMin', 'tabs', { label: 'Put idle tabs to sleep', description: 'Free memory from tabs you have not used for a while.', keywords: ['suspend', 'discard', 'memory', 'ram', 'sleep'] }, { min: 5, max: 240, step: 5, format: (v) => `${Math.round(v)} min`, neverLabel: 'Never', fallback: 30 })
 toggle('tabs.restoreOnLaunch', 'tabs', { label: 'Restore tabs on launch', description: 'Reopen your tabs when Lumen starts.', keywords: ['startup', 'session'] })
+toggle('tabs.autoPictureInPicture', 'tabs', { label: 'Pop out videos when you switch tabs', description: 'A playing video keeps going in a small floating window; it goes back when you return to its tab.', keywords: ['picture in picture', 'pip', 'video', 'youtube', 'float', 'mini player'] })
 toggle('tabs.swipeNavigation', 'tabs', { label: 'Swipe to go back and forward', description: 'Two fingers right on a page goes back, left goes forward (unless the page scrolls sideways there).', keywords: ['gesture', 'trackpad', 'history', 'back', 'forward', 'swipe'] })
 toggle('archive.enabled', 'tabs', { label: 'Auto-archive idle tabs', description: 'Move tabs you have not touched into the Archive.', keywords: ['clean up', 'old tabs'] })
 slider('archive.afterHours', 'tabs', { label: 'Archive after', description: 'How long a tab can sit unused before it is archived.', keywords: ['hours', 'timer', 'idle'] }, { max: 72, step: 0.25, format: (v) => (v === 1 ? '1 hour' : `${v} hours`) })
@@ -253,11 +259,13 @@ toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description
 // ── Privacy & security ──────────────────────────────────────────────────────
 toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })
 add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is off', description: 'A site like example.com also covers its subdomains.', keywords: ['allowlist', 'whitelist', 'exceptions', 'hostnames'] }, { kind: 'list', placeholder: 'example.com', maxItems: 500 })
+toggle('passwords.autofill', 'passwords', { label: 'Fill saved passwords', description: 'Click a sign-in field to pick one of your saved logins for that site.', keywords: ['autofill', 'login', 'sign in', 'password', 'keychain'] })
+toggle('passwords.offerToSave', 'passwords', { label: 'Offer to save passwords', description: 'After you sign in, Lumen asks to save or update the password. Never in Incognito.', keywords: ['save', 'login', 'password', 'remember'] })
 toggle('privacy.doNotTrack', 'privacy', { label: 'Ask sites not to track you', description: 'Sends Do Not Track and Global Privacy Control signals. Sites decide whether to honour them.', keywords: ['dnt', 'gpc', 'global privacy control', 'tracking', 'sell'] })
 toggle('network.autoRetryOffline', 'advanced', { label: 'Retry when back online', description: 'On the offline page, reload quietly as soon as your connection returns.', keywords: ['offline', 'network', 'reconnect', 'internet'] })
 slider('network.offlinePollSeconds', 'advanced', { label: 'Check connection every', description: 'How often Lumen looks for your connection while the offline page is showing.', keywords: ['offline', 'network', 'poll', 'interval'], visibleIf: (s) => s.network.autoRetryOffline }, { step: 1, format: (v) => `${Math.round(v)} s` })
 
-add('extensions.passwordManagerId', 'extensions', { label: 'Password manager', description: 'The extension the Password Manager shortcut opens.', keywords: ['password', '1password', 'bitwarden', 'keychain', 'login'] }, { kind: 'extension' })
+add('extensions.passwordManagerId', 'extensions', { label: 'Password manager extension', description: 'Optional: an extension the Passwords shortcut opens instead of Lumen\'s own passwords.', keywords: ['password', '1password', 'bitwarden', 'keychain', 'login'] }, { kind: 'extension' })
 
 // ── Advanced ────────────────────────────────────────────────────────────────
 add('appearance.customCSS', 'advanced', { label: 'Custom CSS', description: 'Style Lumen’s own interface. Applies as you type.', keywords: ['stylesheet', 'theme', 'style', 'userstyle'] }, { kind: 'css' })
@@ -290,6 +298,7 @@ export const EXTRA_ENTRIES: readonly Entry[] = [
   { id: 'section.adblockStatus', category: 'privacy', label: 'Ad blocker status', description: 'Whether blocking is ready, and how much it has blocked.', keywords: ['blocked', 'count', 'ready', 'filters'], control: { kind: 'section', section: 'adblockStatus' } },
   { id: 'section.permissions', category: 'privacy', label: 'Site permissions', description: 'Camera, microphone, location and notification requests.', keywords: ['camera', 'microphone', 'location', 'notifications', 'prompt'], control: { kind: 'section', section: 'permissions' } },
   { id: 'section.clearData', category: 'privacy', label: 'Clear browsing data', description: 'Remove history, cookies, cache or the archive for a time range.', keywords: ['delete', 'history', 'cookies', 'cache', 'wipe', 'erase'], control: { kind: 'section', section: 'clearData' } },
+  { id: 'section.passwords', category: 'passwords', label: 'Saved passwords', description: 'Import from Vivaldi, Chrome or a CSV file. Show and Copy ask for Touch ID.', keywords: ['password', 'login', 'import', 'vivaldi', 'chrome', 'csv', 'bitwarden', '1password', 'keychain'], control: { kind: 'section', section: 'passwords' } },
   { id: 'section.extensions', category: 'extensions', label: 'Chrome extensions', description: 'Add, turn on or off, pin and remove extensions for a profile.', keywords: ['extension', 'chrome web store', 'add-on', 'plugin', 'pin', 'vpn', 'password manager'], control: { kind: 'section', section: 'extensions' } },
   { id: 'section.importExport', category: 'advanced', label: 'Import and export settings', description: 'Copy your settings as JSON, or paste some in.', keywords: ['backup', 'json', 'restore', 'transfer'], control: { kind: 'section', section: 'importExport' } },
   { id: 'section.resetAll', category: 'advanced', label: 'Reset all settings', description: 'Return every setting to its default.', keywords: ['defaults', 'factory', 'restore'], control: { kind: 'section', section: 'resetAll' } },

@@ -366,15 +366,15 @@ async function purgeKeeps(): Promise<boolean> {
 test('tabs.closeBehavior / newTabPosition / discardAfterMin change what the app does, live', async () => {
   test.setTimeout(180_000)
   await ensureWebTab()
-  // baseline = defaults: Done archives, new tabs on top, 30 min idle
+  // baseline = defaults: Done archives, new tabs at the bottom (settings v28), 30 min idle
   await checkCloseBehavior('done')
-  await checkNewTabPosition('top')
+  await checkNewTabPosition('bottom')
   expect(await discardedAfter(10)).toBe(false)
   // change through the UI
   await setSeg('tabs.closeBehavior', 'close')
   await checkCloseBehavior('close')
-  await setSeg('tabs.newTabPosition', 'bottom')
-  await checkNewTabPosition('bottom')
+  await setSeg('tabs.newTabPosition', 'top')
+  await checkNewTabPosition('top')
   await setSlider('tabs.discardAfterMin', 5)
   expect(await get('tabs.discardAfterMin')).toBe(5)
   expect(await discardedAfter(10)).toBe(true)
@@ -712,7 +712,7 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
   // stored values
   const expected: Record<string, unknown> = {
     'rightPanel.mode': 'pinned', 'rightPanel.width': 1200, 'rightPanel.wideFraction': 0.7, 'rightPanel.maxFraction': 0.4,
-    'tabs.closeBehavior': 'close', 'tabs.newTabPosition': 'bottom', 'tabs.discardAfterMin': 5, 'tabs.restoreOnLaunch': false,
+    'tabs.closeBehavior': 'close', 'tabs.newTabPosition': 'top', 'tabs.discardAfterMin': 5, 'tabs.restoreOnLaunch': false,
     'archive.enabled': true, 'archive.afterHours': 1, 'archive.exemptAudible': false, 'archive.countClosedTime': false, 'archive.keepDays': null,
     'search.engine': 'custom', 'search.customTemplate': `${A()}/search?q=%s&x=1`, 'search.suggestions': false,
     'peek.fromLockedTabs': false, 'peek.modifierClick': false,
@@ -729,7 +729,7 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
   await checkRightPanel()
   // tabs
   await checkCloseBehavior('close')
-  await checkNewTabPosition('bottom')
+  await checkNewTabPosition('top')
   expect(await discardedAfter(10)).toBe(true)
   // archive
   const a1 = await mkStale(3)

@@ -1,3 +1,4 @@
+import { memoryCipher, safeStorageCipher } from './passwords/cipher'
 import { app, BrowserWindow, components, session } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
@@ -174,6 +175,8 @@ void app.whenReady().then(async () => {
   core = new AppCore({
     userDataDir: app.getPath('userData'),
     startUrl: process.env.LUMEN_START_URL,
+    // Saved passwords: the macOS Keychain in the app; tests use an in-memory key (no Keychain prompt).
+    passwordCipher: process.env.LUMEN_TEST ? memoryCipher() : safeStorageCipher(),
     liveInfo: () => ({
       activeTabIds: [...windows].flatMap((w) => w.focusedTabIds()),
       audibleTabIds: [...windows].flatMap((w) => w.audibleTabIds()),

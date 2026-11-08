@@ -236,3 +236,104 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+
+/* ── built-in passwords card ── */
+.af-layer {
+  position: fixed;
+  inset: 0;
+  padding: var(--space-1);
+  display: flex;
+  align-items: flex-start;
+}
+.af-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-float);
+  color: var(--text);
+  animation: af-in var(--dur) var(--ease);
+}
+@keyframes af-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--nudge)));
+  }
+}
+.af-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.af-row,
+.af-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: default;
+}
+.af-row:hover,
+.af-row:focus-visible,
+.af-foot:hover {
+  background: var(--hover);
+  outline: none;
+}
+.af-icon {
+  display: inline-flex;
+  color: var(--text-secondary);
+}
+.af-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.af-user {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.af-site {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+.af-foot {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--hairline);
+  border-radius: 0 0 var(--radius-row) var(--radius-row);
+  color: var(--text-secondary);
+}
+.af-save {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.af-save-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.af-save-title {
+  flex: 1;
+  font-weight: 600;
+}
+.af-save-user {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.af-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

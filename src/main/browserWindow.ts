@@ -1,3 +1,5 @@
+import { AutofillController, type AutofillCard } from './passwords/autofillController'
+import { PW_FILL_CHANNEL, type PwFieldMsg, type PwSubmitMsg } from '../shared/passwordChannels'
 import { app, BaseWindow, clipboard, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs'
@@ -122,6 +124,9 @@ export class BrowserWindowController {
   readonly panels: PanelHost
   /** Media Session state from tabs and panels (metadata + playback state only). */
   readonly media = new NowPlayingHub()
+  /** Built-in passwords: the account picker under sign-in fields and the "Save password?" card. */
+  readonly autofill: AutofillController
+  private autofillCard: { card: AutofillCard; rect: Rect } | null = null
   focusMode = false
   /** Peek: at most one floating link preview, above the overlay (which draws its scrim and control bar). */
   readonly peek: PeekHost
@@ -474,6 +479,36 @@ export class BrowserWindowController {
       },
     })
     this.unsubs.push(this.edges.onChange(() => this.onEdgesChanged()))
+    this.autofill = new AutofillController({
+      store: core.passwords,
+      settings: () => core.settings.passwords,
+      activeTabId: () => core.model.activeTabId,
+      isPrivateTab: (id) => core.isPrivateTab(id),
+      tabUrl: (id) => {
+        const lt = this.views.get(id)
+        return lt && !lt.wc.isDestroyed() ? lt.wc.getURL() : null
+      },
+      tabGeometry: (id) => {
+        const lt = this.views.get(id)
+        return lt && !lt.wc.isDestroyed() ? { bounds: lt.view.getBounds(), zoom: lt.wc.getZoomFactor() } : null
+      },
+      contentRect: () => this.contentRect,
+      show: (card, rect) => this.showAutofillCard(card, rect),
+      hide: () => this.hideAutofillCard(),
+      fill: (id, msg) => {
+        const lt = this.views.get(id)
+        if (!lt || lt.wc.isDestroyed()) return
+        lt.wc.focus()
+        lt.wc.send(PW_FILL_CHANNEL, msg)
+      },
+      toast: (text) => this.core.pushToast({ id: 'passwords', kind: 'info', text, archivedIds: [] }),
+      now: () => Date.now(),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
+    })
+    this.overlay.webContents.on('focus', () => {
+      if (this.overlayHost.kind === 'autofill') this.autofill.cardFocused()
+    })
     this.unsubs.push(this.edges.onPrime((side, on) => this.onEdgePrimed(side, on)))
     this.unsubs.push(
       this.edges.onPersist((side) => {
@@ -623,7 +658,7 @@ export class BrowserWindowController {
       if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
       // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
       // palette / address bar (you're typing) and permission prompts (answer first) keep it.
-      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones') {
+      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones' || k === 'autofill') {
         this.revealingSidebar = true
         try {
           if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
@@ -761,7 +796,11 @@ export class BrowserWindowController {
       return { ok: false, error: text }
     }
     const id = this.core.settings.extensions.passwordManagerId
-    if (!id) return fail('Choose a password manager in Settings → Extensions', true)
+    if (!id) {
+      // No extension chosen: Lumen's own passwords.
+      this.openSettings('passwords')
+      return { ok: true }
+    }
     const space = this.core.model.getSpace(this.core.model.activeSpaceId ?? '')
     const profileId = (space && !space.private && profileRegistry().byPartition(space.partition)?.id) || 'personal'
     let info
@@ -904,6 +943,7 @@ export class BrowserWindowController {
 
   private syncOnce(): void {
     const model = this.core.model
+    if (this.autofill.showing) this.autofill.tabChanged(model.activeTabId)
     for (const id of this.views.liveIds()) {
       const tab = model.getTab(id)
       const partition = tab ? model.getSpace(tab.spaceId)?.partition : undefined
@@ -959,6 +999,40 @@ export class BrowserWindowController {
   /** Extension list push: chrome, overlay and any open internal page (Settings). */
   pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
     this.pushExtensionsUpdate(payload)
+  }
+
+  // ── built-in passwords: account picker / save card (passive overlay, never steals typing) ──
+
+  /** Called by AutofillController. Uses the overlay layer only when it is free (or already showing a card / toast). */
+  private showAutofillCard(card: AutofillCard, rect: Rect): boolean {
+    const k = this.overlayHost.kind
+    if (k !== null && k !== 'toast' && k !== 'autofill') return false
+    this.autofillCard = { card, rect }
+    if (k !== 'autofill') {
+      const seq = this.overlayHost.open('autofill', { focus: false })
+      this.layout()
+      this.send(this.overlay, 'overlay:show', { kind: 'autofill', seq, mode: 'navigate', url: '', contentRect: { ...rect, x: 0, y: 0 }, style: 'solid' })
+    } else this.layout()
+    this.send(this.overlay, 'autofill:card', card)
+    return true
+  }
+
+  private hideAutofillCard(): void {
+    this.autofillCard = null
+    if (this.overlayHost.kind !== 'autofill') return
+    this.send(this.overlay, 'overlay:hide')
+    this.overlayHost.close({ refocus: false })
+    this.layout()
+    this.syncToast()
+    this.syncPermission()
+  }
+
+  /** The page's sign-in field (lumen:pw-field) / form submit (lumen:pw-submit), from ipc.ts. */
+  passwordField(tabId: ID, msg: PwFieldMsg): void {
+    this.autofill.field(tabId, msg)
+  }
+  passwordSubmitted(tabId: ID, msg: PwSubmitMsg): void {
+    this.autofill.submitted(tabId, msg)
   }
 
   // ── toasts: a small passive overlay, bottom-centre of the page card ───────
@@ -1305,7 +1379,7 @@ export class BrowserWindowController {
     this.chrome.setBounds(full)
     const k = this.overlayHost.kind
     this.overlay.setBounds(
-      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
+      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'autofill' && this.autofillCard ? this.autofillCard.rect : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
     )
     if (process.platform === 'darwin')
     {
@@ -1665,6 +1739,10 @@ export class BrowserWindowController {
 
   openOverlay(kind: OverlayKind, mode: OverlayShowPayload['mode'] = 'navigate'): void {
     if (kind !== 'sidebar' && kind !== 'toast' && this.overlayHost.kind === 'sidebar') this.releaseFloatingSidebar(`replaced:${kind}`)
+    if (kind !== 'autofill' && this.overlayHost.kind === 'autofill') {
+      this.autofillCard = null
+      this.autofill.dropped()
+    }
     if (this.exiting) this.finishClose()
     const t0 = performance.now()
     const style = this.core.settings.appearance.glass.overlayStyle
@@ -1744,6 +1822,10 @@ export class BrowserWindowController {
     }
     this.pendingOpen = null
     const wasToast = this.overlayHost.kind === 'toast'
+    if (this.overlayHost.kind === 'autofill') {
+      this.autofillCard = null
+      this.autofill.dropped()
+    }
     this.send(this.overlay, 'overlay:hide')
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility

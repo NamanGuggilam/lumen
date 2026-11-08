@@ -20,6 +20,8 @@ import {
 import { FavoritesStore } from './model/favorites'
 import { addReadLater, READ_LATER_KEY, removeReadLater, sanitizeReadLater, type ReadLaterItem } from '../shared/readLater'
 import { favoriteAway, homeDomain, type Favorite } from '../shared/favorites'
+import { memoryCipher } from './passwords/cipher'
+import { PasswordStore, type PasswordCipher } from './passwords/store'
 import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
 
@@ -32,6 +34,8 @@ export interface CoreOptions {
   startUrl?: string
   /** Supplies ids of focused and audible tabs across windows, for archive exemptions. */
   liveInfo?: () => { activeTabIds: ID[]; audibleTabIds: ID[] }
+  /** Encrypts saved passwords (safeStorage in the app; an in-memory key in tests). Default: in-memory. */
+  passwordCipher?: PasswordCipher
 }
 
 /**
@@ -42,6 +46,11 @@ export class AppCore {
   readonly db: Db
   readonly model: BrowserModel
   readonly profiles: ProfileStore
+  /** Built-in passwords (encrypted at rest). */
+  private _passwords: PasswordStore | null = null
+  get passwords(): PasswordStore {
+    return (this._passwords ??= new PasswordStore(this.db.raw, this.opts.passwordCipher ?? memoryCipher()))
+  }
   /** Arc-style Favorites, one list per profile. */
   readonly favorites: FavoritesStore
   settings: Settings

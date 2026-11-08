@@ -46,8 +46,8 @@ export const COMMANDS = {
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
   /** Temporary Space for one-off lookups; its tabs clear when you leave it. (⌘K is left to web pages.) */
   'space.quickSearch': { label: 'Quick Search', menu: 'Window', accelerator: 'Alt+CmdOrCtrl+K' },
-  /** Opens the extension chosen in Settings → Extensions → Password manager. */
-  'extensions.passwordManager': { label: 'Password Manager', menu: 'Edit', accelerator: 'Shift+CmdOrCtrl+L' },
+  /** Settings → Passwords (Lumen's own), or the extension chosen in Settings → Extensions → Password manager. */
+  'extensions.passwordManager': { label: 'Passwords', menu: 'Edit', accelerator: 'Shift+CmdOrCtrl+L' },
   'space.new': { label: 'New Space…', menu: 'File', accelerator: 'Alt+CmdOrCtrl+N' },
   /** Opens a tab in the Incognito Space (a private Space, created on first use): nothing is saved after you quit. */
   'tab.incognito': { label: 'New Incognito Tab', menu: 'File', accelerator: 'Shift+CmdOrCtrl+N' },

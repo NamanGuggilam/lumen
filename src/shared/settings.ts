@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 28
+export const SETTINGS_VERSION = 29
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -52,6 +52,8 @@ export const SettingsSchema = z.object({
       /** Animation speed multiplier for every duration (0.5 = twice as fast, 2 = half speed). */
       motionScale: z.number().min(0.5).max(2).default(1),
       customCSS: z.string().default(''),
+      /** Each Space tints the sidebar with its colour (a soft glow behind the tab column). */
+      ambientSpaces: z.boolean().default(true),
       /** Dock icon while Lumen runs (macOS): 'serif' = C (also the bundle icon), 'glow' = A, 'card' = B. */
       appIcon: z.enum(['serif', 'glow', 'card']).default('serif'),
     })
@@ -74,6 +76,8 @@ export const SettingsSchema = z.object({
       /** ⌘-click a link opens it as a subpage nested under its tab (one level, collapsible). */
       /** Tabs a page opens (click, ⌘-click, window.open) become its subpages (name kept from when it was ⌘-click only). */
       subpagesOnCmdClick: z.boolean().default(true),
+      /** Hold ⌘ while hovering a Space in the rail to preview its tabs in the column without switching. */
+      railPeek: z.boolean().default(true),
     })
     .prefault({}),
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
@@ -137,6 +141,8 @@ export const SettingsSchema = z.object({
       restoreOnLaunch: z.boolean().default(true),
       /** Two-finger swipe on a page goes back / forward (when the page itself can't scroll that way). */
       swipeNavigation: z.boolean().default(true),
+      /** Switching away from a tab playing a video pops the video out (picture in picture); coming back puts it back. */
+      autoPictureInPicture: z.boolean().default(true),
     })
     .prefault({}),
   archive: z
@@ -176,6 +182,15 @@ export const SettingsSchema = z.object({
       maxPerSection: z.number().int().min(1).max(20).default(5),
       /** Include archived tabs in ⌘T results. */
       includeArchived: z.boolean().default(true),
+    })
+    .prefault({}),
+  /** Built-in password manager (encrypted with the macOS Keychain; no extension needed). */
+  passwords: z
+    .object({
+      /** Offer your saved logins when you click a sign-in field. */
+      autofill: z.boolean().default(true),
+      /** After you sign in, offer to save (or update) the password. Never in Incognito. */
+      offerToSave: z.boolean().default(true),
     })
     .prefault({}),
   extensions: z
@@ -382,6 +397,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     if (tabs.newTabPosition === 'top') tabs.newTabPosition = 'bottom'
     return { ...s, tabs, version: 28 }
   },
+  // v28 → v29: built-in passwords, auto picture in picture, ambient Space colours, rail peek (all new, defaults fill in).
+  28: (s) => ({ ...s, version: 29 }),
 }
 
 /**

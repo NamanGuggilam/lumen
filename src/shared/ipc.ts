@@ -7,6 +7,7 @@ import type { Profile } from './profiles'
 import type { PermissionDecision, PermissionPromptPayload, PromptKind, SitePermission } from './permissions'
 import type { BrowserId, ChromeImportResult, DefaultBrowserResult, OnboardingInfo } from './onboarding'
 import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from './googleImport'
+import type { AutofillCard, PasswordImportResult, PasswordsListing } from './passwords'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 
 export interface Rect {
@@ -28,7 +29,7 @@ export interface MenuSpec {
   submenu?: MenuSpec[]
 }
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -127,6 +128,26 @@ export interface InvokeMap {
   'split:resize': [{ gutter: number; delta: number; axis?: 'col' | 'row' }, void]
   /** Save a tab's page to Read Later (right panel). */
   'readLater:save': [{ tabId: ID }, void]
+  // ── Built-in passwords ──
+  /** The overlay card: fill with this account / answer "Save password?" / close / open Settings → Passwords. */
+  'autofill:pick': [{ id: string }, void]
+  'autofill:answer': [{ decision: 'save' | 'never' | 'dismiss' }, void]
+  'autofill:close': [void, void]
+  'autofill:manage': [void, void]
+  /** Settings → Passwords (usernames and sites only; a password leaves main only through reveal). */
+  'passwords:list': [void, PasswordsListing]
+  /** Asks for Touch ID first (macOS); null if refused. */
+  'passwords:reveal': [{ id: string }, string | null]
+  /** Touch ID, then copies to the clipboard (cleared after a minute if unchanged). */
+  'passwords:copy': [{ id: string }, boolean]
+  'passwords:add': [{ url: string; username: string; password: string }, { ok: boolean; error?: string }]
+  'passwords:update': [{ id: string; username?: string; password?: string }, boolean]
+  'passwords:remove': [{ id: string }, void]
+  'passwords:never': [{ origin: string; on: boolean }, void]
+  'passwords:sources': [void, GoogleImportSource[]]
+  'passwords:importBrowser': [{ browser: GoogleImportBrowser; sourceProfile: string }, PasswordImportResult]
+  /** Pick a CSV export; `trash` moves the file to the Trash after a successful import. */
+  'passwords:importCsv': [{ trash: boolean }, PasswordImportResult | null]
   /** Show a native context menu at the pointer; resolves with the picked item's path ([i] or [i, j]) or null. */
   'menu:popup': [{ items: MenuSpec[] }, number[] | null]
   'drag:page': [{ point: { tabId: ID; x: number; y: number } | null }, void]
@@ -281,6 +302,8 @@ export interface EventMap {
   /** The permission prompt to show (null = none). */
   'permission:prompt': PermissionPromptPayload | null
   /** Two-finger swipe back/forward in flight: the page slid by `shift` px; the arrow sits in the uncovered strip. */
+  /** The password card's content (overlay). */
+  'autofill:card': AutofillCard
   'nav:swipe': { dir: 'back' | 'forward'; amount: number; rect: Rect; shift: number; armed: boolean } | null
 }
 
@@ -343,6 +366,20 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'split:resize',
   'menu:popup',
   'readLater:save',
+  'autofill:pick',
+  'autofill:answer',
+  'autofill:close',
+  'autofill:manage',
+  'passwords:list',
+  'passwords:reveal',
+  'passwords:copy',
+  'passwords:add',
+  'passwords:update',
+  'passwords:remove',
+  'passwords:never',
+  'passwords:sources',
+  'passwords:importBrowser',
+  'passwords:importCsv',
   'drag:page',
   'drag:drop',
   'settings:set',
@@ -425,7 +462,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'googleImport:forTab',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe', 'autofill:card']
 
 export interface BrowserAPI {
   platform: string

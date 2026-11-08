@@ -9,6 +9,7 @@ import { changedShortcuts, resetSetting, useAsync } from './EntryControl'
 import type { SectionId } from './registry'
 import { ThemePreview } from './ThemePreview'
 import { ExtensionsBlock } from './ExtensionsBlock'
+import { PasswordsBlock } from './PasswordsBlock'
 import { ContrastConfirm, useContrastGuard } from './contrastGuard'
 import { parseTheme } from '../../../shared/theme'
 import { KIND_LABEL, groupBySite } from '../../../shared/permissions'
@@ -616,5 +617,7 @@ export function SectionBlock({ section, settings, spaces, panels, profiles }: { 
       return <ThemeBlock settings={settings} />
     case 'extensions':
       return <ExtensionsBlock />
+    case 'passwords':
+      return <PasswordsBlock />
   }
 }

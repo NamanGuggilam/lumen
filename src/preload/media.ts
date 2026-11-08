@@ -10,12 +10,14 @@
  * - Exposes no API to the page (no exposeInMainWorld, nothing on `window`).
  * - Two-finger swipe back/forward: a PASSIVE wheel listener runs the gesture model (src/shared/navSwipe.ts) and
  *   sends only {progress | end} on ONE channel (lumen:nav-swipe). It never blocks or changes the page's scrolling.
+ * - Built-in passwords (./autofill.ts): sign-in field focus / submit / fill on lumen:pw-* (see that file).
  */
 import { contextBridge, ipcRenderer } from 'electron'
 import { MEDIA_ACTIONS, MEDIA_CONTROL_CHANNEL, MEDIA_DEBOUNCE_MS, MEDIA_POLL_MS, MEDIA_STATE_CHANNEL } from '../shared/mediaConstants'
 import { EMPTY_STATE, sameMediaState, shapeMediaState, type MediaState } from '../main/media/shape'
 import { createNavSwipe, NAV_SWIPE_CHANNEL, type NavDir, type NavSwipeMsg } from '../shared/navSwipe'
 import { SPACE_SWIPE } from '../shared/spaceSwipe'
+import './autofill'
 
 type Media = HTMLMediaElement
 

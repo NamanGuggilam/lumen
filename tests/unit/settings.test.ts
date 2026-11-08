@@ -90,6 +90,14 @@ describe('v18 -> v19', () => {
     expect(loadSettings({ version: 18, sidebar: { spaceIconStyle: 'emoji' } }).sidebar.spaceIconStyle).toBe('icon')
     expect(loadSettings({ version: 18 }).sidebar.spaceIconStyle).toBe('icon') // then v26 -> v27
   })
+  it('v28 -> v29: passwords, auto picture in picture, ambient Spaces and rail peek take their defaults', () => {
+    const s = loadSettings({ version: 28, tabs: { newTabPosition: 'bottom' } })
+    expect(s.version).toBe(29)
+    expect(s.passwords).toEqual({ autofill: true, offerToSave: true })
+    expect(s.tabs.autoPictureInPicture).toBe(true)
+    expect(s.appearance.ambientSpaces).toBe(true)
+    expect(s.sidebar.railPeek).toBe(true)
+  })
   it('v27 -> v28: new tabs open at the bottom (old default top moves; the new default is bottom)', () => {
     expect(loadSettings({ version: 27, tabs: { newTabPosition: 'top' } }).tabs.newTabPosition).toBe('bottom')
     expect(loadSettings({ version: 28, tabs: { newTabPosition: 'top' } }).tabs.newTabPosition).toBe('top')

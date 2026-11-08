@@ -3,6 +3,8 @@ import type { OverlayShowPayload, OverlaySnapshot } from '../../../shared/ipc'
 import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
 import { DropZones } from './DropZones'
+import { AutofillCardView } from './Autofill'
+import type { AutofillCard } from '../../../shared/passwords'
 import { PeekFrame } from './peek/PeekFrame'
 import { PaletteHost } from './PaletteHost'
 import { PermissionPrompt } from './PermissionPrompt'
@@ -29,6 +31,7 @@ export function Overlay() {
   const [prompt, setPrompt] = useState<PermissionPromptPayload | null>(null)
   const [extPrompt, setExtPrompt] = useState<ExtensionPermissionPrompt | null>(null)
   const [frame, setFrame] = useState<Rect | null>(null)
+  const [card, setCard] = useState<AutofillCard | null>(null)
 
   useEffect(() => {
     const offs = [
@@ -47,6 +50,7 @@ export function Overlay() {
       api.on('permission:prompt', (p) => setPrompt(p)),
       api.on('extensions:permissionPrompt', (p) => setExtPrompt(p)),
       api.on('extensions:popupFrame', (r) => setFrame(r)),
+      api.on('autofill:card', (c) => setCard(c)),
       api.on('overlay:hide', () => {
         setOpen(null)
         setSnap(null)
@@ -68,7 +72,8 @@ export function Overlay() {
   return (
     <>
       {warm}
-      {open && open.kind !== 'sidebar' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
+      {open?.kind === 'autofill' && card && <AutofillCardView card={card} />}
+      {open && open.kind !== 'sidebar' && open.kind !== 'autofill' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
     </>
   )
 }

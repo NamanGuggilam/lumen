@@ -474,3 +474,26 @@
   width: var(--icon);
   height: var(--icon);
 }
+
+/* Settings → Passwords */
+.st-login-site {
+  flex: 1.2;
+}
+.st-login-user {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.st-login-pw {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--text-tertiary);
+  user-select: text;
+}

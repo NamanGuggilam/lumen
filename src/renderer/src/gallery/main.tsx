@@ -16,6 +16,7 @@ import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
 import { PeekSection } from './sections/PeekSection'
 import { PermissionSection } from './sections/PermissionSection'
+import { PasswordsSection } from './sections/PasswordsSection'
 import { SiteInfoSection } from './sections/SiteInfoSection'
 import { SnoozeSection } from './sections/SnoozeSection'
 import { ProfilesDemo, SettingsSection } from './sections/SettingsSection'
@@ -172,6 +173,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Permission prompt">
         <PermissionSection />
+      </Section>
+
+      <Section title="Passwords (fill and save cards)">
+        <PasswordsSection />
       </Section>
 
       <Section title="Site info (ad blocking)">

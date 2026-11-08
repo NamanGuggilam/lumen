@@ -1,3 +1,7 @@
+import { PW_FIELD_CHANNEL, PW_MAX_PASSWORD, PW_MAX_USERNAME, PW_SUBMIT_CHANNEL } from '../shared/passwordChannels'
+import { loginOrigin } from '../shared/passwords'
+import { importBrowserPasswords, passwordImportSources } from './importers/browserPasswords'
+import { addPassword, copyPassword, importCsv, revealPassword } from './passwords/service'
 import { app, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { COMMAND_IDS } from '../shared/commands'
@@ -196,6 +200,20 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'googleImport:sources': z.undefined(),
   'googleImport:run': z.object({ browser: z.enum(GOOGLE_IMPORT_BROWSERS), sourceProfile: z.string().regex(/^(Default|Profile \d+)$/), lumenProfileId: id, scope: z.enum(['google', 'all']).optional() }),
   'googleImport:forTab': z.object({ tabId: id, browser: z.enum(GOOGLE_IMPORT_BROWSERS), toastId: z.string().max(200).optional() }),
+  'autofill:pick': z.object({ id: z.string().min(1).max(64) }),
+  'autofill:answer': z.object({ decision: z.enum(['save', 'never', 'dismiss']) }),
+  'autofill:close': z.undefined(),
+  'autofill:manage': z.undefined(),
+  'passwords:list': z.undefined(),
+  'passwords:reveal': z.object({ id: z.string().min(1).max(64) }),
+  'passwords:copy': z.object({ id: z.string().min(1).max(64) }),
+  'passwords:add': z.object({ url: z.string().max(2048), username: z.string().max(PW_MAX_USERNAME), password: z.string().min(1).max(PW_MAX_PASSWORD) }),
+  'passwords:update': z.object({ id: z.string().min(1).max(64), username: z.string().max(PW_MAX_USERNAME).optional(), password: z.string().min(1).max(PW_MAX_PASSWORD).optional() }),
+  'passwords:remove': z.object({ id: z.string().min(1).max(64) }),
+  'passwords:never': z.object({ origin: z.string().max(2048), on: z.boolean() }),
+  'passwords:sources': z.undefined(),
+  'passwords:importBrowser': z.object({ browser: z.enum(GOOGLE_IMPORT_BROWSERS), sourceProfile: z.string().regex(/^(Default|Profile \d+)$/) }),
+  'passwords:importCsv': z.object({ trash: z.boolean() }),
 }
 
 type Ctx = { w: BrowserWindowController; core: AppCore }
@@ -421,6 +439,26 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'googleImport:sources': () => googleImportSources(),
   'googleImport:run': ({ w, core }, p) => runGoogleImport(core, w, p),
   'googleImport:forTab': ({ w, core }, p) => importForTab(core, w, p),
+  'autofill:pick': ({ w }, p) => w.autofill.pick(p.id),
+  'autofill:answer': ({ w }, p) => w.autofill.answer(p.decision),
+  'autofill:close': ({ w }) => w.autofill.close(),
+  'autofill:manage': ({ w }) => {
+    w.autofill.close()
+    w.openSettings('passwords')
+  },
+  'passwords:list': ({ core }) => ({ available: core.passwords.available, logins: core.passwords.list(), never: core.passwords.neverList() }),
+  'passwords:reveal': ({ core }, p) => revealPassword(core.passwords, p.id),
+  'passwords:copy': ({ core }, p) => copyPassword(core.passwords, p.id),
+  'passwords:add': ({ core }, p) => addPassword(core.passwords, p),
+  'passwords:update': ({ core }, p) => core.passwords.update(p.id, p),
+  'passwords:remove': ({ core }, p) => core.passwords.remove(p.id),
+  'passwords:never': ({ core }, p) => {
+    const o = loginOrigin(p.origin)
+    if (o) core.passwords.setNever(o, p.on)
+  },
+  'passwords:sources': () => passwordImportSources(),
+  'passwords:importBrowser': ({ core }, p) => importBrowserPasswords(core.passwords, p),
+  'passwords:importCsv': ({ w, core }, p) => importCsv(core.passwords, w.win, { trash: p.trash, path: process.env.LUMEN_TEST ? process.env.LUMEN_TEST_PASSWORD_CSV : undefined }),
   'onboarding:finish': ({ w, core }) => {
     core.setSettings({ startup: { onboardingDone: true } })
     for (const t of core.model.tabs.filter((x) => x.url === WELCOME_URL)) w.closeTab(t.id, 'close')
@@ -537,6 +575,34 @@ export function registerIpc(
         return
       }
     }
+  })
+
+  // Built-in passwords from a tab page's media preload (raw channels, same sender rules as nav-swipe: tab main
+  // frames only). The origin used is the frame's real URL in main, never anything the page sends.
+  const rectSchema = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().min(0).max(10_000), height: z.number().finite().min(0).max(10_000) })
+  const pwFieldMsg = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('focus'), field: z.enum(['username', 'password']), rect: rectSchema }),
+    z.object({ kind: z.literal('blur') }),
+    z.object({ kind: z.literal('input') }),
+  ])
+  const pwSubmitMsg = z.object({ username: z.string().max(PW_MAX_USERNAME), password: z.string().min(1).max(PW_MAX_PASSWORD) })
+  const tabSource = (event: Electron.IpcMainEvent) => {
+    if (event.senderFrame && event.senderFrame !== event.sender.mainFrame) return null
+    for (const w of windows()) {
+      const src = w.mediaSourceFor(event.sender.id)
+      if (src) return src.source.kind === 'tab' ? { w, tabId: src.source.id } : null
+    }
+    return null
+  }
+  ipcMain.on(PW_FIELD_CHANNEL, (event, payload: unknown) => {
+    const msg = pwFieldMsg.safeParse(payload)
+    const src = msg.success ? tabSource(event) : null
+    if (src && msg.success) src.w.passwordField(src.tabId, msg.data)
+  })
+  ipcMain.on(PW_SUBMIT_CHANNEL, (event, payload: unknown) => {
+    const msg = pwSubmitMsg.safeParse(payload)
+    const src = msg.success ? tabSource(event) : null
+    if (src && msg.success) src.w.passwordSubmitted(src.tabId, msg.data)
   })
 
   for (const channel of Object.keys(handlers) as InvokeChannel[]) {

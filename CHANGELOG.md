@@ -1,5 +1,14 @@
 # Changelog
 
+## Built-in passwords (no extension or other browser needed) (2026-11-07)
+
+- **Store:** logins table (DB migration 11: `logins`, `login_never`), passwords encrypted with the macOS Keychain via safeStorage; one store for every profile. `src/main/passwords/store.ts`.
+- **Fill:** click a sign-in field and a card under it lists that site's accounts (usernames only); pick one and both fields fill. The card never takes typing focus from the page. Only the active tab's main frame, and only the login's own origin (from main's view of the frame URL). `src/preload/autofill.ts` (media preload, isolated world, exposes nothing) + `AutofillController`.
+- **Save:** after you sign in, "Save password for <site>?" (or Update) with Save / Never for this site / Not now. Never in Incognito Spaces, never for "Never" sites.
+- **Settings → Passwords** (new category; ⇧⌘L opens it when no extension is chosen): import from Vivaldi or Chrome (macOS asks for the browser's Keychain key; never-save sites carry over) or from a CSV export (Chrome, Vivaldi, Safari, Bitwarden, 1Password, Firefox columns; the file can go to the Trash afterwards), search, Show and Copy behind Touch ID (copied passwords leave the clipboard after a minute), add by hand, delete, and the never-save list. Toggles `passwords.autofill`, `passwords.offerToSave`.
+- Settings v29 (also adds `tabs.autoPictureInPicture`, `appearance.ambientSpaces`, `sidebar.railPeek` for the next phases).
+- Tests: `passwords.test.ts`, `passwordStore.test.ts` (incl. a synthetic Vivaldi Login Data fixture), `autofill.test.ts`, e2e `passwords.spec.ts` (real typing, save, fill, Settings list, CSV import, Incognito). Also fixed `settings-audit-behavior.spec.ts` for the v28 bottom default.
+
 ## Closing a tab goes back to the tab you were on (2026-11-07)
 
 - Closing (Done), snoozing or moving away the active tab now shows the tab you were on before it (per-Space visit order, in memory, last 50), skipping tabs that are gone, snoozed or hidden in a collapsed parent or folder. With no such history it falls back to the old rule (below, else above). Previously ⌘T then ⌘W landed on the tab just above the new one. Unit tests in `tabsAsTasks.test.ts`.
