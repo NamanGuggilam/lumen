@@ -193,6 +193,14 @@ export class EdgeController {
     for (const n of this.holds[side].values()) t += n
     return t
   }
+  /** The floating view is no longer on screen: drop the reveal and any holds its (hidden) renderer still owns. */
+  dismiss(side: EdgeSide, reason: string): void {
+    this.trace?.({ ev: 'dismiss', side, reason })
+    this.holds[side].clear()
+    this.machines[side].setHoldCount(0)
+    this.machines[side].dismiss()
+    this.emit()
+  }
   endPeek(side: EdgeSide): void {
     this.machines[side].endPeek()
     this.tick()

@@ -1,5 +1,10 @@
 # Changelog
 
+## Sidebar no longer gets stuck "open but not shown" (window buttons showing while collapsed) (2026-11-07)
+
+- Cause: when another overlay took the floating sidebar's place (⌘T palette, link preview, extensions menu, a prompt) or it was closed directly, the edge machine still counted it as revealed, especially with the cursor resting where the sidebar had been, or a hold its now-hidden renderer never released (e.g. `space-settings` for 408s in the trace). The window buttons followed that state, and the next trip to the edge did nothing because it was "already open".
+- Fix: `EdgeController.dismiss(side, reason)` (clears the reveal and that side's holds; `dismiss` in the edge trace) runs when an overlay replaces the sidebar or the overlay closes while the machine still says floating. The window buttons now show only when the sidebar is really on screen (docked, or the overlay is the sidebar). `sidebarReleased.spec.ts`, unit test in `edge.test.ts`.
+
 ## New Incognito Tab (⇧⌘N) (2026-11-07)
 
 - `tab.incognito` ("New Incognito Tab", File menu, palette; keywords private / incognito window): switches to the first private Space, creating one named "Incognito" (lock icon) on first use, and opens the new-tab palette there. Private Spaces use in-memory sessions, are excluded from history/Read Later, and are gone after quit. `incognito.spec.ts`.

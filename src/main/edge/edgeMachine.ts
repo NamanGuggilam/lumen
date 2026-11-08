@@ -115,6 +115,17 @@ export class EdgeMachine {
     this.approach = Number.isFinite(pxPerMs) ? pxPerMs : 0
     this.along = Number.isFinite(alongPxPerMs) ? Math.abs(alongPxPerMs) : 0
   }
+  /**
+   * The floating view is gone (another overlay took its place, or it was closed directly): forget the reveal so
+   * the next trip to the edge opens it again instead of being "already open".
+   */
+  dismiss(): void {
+    this.revealed = false
+    this.peeked = false
+    this.keyHeld = false
+    this.pointerIn = false
+    this.dwellSince = this.leftAt = null
+  }
   /** End a keyboard peek (a click elsewhere dismisses it); it then hides like a hover reveal. */
   endPeek(): void {
     this.peeked = false

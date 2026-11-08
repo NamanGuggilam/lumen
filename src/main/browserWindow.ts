@@ -624,8 +624,13 @@ export class BrowserWindowController {
       // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
       // palette / address bar (you're typing) and permission prompts (answer first) keep it.
       else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones') {
-        if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
-        this.openOverlay('sidebar')
+        this.revealingSidebar = true
+        try {
+          if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
+          this.openOverlay('sidebar')
+        } finally {
+          this.revealingSidebar = false
+        }
       } else this.edgeTrace?.({ ev: 'blocked', overlay: k })
       this.verifySidebarShown()
     } else if (k === 'sidebar' && !this.exiting) {
@@ -645,6 +650,20 @@ export class BrowserWindowController {
     }, Math.max(openMs(this.core.settings), closeMs(this.core.settings)) + 40)
   }
   private edgeBroadcastTimer: NodeJS.Timeout | null = null
+  /** onEdgesChanged is swapping a passing popover for the sidebar: the brief overlay gap is not a dismissal. */
+  private revealingSidebar = false
+  /** Last value given to setWindowButtonVisibility (BaseWindow has no getter; tests read it). */
+  windowButtonsShown = false
+
+  /**
+   * The floating sidebar is not on screen but the edge machine still says it is (another overlay replaced it, or it
+   * was closed directly). Without this the window buttons stayed up and the next trip to the edge did nothing.
+   */
+  private releaseFloatingSidebar(reason: string): void {
+    if (this.revealingSidebar) return
+    const tabs = this.edges.view(this.tabsSide)
+    if (tabs.visible && tabs.floating) this.edges.dismiss(this.tabsSide, reason)
+  }
 
   /**
    * Shortly after a reveal, check the floating sidebar really is on screen (overlay view visible, card open). If the
@@ -1289,7 +1308,12 @@ export class BrowserWindowController {
       k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
     )
     if (process.platform === 'darwin')
-      this.win.setWindowButtonVisibility(this.edges.view(this.tabsSide).visible)
+    {
+      // Window buttons belong to the sidebar actually on screen: docked, or floating in the overlay.
+      const tabs = this.edges.view(this.tabsSide)
+      this.windowButtonsShown = tabs.visible && (!tabs.floating || k === 'sidebar')
+      this.win.setWindowButtonVisibility(this.windowButtonsShown)
+    }
     // A side docking/undocking resizes the page card: glide it in sync with the sidebar.
     const dock = { left: this.docked('left'), right: this.docked('right') }
     let anim: BoundsAnimation | undefined
@@ -1640,6 +1664,7 @@ export class BrowserWindowController {
   // ── overlay ───────────────────────────────────────────────────────────────
 
   openOverlay(kind: OverlayKind, mode: OverlayShowPayload['mode'] = 'navigate'): void {
+    if (kind !== 'sidebar' && kind !== 'toast' && this.overlayHost.kind === 'sidebar') this.releaseFloatingSidebar(`replaced:${kind}`)
     if (this.exiting) this.finishClose()
     const t0 = performance.now()
     const style = this.core.settings.appearance.glass.overlayStyle
@@ -1722,6 +1747,7 @@ export class BrowserWindowController {
     this.send(this.overlay, 'overlay:hide')
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
+    if (this.overlayHost.kind === null) this.releaseFloatingSidebar('closed')
     if (!wasToast) this.syncToast() // a toast that stepped aside comes back
     this.syncPermission() // a prompt that waited for this overlay
     this.syncExtensionPermission()

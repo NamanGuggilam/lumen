@@ -142,6 +142,21 @@ describe('edge reveal', () => {
     expect(c.view('left').visible).toBe(true)
   })
 
+  it('dismiss (another overlay replaced the sidebar) drops the reveal and its holds; the edge reveals again', () => {
+    const { st, c, run } = setup()
+    st.cursor = L_EDGE
+    run(200)
+    c.hold('left', 'space-settings', true)
+    expect(c.view('left').visible).toBe(true)
+    st.cursor = { x: 120, y: L_EDGE.y } // over where the sidebar was: would keep a stale reveal alive
+    c.dismiss('left', 'replaced:palette')
+    run(500)
+    expect(c.view('left').visible).toBe(false)
+    st.cursor = L_EDGE
+    run(200)
+    expect(c.view('left').visible).toBe(true)
+  })
+
   it('cursor outside window (null) never reveals', () => {
     const { c, run } = setup()
     run(500)
