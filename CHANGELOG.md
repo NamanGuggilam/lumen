@@ -1,5 +1,10 @@
 # Changelog
 
+## ⌘F find in page; the Now Playing pill is for the right panel only (2026-11-07)
+
+- **Find in page** (there was none): ⌘F opens a bar at the page's top-right; typing searches with a live "2 of 7" count, Enter / ⇧Enter or ⌘G / ⇧⌘G step through matches, Esc closes (the found text stays selected). ⌘F again selects the remembered query; switching tabs closes the bar; the floating sidebar still opens over it. Commands `find.open` / `find.next` / `find.prev` (Edit menu, palette), overlay kind `find`, IPC `find:query` / `find:close`, events `find:state` / `find:result`. `findInPage.spec.ts`.
+- **Now Playing pill**: shows only for media playing in the right panel (music, web panels), never for sound from a tab. `NowPlayingHub.current(kind)`; `nowPlayingPill.spec.ts` adds a tab-audio case.
+
 ## Space colours, smart folders, rail peek (2026-11-07)
 
 - **Space colours in the sidebar** (`appearance.ambientSpaces`, on; Settings → Appearance): a soft glow of the Space's colour from the sidebar's top corner and a fainter one from the bottom (docked and floating). Token `--ambient-strength` (light 16%, dark 22%).

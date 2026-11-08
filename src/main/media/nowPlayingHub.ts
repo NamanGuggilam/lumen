@@ -136,9 +136,11 @@ export class NowPlayingHub {
     if (changed) this.emit()
   }
 
-  current(): NowPlaying | null {
+  /** What's playing (playing beats paused, then most recent). `kind` limits it to tabs or right-panel panels. */
+  current(kind?: MediaSource['kind']): NowPlaying | null {
     let best: Entry | null = null
     for (const e of this.entries.values()) {
+      if (kind && e.np.source.kind !== kind) continue
       if (!best) best = e
       else {
         const a = e.np.playbackState === 'playing'

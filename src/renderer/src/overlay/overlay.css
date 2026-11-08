@@ -337,3 +337,40 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* ── ⌘F find bar ── */
+.fb-layer {
+  position: fixed;
+  inset: 0;
+  padding: var(--space-1);
+}
+.fb-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-float);
+  color: var(--text);
+  animation: af-in var(--dur) var(--ease);
+}
+.fb-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.fb-count {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+.fb-count.none {
+  color: var(--danger);
+}

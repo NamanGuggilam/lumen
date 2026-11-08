@@ -254,7 +254,7 @@ add('panels.musicServices', 'rightPanel', { label: 'Music panels', description: 
   options: (['spotify', 'youtube-music', 'apple-music', 'soundcloud', 'custom'] as const).map((value) => ({ value, label: value === 'custom' ? 'Custom…' : MUSIC_SERVICE_LABELS[value] })),
 })
 add('panels.musicCustomUrl', 'rightPanel', { label: 'Custom music address', description: 'A web player to use instead of the presets.', keywords: ['url', 'music'], visibleIf: (s) => s.panels.musicServices.includes('custom') }, { kind: 'text', placeholder: 'https://music.example.com', mono: true })
-toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description: 'Show a small pill at the right edge while audio plays and the panel is hidden.', keywords: ['media', 'music', 'floating'] })
+toggle('nowPlaying.pill', 'rightPanel', { label: 'Now Playing pill', description: 'Show a small pill while music in the right panel plays and the panel is hidden. Sound from tabs never shows it.', keywords: ['media', 'music', 'floating'] })
 
 // ── Privacy & security ──────────────────────────────────────────────────────
 toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })

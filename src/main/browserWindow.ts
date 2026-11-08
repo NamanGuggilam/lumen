@@ -17,6 +17,8 @@ async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
     return null
   }
 }
+/** Find bar card (window px): size and distance from the page card's top-right corner. */
+const FIND_BAR = { width: 380, height: 64, margin: 8 }
 /** Isolated world Lumen uses to read a page's text (never the page's own world). */
 const LUMEN_READ_WORLD = 1002
 /** Waiting for claude.ai's message box: tries × interval. */
@@ -375,12 +377,13 @@ export class BrowserWindowController {
         const lt = this.views.get(tabId)
         if (lt) controlMedia(webContentsTarget(lt.wc), action, process.platform)
       },
-      getNowPlaying: () => this.media.current(),
+      // The Now Playing pill is for what plays in the right panel only (music, panels); tabs have their own controls.
+      getNowPlaying: () => this.media.current('panel'),
     })
     this.panels.attach(this.win.contentView)
     this.unsubs.push(
-      this.media.subscribe((np) => {
-        this.panels.setNowPlaying(np)
+      this.media.subscribe(() => {
+        this.panels.setNowPlaying(this.media.current('panel'))
         this.layout()
         this.broadcastState()
       }),
@@ -696,7 +699,7 @@ export class BrowserWindowController {
       if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
       // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
       // palette / address bar (you're typing) and permission prompts (answer first) keep it.
-      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones' || k === 'autofill') {
+      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones' || k === 'autofill' || k === 'find') {
         this.revealingSidebar = true
         try {
           if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
@@ -992,6 +995,7 @@ export class BrowserWindowController {
       this.panels.notesChanged()
     }
     if (this.autofill.showing) this.autofill.tabChanged(model.activeTabId)
+    if (this.overlayHost.kind === 'find' && this.find.tabId !== model.activeTabId) this.closeFind()
     for (const id of this.views.liveIds()) {
       const tab = model.getTab(id)
       const partition = tab ? model.getSpace(tab.spaceId)?.partition : undefined
@@ -1047,6 +1051,76 @@ export class BrowserWindowController {
   /** Extension list push: chrome, overlay and any open internal page (Settings). */
   pushExtensions(payload: import('../shared/extensions').ExtensionsUpdate): void {
     this.pushExtensionsUpdate(payload)
+  }
+
+  // ── find in page (⌘F) ───────────────────────────────────────────────────────
+
+  /** The tab being searched and the last query (⌘F again or ⌘G reuses it). */
+  private find: { tabId: ID | null; text: string; focus: number } = { tabId: null, text: '', focus: 0 }
+  private readonly findWired = new WeakSet<Electron.WebContents>()
+
+  findRect(): Rect {
+    const c = this.contentRect
+    const w = Math.min(FIND_BAR.width, c.width)
+    return { x: c.x + c.width - w - FIND_BAR.margin, y: c.y + FIND_BAR.margin, width: w, height: FIND_BAR.height }
+  }
+
+  /** ⌘F: open the find bar on the active tab (or focus it again, text selected). */
+  openFind(): void {
+    const lt = this.activeLive()
+    if (!lt || lt.wc.isDestroyed()) return
+    this.find.tabId = this.core.model.activeTabId
+    this.find.focus++
+    if (this.overlayHost.kind !== 'find') {
+      const k = this.overlayHost.kind
+      if (k !== null && k !== 'toast' && k !== 'autofill') this.closeOverlay({ animate: false })
+      const seq = this.overlayHost.open('find')
+      this.layout()
+      this.send(this.overlay, 'overlay:show', { kind: 'find', seq, mode: 'navigate', url: '', contentRect: { ...this.findRect(), x: 0, y: 0 }, style: 'solid' })
+    } else this.overlay.webContents.focus()
+    this.send(this.overlay, 'find:state', { text: this.find.text, focus: this.find.focus })
+    if (this.find.text) this.findQuery(this.find.text, true, false)
+  }
+
+  /** From the bar: search, or step to the next / previous match. ⌘G / ⇧⌘G with the bar closed reopen it. */
+  findQuery(text: string, forward: boolean, findNext: boolean): void {
+    const lt = this.activeLive()
+    if (!lt || lt.wc.isDestroyed()) return
+    this.find.text = text
+    this.find.tabId = this.core.model.activeTabId
+    const wc = lt.wc
+    if (!this.findWired.has(wc)) {
+      this.findWired.add(wc)
+      wc.on('found-in-page', (_e, r) => {
+        if (this.overlayHost.kind === 'find' && r.finalUpdate) this.send(this.overlay, 'find:result', { active: r.activeMatchOrdinal, total: r.matches })
+      })
+    }
+    if (!text) {
+      wc.stopFindInPage('clearSelection')
+      this.send(this.overlay, 'find:result', null)
+      return
+    }
+    wc.findInPage(text, { forward, findNext })
+  }
+
+  /** ⌘G / ⇧⌘G. */
+  findStep(forward: boolean): void {
+    if (this.overlayHost.kind !== 'find') {
+      this.openFind()
+      if (!this.find.text) return
+    }
+    if (this.find.text) this.findQuery(this.find.text, forward, true)
+  }
+
+  closeFind(): void {
+    if (this.overlayHost.kind === 'find') this.closeOverlay({ animate: false })
+  }
+
+  /** Overlay closing (any way): stop highlighting matches, keep the found text selected like Chrome. */
+  private stopFind(): void {
+    const lt = this.find.tabId ? this.views.get(this.find.tabId) : undefined
+    if (lt && !lt.wc.isDestroyed()) lt.wc.stopFindInPage('keepSelection')
+    this.find.tabId = null
   }
 
   // ── auto picture in picture ────────────────────────────────────────────────
@@ -1539,7 +1613,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     this.chrome.setBounds(full)
     const k = this.overlayHost.kind
     this.overlay.setBounds(
-      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'autofill' && this.autofillCard ? this.autofillCard.rect : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
+      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'autofill' && this.autofillCard ? this.autofillCard.rect : k === 'find' ? this.findRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
     )
     if (process.platform === 'darwin')
     {
@@ -1753,7 +1827,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       } else if (!this.panelHideTimer) {
         this.panelShown = false
         this.panelDismissed = false // next reveal opens at the remembered size again
-        const np = this.media.current()
+        const np = this.media.current('panel')
         const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
         if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
         else if (this.panelPrimed && slide) this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // warm, off-screen
@@ -1899,6 +1973,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
 
   openOverlay(kind: OverlayKind, mode: OverlayShowPayload['mode'] = 'navigate'): void {
     if (kind !== 'sidebar' && kind !== 'toast' && this.overlayHost.kind === 'sidebar') this.releaseFloatingSidebar(`replaced:${kind}`)
+    if (kind !== 'find' && this.overlayHost.kind === 'find') this.stopFind()
     if (kind !== 'autofill' && this.overlayHost.kind === 'autofill') {
       this.autofillCard = null
       this.autofill.dropped()
@@ -1986,6 +2061,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       this.autofillCard = null
       this.autofill.dropped()
     }
+    if (this.overlayHost.kind === 'find') this.stopFind()
     this.send(this.overlay, 'overlay:hide')
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
@@ -2333,6 +2409,12 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.openIncognito()
       case 'page.askClaude':
         return void this.sendPageToClaude()
+      case 'find.open':
+        return this.openFind()
+      case 'find.next':
+        return this.findStep(true)
+      case 'find.prev':
+        return this.findStep(false)
       case 'space.new':
         return this.sendSidebarIntent({ kind: 'newSpace' }, { needsColumn: false })
       case 'folder.new':

@@ -127,7 +127,7 @@ export const SettingsSchema = z.object({
     .prefault({}),
   nowPlaying: z
     .object({
-      /** Floating pill near the right edge while audio plays and the right panel is hidden. */
+      /** Floating pill while the RIGHT PANEL's media plays and the panel is hidden (tabs never show it). */
       pill: z.boolean().default(true),
     })
     .prefault({}),

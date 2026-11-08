@@ -65,6 +65,7 @@ const EXTRA_KEYWORDS: Partial<Record<CommandId, string[]>> = {
   'rightPanel.toggle': ['panel', 'hide', 'pin'],
   'url.copy': ['copy link', 'address'],
   'tab.incognito': ['private', 'incognito window', 'private browsing'],
+  'find.open': ['find in page', 'search page', 'ctrl f', 'look for'],
   'page.askClaude': ['claude', 'ai', 'summarize', 'ask', 'explain', 'chat'],
   'tab.lock': ['pin', 'pinned'],
   'tab.moveToSpace': ['move', 'send'],

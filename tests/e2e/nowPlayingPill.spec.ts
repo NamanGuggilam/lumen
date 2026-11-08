@@ -79,3 +79,26 @@ test('a Spotify-style player (an Audio() element not in the page, no media sessi
   await expect.poll(() => ev<boolean>('w => !!w.panels.pillView?.view.getVisible()'), { timeout: 8000 }).toBe(true)
   await app.close()
 })
+
+test('a TAB playing audio never shows the pill (it is for the right panel only)', async () => {
+  test.setTimeout(60_000)
+  const s = createServer((q, r) => {
+    if (q.url === '/a.wav') return void r.setHeader('content-type', 'audio/wav').end(wav())
+    r.setHeader('content-type', 'text/html').end('<title>Tab Song</title><audio id=a src=/a.wav loop></audio>')
+  })
+  await new Promise<void>((res) => s.listen(0, '127.0.0.1', res))
+  const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/`
+  const app = await launchLumen({ userData: freshUserData('lumen-pilltab-'), startUrl: url })
+  try {
+    const ev = <T>(src: string) => app.evaluate((_e, x) => new Function('w', 'core', `return (${x})(w, core)`)((globalThis as any).__lumen.focused(), (globalThis as any).__lumen.core), src) as Promise<T>
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Tab Song')
+    expect(await ev<string>(`w => w.activeLive().wc.executeJavaScript("document.getElementById('a').play().then(() => 'playing', (e) => 'ERR ' + e.message)", true)`)).toBe('playing')
+    await expect.poll(() => ev<string>('w => w.media.current()?.source.kind ?? "none"'), { timeout: 10_000 }).toBe('tab')
+    await ev('w => { w.layout(); return 1 }')
+    await new Promise((r) => setTimeout(r, 500))
+    expect(await ev<boolean>('w => !!w.panels.pillView?.view.getVisible()')).toBe(false)
+  } finally {
+    await app.close()
+    s.close()
+  }
+})

@@ -17,6 +17,7 @@ import { PanelSection } from './sections/PanelSection'
 import { PeekSection } from './sections/PeekSection'
 import { PermissionSection } from './sections/PermissionSection'
 import { PasswordsSection } from './sections/PasswordsSection'
+import { FindSection } from './sections/FindSection'
 import { SiteInfoSection } from './sections/SiteInfoSection'
 import { SnoozeSection } from './sections/SnoozeSection'
 import { ProfilesDemo, SettingsSection } from './sections/SettingsSection'
@@ -177,6 +178,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Passwords (fill and save cards)">
         <PasswordsSection />
+      </Section>
+
+      <Section title="Find in page (⌘F)">
+        <FindSection />
       </Section>
 
       <Section title="Site info (ad blocking)">

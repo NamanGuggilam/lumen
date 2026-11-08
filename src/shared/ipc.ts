@@ -29,7 +29,7 @@ export interface MenuSpec {
   submenu?: MenuSpec[]
 }
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'find' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -130,6 +130,10 @@ export interface InvokeMap {
   'split:resize': [{ gutter: number; delta: number; axis?: 'col' | 'row' }, void]
   /** Save a tab's page to Read Later (right panel). */
   'readLater:save': [{ tabId: ID }, void]
+  // ── Find in page (⌘F bar) ──
+  /** Search the active tab: a new query (findNext false) or the next / previous match. Empty text clears. */
+  'find:query': [{ text: string; forward: boolean; findNext: boolean }, void]
+  'find:close': [void, void]
   // ── Built-in passwords ──
   /** The overlay card: fill with this account / answer "Save password?" / close / open Settings → Passwords. */
   'autofill:pick': [{ id: string }, void]
@@ -304,6 +308,9 @@ export interface EventMap {
   /** The permission prompt to show (null = none). */
   'permission:prompt': PermissionPromptPayload | null
   /** Two-finger swipe back/forward in flight: the page slid by `shift` px; the arrow sits in the uncovered strip. */
+  /** Find bar: what to show (query to prefill; a refocus when ⌘F is pressed again) and match counts. */
+  'find:state': { text: string; focus: number }
+  'find:result': { active: number; total: number } | null
   /** The password card's content (overlay). */
   'autofill:card': AutofillCard
   'nav:swipe': { dir: 'back' | 'forward'; amount: number; rect: Rect; shift: number; armed: boolean } | null
@@ -369,6 +376,8 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'split:resize',
   'menu:popup',
   'readLater:save',
+  'find:query',
+  'find:close',
   'autofill:pick',
   'autofill:answer',
   'autofill:close',
@@ -465,7 +474,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'googleImport:forTab',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe', 'autofill:card']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe', 'autofill:card', 'find:state', 'find:result']
 
 export interface BrowserAPI {
   platform: string

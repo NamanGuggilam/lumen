@@ -4,6 +4,7 @@ import { Sidebar } from '../chrome/sidebar'
 import { useEdgeHold } from '../edge/useEdgeHold'
 import { DropZones } from './DropZones'
 import { AutofillCardView } from './Autofill'
+import { FindLayer } from './FindBar'
 import type { AutofillCard } from '../../../shared/passwords'
 import { PeekFrame } from './peek/PeekFrame'
 import { PaletteHost } from './PaletteHost'
@@ -32,6 +33,8 @@ export function Overlay() {
   const [extPrompt, setExtPrompt] = useState<ExtensionPermissionPrompt | null>(null)
   const [frame, setFrame] = useState<Rect | null>(null)
   const [card, setCard] = useState<AutofillCard | null>(null)
+  const [findState, setFindState] = useState<{ text: string; focus: number } | null>(null)
+  const [findResult, setFindResult] = useState<{ active: number; total: number } | null>(null)
 
   useEffect(() => {
     const offs = [
@@ -51,6 +54,8 @@ export function Overlay() {
       api.on('extensions:permissionPrompt', (p) => setExtPrompt(p)),
       api.on('extensions:popupFrame', (r) => setFrame(r)),
       api.on('autofill:card', (c) => setCard(c)),
+      api.on('find:state', (f) => setFindState(f)),
+      api.on('find:result', (r) => setFindResult(r)),
       api.on('overlay:hide', () => {
         setOpen(null)
         setSnap(null)
@@ -73,7 +78,8 @@ export function Overlay() {
     <>
       {warm}
       {open?.kind === 'autofill' && card && <AutofillCardView card={card} />}
-      {open && open.kind !== 'sidebar' && open.kind !== 'autofill' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
+      {open?.kind === 'find' && <FindLayer state={findState} result={findResult} />}
+      {open && open.kind !== 'sidebar' && open.kind !== 'autofill' && open.kind !== 'find' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
     </>
   )
 }
