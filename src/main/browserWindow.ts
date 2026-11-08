@@ -710,6 +710,21 @@ export class BrowserWindowController {
     if (r.entered) this.openOverlay('palette', 'newTab')
   }
 
+  /**
+   * ⌘⇧N: switch to the Incognito Space (the first private Space; one named "Incognito" is created on first use)
+   * and open the new-tab palette there. Private Spaces use in-memory sessions and never survive a restart.
+   */
+  openIncognito(): void {
+    const m = this.core.model
+    const space =
+      m.spaces.find((s) => s.private && s.kind !== 'inbox' && s.kind !== 'quick') ??
+      m.createSpace({ name: 'Incognito', color: SPACE_PALETTE[SPACE_PALETTE.length - 1]!, icon: 'lock', private: true })
+    const k = this.overlayHost.kind
+    if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
+    m.activateSpace(space.id)
+    this.openOverlay('palette', 'newTab')
+  }
+
   /** The chrome (or floating sidebar) renderer opens one of its editors; the sidebar is revealed if it is hidden. */
   sendSidebarIntent(intent: EventMap['sidebar:intent'], opts: { needsColumn: boolean }): void {
     const tabs = this.edges.view(this.tabsSide)
@@ -2046,6 +2061,8 @@ export class BrowserWindowController {
       case 'extensions.passwordManager':
         void this.openPasswordManager()
         return
+      case 'tab.incognito':
+        return this.openIncognito()
       case 'space.new':
         return this.sendSidebarIntent({ kind: 'newSpace' }, { needsColumn: false })
       case 'folder.new':

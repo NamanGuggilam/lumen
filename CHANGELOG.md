@@ -1,5 +1,9 @@
 # Changelog
 
+## New Incognito Tab (⇧⌘N) (2026-11-07)
+
+- `tab.incognito` ("New Incognito Tab", File menu, palette; keywords private / incognito window): switches to the first private Space, creating one named "Incognito" (lock icon) on first use, and opens the new-tab palette there. Private Spaces use in-memory sessions, are excluded from history/Read Later, and are gone after quit. `incognito.spec.ts`.
+
 ## Sidebar: self-check after opening; opens over passing popovers (2026-11-07)
 
 - Investigated "doesn't open while a page loads": the edge trace shows every pointer that reached the edge was answered within ~42ms, a frozen page (2.5s busy loop) and heavy real sites (NYTimes, YouTube) don't delay the decision, the main process never stalled over 26ms during loads, and screen captures 150ms after a reveal show the sidebar drawn. Not reproduced.

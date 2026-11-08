@@ -49,6 +49,8 @@ export const COMMANDS = {
   /** Opens the extension chosen in Settings → Extensions → Password manager. */
   'extensions.passwordManager': { label: 'Password Manager', menu: 'Edit', accelerator: 'Shift+CmdOrCtrl+L' },
   'space.new': { label: 'New Space…', menu: 'File', accelerator: 'Alt+CmdOrCtrl+N' },
+  /** Opens a tab in the Incognito Space (a private Space, created on first use): nothing is saved after you quit. */
+  'tab.incognito': { label: 'New Incognito Tab', menu: 'File', accelerator: 'Shift+CmdOrCtrl+N' },
   'folder.new': { label: 'New Folder', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+N' },
 } as const satisfies Record<string, CommandDef>
 
