@@ -109,6 +109,8 @@ export interface SidebarActions {
   deleteSpace(id: ID): Maybe<void>
   /** Undo a Space delete (the toast's Undo). */
   restoreSpace(id: ID): Maybe<void>
+  /** Undo removing a right-panel site (the toast's Undo). */
+  restorePanel(id: ID): Maybe<void>
   /** Quick Search: enter / leave the temporary Space. */
   toggleQuickSearch(): Maybe<void>
   /** New profile for the new-Space dialog's "New profile…" choice. */

@@ -291,6 +291,21 @@ export const MIGRATIONS: Migration[] = [
       db.exec('ALTER TABLE folders ADD COLUMN rules TEXT')
     },
   },
+  {
+    // My notes: free-standing notes in the right panel's Notes (not tied to a page).
+    version: 14,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE notes (
+          id TEXT PRIMARY KEY,
+          text TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_notes_updated ON notes(updated_at);
+      `)
+    },
+  },
 ]
 
 interface P2Tab {

@@ -219,6 +219,14 @@ export interface PanelInvokeMap {
   'panel:noteDelete': [{ key: string }, void]
   /** Claude panel: put the current page (or its selection) into Claude's message box. */
   'panel:claudeSendPage': [void, void]
+  /** Notes: switch between This page and My notes. */
+  'panel:notesView': [{ view: 'page' | 'mine' }, void]
+  /** My notes: new (opens it), open one (null = back to the list), save as you type, delete, search. */
+  'panel:myNoteNew': [void, void]
+  'panel:myNoteOpen': [{ id: string | null }, void]
+  'panel:myNoteSave': [{ id: string; text: string }, void]
+  'panel:myNoteDelete': [{ id: string }, void]
+  'panel:myNotesQuery': [{ query: string }, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -250,6 +258,12 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:noteOpen': z.object({ key: z.string().max(4096) }),
   'panel:noteDelete': z.object({ key: z.string().max(4096) }),
   'panel:claudeSendPage': z.undefined(),
+  'panel:notesView': z.object({ view: z.enum(['page', 'mine']) }),
+  'panel:myNoteNew': z.undefined(),
+  'panel:myNoteOpen': z.object({ id: id.nullable() }),
+  'panel:myNoteSave': z.object({ id, text: z.string().max(NOTE_MAX_CHARS) }),
+  'panel:myNoteDelete': z.object({ id }),
+  'panel:myNotesQuery': z.object({ query: z.string().max(200) }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

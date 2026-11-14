@@ -319,7 +319,7 @@ test('Quick Search: lazy temporary Space, outside ⌘1–9 / palette lists, clea
   await ipc('space:activate', { spaceId: home })
 })
 
-test('commands: New Space / New Folder send sidebar:intent; Password Manager opens Settings when none is chosen', async () => {
+test('commands: New Space / New Folder send sidebar:intent; Passwords opens Settings → Passwords when no extension is chosen', async () => {
   await ipc('settings:set', { patch: { sidebar: { mode: 'pinned' } } })
   await main(`(w) => w.chrome.webContents.executeJavaScript("window.__intents = []; window.browserAPI.on('sidebar:intent', (i) => window.__intents.push(i)); 1")`)
   const intents = () => main<any[]>('(w) => w.chrome.webContents.executeJavaScript("window.__intents")')
@@ -337,13 +337,12 @@ test('commands: New Space / New Folder send sidebar:intent; Password Manager ope
   expect(await main<string | null>('(w) => w.overlayHost.kind')).toBe('sidebar')
   await ipc('settings:set', { patch: { sidebar: { mode: 'pinned' } } })
 
-  // Password Manager with nothing chosen: Settings → Extensions + a toast
+  // Passwords with no extension chosen: Lumen's built-in passwords (Settings → Passwords), no error
   expect((await snap()).settings.extensions.passwordManagerId).toBe('')
   const r = await ipc<any>('extensions:openPasswordManager')
-  expect(r.ok).toBe(false)
+  expect(r.ok).toBe(true)
   const s = await snap()
-  expect(s.tabs.some((t: any) => t.url.startsWith('lumen://settings') && t.url.endsWith('#extensions'))).toBe(true)
-  expect(s.toasts.some((t: any) => /password manager/i.test(t.text))).toBe(true)
+  expect(s.tabs.some((t: any) => t.url.startsWith('lumen://settings') && t.url.endsWith('#passwords'))).toBe(true)
   await ipc('tab:activate', { tabId: s.tabs.find((t: any) => t.url.startsWith('http')).id })
 })
 

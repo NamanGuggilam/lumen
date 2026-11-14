@@ -207,7 +207,7 @@ async function relaunch() {
 
 // ── shortcuts (all 42 commands) ──────────────────────────────────────────────
 
-const KEYS = [...'ABCDEFGIJKLMOPQRSTUVWXYZ'.split('') /* no H/N: ⌥⇧⌘H Snooze, ⌥⇧⌘N New Folder */, ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F14', 'F15']
+const KEYS = [...'ABCDEFGIJKLMOPQRSTUVWXYZ'.split('') /* no H/N: ⌥⇧⌘H Snooze, ⌥⇧⌘N New Folder */, ...'0123456789'.split(''), 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'F13', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20', 'F21', 'F22', 'F23', 'F24']
 const codeOf = (k: string) => (/^[A-Z]$/.test(k) ? `Key${k}` : /^[0-9]$/.test(k) ? `Digit${k}` : k)
 const newAccel = (i: number) => `Alt+Shift+CmdOrCtrl+${KEYS[i]}`
 const HOLD = new Set<CommandId>(['sidebar.toggle', 'rightPanel.toggle'])
@@ -221,13 +221,21 @@ function toInput(accel: string) {
   return { keyCode, modifiers }
 }
 /** Press a key into the web tab; returns the command ids the dispatcher ran (hold commands via edgeKey). */
+/**
+ * Page-first commands (⌘F, ⌘P…) reach a web page before Lumen; only the macOS Menu runs them after, and synthetic
+ * input never reaches the Menu. Press those in Lumen's own UI (the chrome view), where the dispatcher runs them.
+ */
+const PAGE_FIRST = new Set<string>(['find.open', 'find.next', 'find.prev', 'page.print', 'url.copy'])
+let pressFor: string | null = null
+
 async function press(accel: string): Promise<string[]> {
   const { keyCode, modifiers } = toInput(accel)
+  const inUi = pressFor !== null && PAGE_FIRST.has(pressFor)
   return ev<string[]>(`async (w) => {
     const seen = []
     w.run = (id) => seen.push(id)
     w.edgeKey = (id, phase) => { if (phase === 'down') seen.push(id) }
-    const wc = w.views.get(${JSON.stringify(webId)}).wc
+    const wc = ${inUi} ? w.chrome.webContents : w.views.get(${JSON.stringify(webId)}).wc
     wc.sendInputEvent({ type: 'keyDown', keyCode: ${JSON.stringify(keyCode)}, modifiers: ${JSON.stringify(modifiers)} })
     wc.sendInputEvent({ type: 'keyUp', keyCode: ${JSON.stringify(keyCode)}, modifiers: ${JSON.stringify(modifiers)} })
     await new Promise((r) => setTimeout(r, 70))
@@ -252,6 +260,7 @@ test('launch, baseline default shortcuts reach the dispatcher', async () => {
   for (const id of COMMAND_IDS) {
     expect(await menuAccel(id), `menu accelerator for ${id}`).toBe(DEFAULT_SHORTCUTS[id])
     if (id === 'peek.expand') continue // context command: only fires inside a Peek page
+    pressFor = id
     const ran = await press(DEFAULT_SHORTCUTS[id])
     if (!ran.includes(id)) unpressable.add(id)
   }
@@ -266,6 +275,7 @@ async function checkShortcuts(label: string) {
     if ((await get<string>(`shortcuts.${id}`)) !== want) failures.push(`${id}: stored ${await get(`shortcuts.${id}`)}`)
     if ((await menuAccel(id)) !== want) failures.push(`${id}: menu accelerator ${await menuAccel(id)} != ${want}`)
     if (id === 'peek.expand' || unpressable.has(id)) continue
+    pressFor = id
     const viaNew = await press(want)
     if (!viaNew.includes(id)) failures.push(`${id}: new key did not run it (${viaNew.join(',') || 'nothing'})`)
     const viaOld = await press(DEFAULT_SHORTCUTS[id])

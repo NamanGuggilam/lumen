@@ -240,7 +240,8 @@ test('reorder by dragging within the grid; drag out removes', async () => {
       from.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, button: 0, clientX: fx, clientY: fy }))
       at(fx + 10, fy + 2, 'pointermove'); at(tx, ty, 'pointermove'); at(tx, ty, 'pointerup'); return 1
     })()`)
-  const order = async () => (await favorites()).map((f) => f.title)
+  // By id: the previous test's Back navigation may still be updating a title ("again" → "gamma").
+  const order = async () => (await favorites()).map((f) => f.id)
   const before = await order()
   expect(before).toHaveLength(4)
   const last = (await favorites()).at(-1)!

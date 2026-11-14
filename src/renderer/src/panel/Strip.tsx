@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { ID, PanelDef } from '../../../shared/model'
 import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
-import { IconAdd, IconCollapse, IconExpand, IconMusic, IconNotes, IconReadLater, IconSite } from './icons'
+import { IconAdd, IconClose, IconCollapse, IconExpand, IconMusic, IconNotes, IconReadLater, IconSite } from './icons'
 import type { ReactNode } from 'react'
 
 export interface StripProps {
@@ -11,6 +11,8 @@ export interface StripProps {
   canAddMusic: boolean
   onSelect(id: ID): void
   onContextMenu(id: ID): void
+  /** The hover remove button on a site you added (built-in panels have none). The toast offers Undo. */
+  onRemove?(id: ID): void
   onOpenAdd(): void
   onCloseForm(): void
   onAdd(url: string, title: string): void
@@ -148,22 +150,31 @@ export function PanelStrip(p: StripProps) {
     <div className="pn-frame">
       <div className="pn-resize no-drag" onPointerDown={down} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
       <div className="pn-strip" style={{ height: PANEL_STRIP_HEIGHT }}>
-        {p.panels.map((d) => (
-          <button
-            key={d.id}
-            className={`pn-tab${d.id === p.activeId ? ' active' : ''}`}
-            title={d.title}
-            aria-label={d.title}
-            aria-pressed={d.id === p.activeId}
-            onClick={() => p.onSelect(d.id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              p.onContextMenu(d.id)
-            }}
-          >
-            <Favicon def={d} />
-          </button>
-        ))}
+        {p.panels.map((d) => {
+          const removable = !!p.onRemove && !d.builtin && d.kind !== 'readLater' && d.kind !== 'notes'
+          return (
+            <span key={d.id} className="pn-tab-wrap">
+              <button
+                className={`pn-tab${d.id === p.activeId ? ' active' : ''}`}
+                title={d.title}
+                aria-label={d.title}
+                aria-pressed={d.id === p.activeId}
+                onClick={() => p.onSelect(d.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  p.onContextMenu(d.id)
+                }}
+              >
+                <Favicon def={d} />
+              </button>
+              {removable && (
+                <button className="pn-tab-x" title={`Remove ${d.title}`} aria-label={`Remove ${d.title}`} onClick={() => p.onRemove?.(d.id)}>
+                  <IconClose />
+                </button>
+              )}
+            </span>
+          )
+        })}
         <button className="icon-btn" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
           <IconAdd />
         </button>

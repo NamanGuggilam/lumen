@@ -47,6 +47,8 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
         { role: 'selectAll' },
         { type: 'separator' },
         ...inMenu('Edit'),

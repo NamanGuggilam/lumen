@@ -21,6 +21,11 @@ export interface EdgeTiming {
    * it flies out of the window through that edge (a quick flick often crosses a thin strip between two events).
    */
   approachZonePx?: number
+  /**
+   * Speed toward the edge (px/ms) needed to reveal early from the approach zone (outside the hot strip). Slower drift
+   * there is someone working near the page's edge, not reaching for the sidebar; it must reach the strip first.
+   */
+  approachFlickPxPerMs?: number
 }
 
 /** Fallback only (the app always passes settings.edges); kept minimal so unit tests read plainly. */
@@ -304,7 +309,7 @@ export class EdgeMachine {
       // Heading for the edge and already close (or just flew out through it): reveal now, before the thin strip.
       const zone = Math.max(t.hotZonePx, t.approachZonePx ?? 0)
       const slidingNow = this.along >= SLIDE_MIN_PX_PER_MS && this.along > 2 * Math.max(0, this.approach)
-      const heading = !slidingNow && this.approach >= t.flickPxPerMs
+      const heading = !slidingNow && this.approach >= Math.max(t.flickPxPerMs, t.approachFlickPxPerMs ?? 0)
       const near =
         this.inColumn(this.cursor, zone) ||
         (this.cursor === null && this.lastSeen !== null && this.lastSeen.y >= 0 && this.lastSeen.y <= this.size.height && this.edgeDistance(this.lastSeen) <= zone)

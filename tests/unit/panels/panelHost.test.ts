@@ -155,6 +155,27 @@ describe('PanelHost', () => {
     expect(host.uiState().canAddMusic).toBe(false)
   })
 
+  it('Undo after remove puts the site back where it was, selected (music turns its service back on)', () => {
+    const { host, settings } = setup()
+    const music = host.list()[0]!
+    const a = host.add('https://news.test', 'News')!
+    const b = host.add('https://b.test')!
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.remove(a.id)
+    expect(host.list().map((d) => d.id)).toEqual([music.id, b.id])
+    host.restore(a.id)
+    expect(host.list().map((d) => d.id)).toEqual([music.id, a.id, b.id])
+    expect(host.activeId).toBe(a.id)
+    host.restore(a.id) // already back: no duplicate
+    expect(host.list()).toHaveLength(3)
+    host.remove(music.id)
+    expect(settings.musicServices).toEqual([])
+    host.restore(music.id)
+    expect(settings.musicServices).toEqual(['spotify'])
+    host.restore('never-removed') // unknown: ignored
+    expect(host.list()).toHaveLength(3)
+  })
+
   it('removing the last panel leaves no active panel', () => {
     const { host } = setup()
     host.remove(host.list()[0]!.id)

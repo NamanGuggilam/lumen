@@ -43,6 +43,8 @@ const strip = (form: Parameters<typeof PanelStrip>[0]['form'], size: 'mini' | 'w
   />
 )
 
+const NO_MINE = { view: 'page' as const, mine: [], open: null, query: '' }
+
 export function PanelSection() {
   return (
     <section className="g-section">
@@ -81,6 +83,7 @@ export function PanelSection() {
             state={{
               current: { key: 'k', url: 'https://arxiv.org/abs/2401.00001', title: 'ISCO of Kerr-Newman black holes', text: 'ISCO shrinks as spin grows.\nCheck eq. 14 for the charged case.', private: false },
               recent: [{ key: 'e', url: 'https://www.quantamagazine.org/er-epr', title: 'Wormholes and entanglement (ER = EPR)', preview: 'Compare with Maldacena-Susskind', updatedAt: 0 }],
+              ...NO_MINE,
             }}
             onSave={noop}
             onOpen={noop}
@@ -88,7 +91,40 @@ export function PanelSection() {
           />
         </div>
         <div style={{ position: 'relative', width: 360, height: 140 }}>
-          <NotesPanel state={{ current: { key: 'p', url: 'https://example.com', title: 'Private page', text: '', private: true }, recent: [] }} onSave={noop} onOpen={noop} onDelete={noop} />
+          <NotesPanel state={{ current: { key: 'p', url: 'https://example.com', title: 'Private page', text: '', private: true }, recent: [], ...NO_MINE }} onSave={noop} onOpen={noop} onDelete={noop} />
+        </div>
+      </div>
+      <h2 className="caps">Notes: My notes (list, editor)</h2>
+      <div className="g-line">
+        <div style={{ position: 'relative', width: 360, height: 320 }}>
+          <NotesPanel
+            state={{
+              current: null,
+              recent: [],
+              view: 'mine',
+              query: '',
+              open: null,
+              mine: [
+                { id: 'a', title: 'Kerr-Newman ISCO derivation', snippet: 'Start from the effective potential', updatedAt: Date.now() },
+                { id: 'b', title: 'College apps checklist', snippet: 'Essays due Dec 1', updatedAt: Date.now() - 86_400_000 },
+                { id: 'c', title: 'Porchlight ideas', snippet: '', updatedAt: Date.now() - 9 * 86_400_000 },
+              ],
+            }}
+            onSave={noop}
+            onOpen={noop}
+            onDelete={noop}
+          />
+        </div>
+        <div style={{ position: 'relative', width: 360, height: 320 }}>
+          <NotesPanel
+            state={{ current: null, recent: [], view: 'mine', query: '', mine: [], open: { id: 'a', text: 'Kerr-Newman ISCO derivation\nStart from the effective potential V(r).', updatedAt: Date.now() } }}
+            onSave={noop}
+            onOpen={noop}
+            onDelete={noop}
+          />
+        </div>
+        <div style={{ position: 'relative', width: 360, height: 160 }}>
+          <NotesPanel state={{ current: null, recent: [], view: 'mine', query: '', mine: [], open: null }} onSave={noop} onOpen={noop} onDelete={noop} />
         </div>
       </div>
       <h2 className="caps">Now Playing pill</h2>

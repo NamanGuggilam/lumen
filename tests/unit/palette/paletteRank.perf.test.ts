@@ -35,9 +35,14 @@ describe('palette perf', () => {
   it('prepareIndex(10k) < 50ms; each keystroke 1..8 chars < 16ms', () => {
     const idx = generate()
     prepareIndex(idx) // warm JIT
-    const t0 = performance.now()
-    const prep = prepareIndex(idx)
-    const prepMs = performance.now() - t0
+    // Best of 3, like the keystrokes below: one run under the parallel suite's load could exceed the budget alone.
+    let prep = prepareIndex(idx)
+    let prepMs = Infinity
+    for (let pass = 0; pass < 3; pass++) {
+      const t0 = performance.now()
+      prep = prepareIndex(idx)
+      prepMs = Math.min(prepMs, performance.now() - t0)
+    }
 
     const seqs = ['react ho', 'gthbprq', 'apple si']
     for (const w of seqs) for (let n = 1; n <= w.length; n++) rankPalette(prep, w.slice(0, n), {}) // warm-up

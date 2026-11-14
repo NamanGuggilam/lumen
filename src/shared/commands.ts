@@ -57,6 +57,12 @@ export const COMMANDS = {
   /** The page (or your selection) goes into the Claude panel's message box. */
   'page.askClaude': { label: 'Ask Claude About This Page', menu: 'View', accelerator: 'Shift+CmdOrCtrl+K' },
   'folder.new': { label: 'New Folder', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+N' },
+  /** The page with its images and styles, to a file you choose (⌘S is the sidebar in Lumen). */
+  'page.save': { label: 'Save Page As…', menu: 'File', accelerator: 'Shift+CmdOrCtrl+S' },
+  'page.viewSource': { label: 'View Page Source', menu: 'View', accelerator: 'Alt+CmdOrCtrl+U' },
+  'nav.stop': { label: 'Stop Loading', menu: 'View', accelerator: 'CmdOrCtrl+.' },
+  /** A new note in the right panel's Notes → My notes. */
+  'notes.new': { label: 'New Note', menu: 'File', accelerator: 'Shift+CmdOrCtrl+E' },
 } as const satisfies Record<string, CommandDef>
 
 function spaceCommands() {

@@ -225,3 +225,15 @@ describe('file database', () => {
     b.close()
   })
 })
+
+describe('migration 14: My notes', () => {
+  it('creates the notes table; a search with LIKE wildcards in it matches literally', async () => {
+    const { likePattern } = await import('../../../src/shared/notes')
+    const ins = db.raw.prepare('INSERT INTO notes (id, text, created_at, updated_at) VALUES (?, ?, 1, ?)')
+    ins.run('a', 'Sale: 50% off', 2)
+    ins.run('b', 'Sale: 50 off', 3)
+    const q = (s: string) => (db.raw.prepare("SELECT id FROM notes WHERE text LIKE ? ESCAPE '\\' ORDER BY updated_at DESC").all(likePattern(s)) as { id: string }[]).map((r) => r.id)
+    expect(q('50%')).toEqual(['a'])
+    expect(q('sale')).toEqual(['b', 'a'])
+  })
+})

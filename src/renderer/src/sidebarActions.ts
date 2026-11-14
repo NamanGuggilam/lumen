@@ -62,6 +62,7 @@ export function useSidebarActions(): SidebarActions {
       setSpaceProfile: (spaceId, profileId) => api.invoke('space:setProfile', { spaceId, profileId }),
       deleteSpace: (spaceId) => api.invoke('space:delete', { spaceId }),
       restoreSpace: (spaceId) => api.invoke('space:restore', { spaceId }),
+      restorePanel: (panelId) => api.invoke('panel:restore', { panelId }),
       toggleQuickSearch: () => api.invoke('space:toggleQuick'),
       createProfile: (name) => api.invoke('profiles:create', { name }),
       reorderSpaces: (spaceIds) => api.invoke('space:reorder', { spaceIds }),

@@ -14,6 +14,44 @@ export interface PageNote {
 export interface NotesUiState {
   current: { key: string; url: string; title: string; text: string; private: boolean } | null
   recent: { key: string; url: string; title: string; preview: string; updatedAt: number }[]
+  /** Which view the panel shows (remembered while the app runs). */
+  view: NotesView
+  /** My notes matching `query` (newest first). */
+  mine: { id: string; title: string; snippet: string; updatedAt: number }[]
+  /** The note open in the editor, or null for the list. */
+  open: { id: string; text: string; updatedAt: number } | null
+  query: string
+}
+
+/** A note of your own (Notes → My notes), not tied to any page. The first line is its title. */
+export interface MyNote {
+  id: string
+  text: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Notes panel views: the current page's note, or your own notes. */
+export type NotesView = 'page' | 'mine'
+
+/** Notes listed under My notes (newest first). */
+export const MY_NOTES_LIMIT = 500
+
+/** A note's title for the list: its first line, or "New note" while empty. */
+export function myNoteTitle(text: string): string {
+  return notePreview(text, 80).trim() || 'New note'
+}
+
+/** The list line under a note's title: the next non-empty line. */
+export function myNoteSnippet(text: string, max = 120): string {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+  const s = lines[1] ?? ''
+  return s.length > max ? s.slice(0, max - 1) + '…' : s
+}
+
+/** LIKE pattern for a search (escapes % _ and the escape char itself). */
+export function likePattern(q: string): string {
+  return '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
 }
 
 export const NOTES_PANEL_ID = 'notes'

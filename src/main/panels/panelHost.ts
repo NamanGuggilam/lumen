@@ -21,6 +21,9 @@ import { CLAUDE_PANEL_ID, CLAUDE_PANEL_TITLE, NOTES_PANEL_ID, NOTES_PANEL_TITLE,
 import type { MediaTarget } from '../media/nextTrack'
 import { controlMedia } from '../media/nextTrack'
 
+/** How many removed panels Undo can bring back. */
+const REMOVED_KEEP = 5
+
 export interface PanelStore {
   load(): PanelDef[] | null
   save(defs: PanelDef[]): void
@@ -100,11 +103,20 @@ export interface PanelHostOptions {
   getReadLater?: () => ReadLaterItem[]
   onReadLaterOpen?: (id: ID) => void
   onReadLaterRemove?: (id: ID) => void
+  /** A site was removed from the strip (offer Undo: restore(id)). */
+  onRemoved?: (def: PanelDef) => void
   /** The built-in Notes panel (present when given) and its actions. */
   getNotes?: () => NotesUiState
   onNoteSave?: (key: string, text: string) => void
   onNoteOpen?: (key: string) => void
   onNoteDelete?: (key: string) => void
+  /** My notes (Notes → My notes). */
+  onNotesView?: (view: 'page' | 'mine') => void
+  onMyNoteNew?: () => void
+  onMyNoteOpen?: (id: string | null) => void
+  onMyNoteSave?: (id: string, text: string) => void
+  onMyNoteDelete?: (id: string) => void
+  onMyNotesQuery?: (query: string) => void
   /** Adds the built-in Claude web panel (claude.ai, Personal profile); tests pass a local URL. */
   claudePanel?: { url: string }
   onClaudeSendPage?: () => void
@@ -230,6 +242,11 @@ export class PanelHost {
     if (this.active === NOTES_PANEL_ID) this.pushState()
   }
 
+  /** Show the Notes panel (e.g. ⇧⌘E New Note). */
+  selectNotes(): void {
+    this.select(NOTES_PANEL_ID)
+  }
+
   /** Select the Read Later panel (e.g. after saving a page from the keyboard). */
   selectReadLater(): void {
     this.select(READ_LATER_PANEL_ID)
@@ -299,10 +316,17 @@ export class PanelHost {
     this.applyVisibility()
   }
 
+  /** Recently removed panels (newest last), for the toast's Undo. Only the definition is kept, not the page. */
+  private removed: { def: PanelDef; index: number }[] = []
+
   remove(id: ID): void {
     const i = this.defs.findIndex((d) => d.id === id)
     if (i < 0) return
     const [gone] = this.defs.splice(i, 1)
+    if (gone) {
+      this.removed = [...this.removed.filter((r) => r.def.id !== id), { def: { ...gone }, index: i }].slice(-REMOVED_KEEP)
+      this.o.onRemoved?.(gone)
+    }
     // Removing a music panel turns its service off, so settings and the strip never disagree.
     if (gone?.kind === 'music' && gone.service) {
       const left = this.o.getSettings().musicServices.filter((s) => s !== gone.service)
@@ -316,6 +340,22 @@ export class PanelHost {
     }
     if (this.form?.kind === 'rename' && this.form.id === id) this.form = null
     if (this.active === id) this.active = (this.defs[i] ?? this.defs[i - 1])?.id ?? null
+    this.renumber()
+    this.afterChange()
+    this.applyVisibility()
+  }
+
+  /** Undo a remove: the panel returns where it was, and is selected. */
+  restore(id: ID): void {
+    const r = this.removed.find((x) => x.def.id === id)
+    if (!r || this.defs.some((d) => d.id === id)) return
+    this.removed = this.removed.filter((x) => x !== r)
+    this.defs.splice(Math.min(r.index, this.defs.length), 0, r.def)
+    if (r.def.kind === 'music' && r.def.service) {
+      const on = this.o.getSettings().musicServices
+      if (!on.includes(r.def.service)) this.o.setMusicServices?.([...on, r.def.service])
+    }
+    this.active = id
     this.renumber()
     this.afterChange()
     this.applyVisibility()
@@ -502,6 +542,20 @@ export class PanelHost {
         return this.o.onNoteDelete?.((p as { key: string }).key)
       case 'panel:claudeSendPage':
         return this.o.onClaudeSendPage?.()
+      case 'panel:notesView':
+        return this.o.onNotesView?.((p as { view: 'page' | 'mine' }).view)
+      case 'panel:myNoteNew':
+        return this.o.onMyNoteNew?.()
+      case 'panel:myNoteOpen':
+        return this.o.onMyNoteOpen?.((p as { id: string | null }).id)
+      case 'panel:myNoteSave': {
+        const a = p as { id: string; text: string }
+        return this.o.onMyNoteSave?.(a.id, a.text)
+      }
+      case 'panel:myNoteDelete':
+        return this.o.onMyNoteDelete?.((p as { id: string }).id)
+      case 'panel:myNotesQuery':
+        return this.o.onMyNotesQuery?.((p as { query: string }).query)
     }
   }
 

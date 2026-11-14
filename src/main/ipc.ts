@@ -66,6 +66,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'folder:delete': z.object({ folderId: id, closeTabs: z.boolean().optional() }),
   'folder:move': z.object({ folderId: id, spaceId: id.optional(), index: z.number().int().min(0).max(100_000) }),
   'space:restore': z.object({ spaceId: id }),
+  'panel:restore': z.object({ panelId: id }),
   'space:toggleQuick': z.undefined(),
   'extensions:setSpaces': z.object({ id: z.string().max(64), profileId: id.optional(), spaces: z.union([z.literal('all'), z.array(id).max(100)]) }),
   'extensions:pinToSpace': z.object({ id: z.string().max(64), spaceId: id, pinned: z.boolean() }),
@@ -252,6 +253,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'folder:delete': ({ w }, p) => w.deleteFolder(p.folderId, p.closeTabs === true),
   'folder:move': ({ core }, p) => core.model.moveFolder(p.folderId, { spaceId: p.spaceId, index: p.index }),
   'space:restore': ({ core }, p) => core.restoreSpace(p.spaceId),
+  'panel:restore': ({ w }, p) => w.restorePanel(p.panelId),
   'space:toggleQuick': ({ w }) => w.toggleQuickSearch(),
   'extensions:setSpaces': ({ w, core }, p) => extensionsApi().setSpaces(p.id, p.profileId ?? activeProfileId(w, core), p.spaces),
   'extensions:pinToSpace': ({ core }, p) => {

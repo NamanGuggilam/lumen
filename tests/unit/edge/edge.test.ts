@@ -458,11 +458,11 @@ describe('forgiving exits (settings.edges.leaveMarginPx, overshooting the edge)'
 
 describe('approach zone (edges.approachZonePx)', () => {
   afterEach(() => vi.useRealTimers())
-  function setup(approachZonePx: number) {
+  function setup(approachZonePx: number, approachFlickPxPerMs?: number) {
     vi.useFakeTimers()
     const st = { t: 1000, cursor: MID as { x: number; y: number } | null }
     const env: EdgeEnv = { now: () => st.t, cursor: () => st.cursor, contentSize: () => ({ width: 1200, height: 800 }), windowFocused: () => true }
-    const c = new EdgeController({ env, timing: () => ({ revealDelayMs: 40, hideDelayMs: 320, hotZonePx: 10, flickPxPerMs: 0.05, leaveMarginPx: 32, approachZonePx }) })
+    const c = new EdgeController({ env, timing: () => ({ revealDelayMs: 40, hideDelayMs: 320, hotZonePx: 10, flickPxPerMs: 0.05, leaveMarginPx: 32, approachZonePx, approachFlickPxPerMs }) })
     c.start()
     const advance = (ms: number) => {
       for (let i = 0; i < ms; i++) {
@@ -479,6 +479,30 @@ describe('approach zone (edges.approachZonePx)', () => {
     c.pointer({ x: 70, y: 300 })
     advance(8)
     c.pointer({ x: 28, y: 300 }) // 28px from the edge, moving left fast
+    expect(c.view('left').visible).toBe(true)
+  })
+  it('a slow drift toward the edge inside the zone does not reveal (working near the page edge); the strip still does', () => {
+    // From the owner's trace: 0.1-1 px/ms, 20-32px from the edge, after seconds spent near the page's left.
+    const { c, advance } = setup(32, 1.5)
+    let x = 44
+    c.pointer({ x, y: 300 })
+    while (x > 12) { // 36, 28, 20, 12: all outside the 10px strip
+      advance(16)
+      x -= 8 // 0.5 px/ms
+      c.pointer({ x, y: 300 })
+      expect(c.view('left').visible, `x=${x}`).toBe(false)
+    }
+    advance(16)
+    c.pointer({ x: 4, y: 300 }) // into the hot strip, still moving left: reveals as before
+    expect(c.view('left').visible).toBe(true)
+  })
+  it('a real reach (2.5+ px/ms) still reveals from the zone with the speed threshold on', () => {
+    const { c, advance } = setup(32, 1.5)
+    c.pointer({ x: 300, y: 300 })
+    advance(16)
+    c.pointer({ x: 160, y: 300 })
+    advance(16)
+    c.pointer({ x: 28, y: 300 })
     expect(c.view('left').visible).toBe(true)
   })
   it('a flick that crosses the strip between events and leaves the window still reveals', () => {

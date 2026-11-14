@@ -27,6 +27,8 @@ export interface MenuSpec {
   /** Dimmer second line (e.g. the resolved snooze time). */
   secondary?: string
   submenu?: MenuSpec[]
+  /** A divider line (no label, never picked). */
+  separator?: boolean
 }
 
 export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'find' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
@@ -97,6 +99,8 @@ export interface InvokeMap {
   'folder:move': [{ folderId: ID; spaceId?: ID; index: number }, void]
   /** Undo a Space delete (toast "Undo" or ⌘Z while the toast shows). */
   'space:restore': [{ spaceId: ID }, void]
+  /** Undo removing a site from the right panel (the toast's Undo). */
+  'panel:restore': [{ panelId: ID }, void]
   /** Quick Search: enter the temporary Space (or leave it, back to the previous Space). */
   'space:toggleQuick': [void, void]
   'tab:pin': [{ tabId: ID }, void]
@@ -361,6 +365,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'folder:delete',
   'folder:move',
   'space:restore',
+  'panel:restore',
   'space:toggleQuick',
   'extensions:setSpaces',
   'extensions:pinToSpace',

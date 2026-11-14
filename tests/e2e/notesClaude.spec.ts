@@ -1,5 +1,5 @@
 /**
- * Right panel: page Notes (saved per page as you type, listed under "Other notes", none in Incognito) and the
+ * Right panel: page Notes (saved per page as you type, listed under "Other page notes", none in Incognito) and the
  * built-in Claude panel's "Ask about this page" (the page text lands in Claude's message box; your clipboard is
  * restored). A local page stands in for claude.ai: tests never load the real site.
  */

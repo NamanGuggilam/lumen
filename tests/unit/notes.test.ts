@@ -18,3 +18,18 @@ describe('noteKey', () => {
     expect(notePreview('x'.repeat(200), 10)).toBe('xxxxxxxxx…')
   })
 })
+
+describe('My notes helpers', () => {
+  it('title is the first line (or "New note"); the snippet is the next non-empty line', async () => {
+    const { myNoteTitle, myNoteSnippet } = await import('../../src/shared/notes')
+    expect(myNoteTitle('\n  Groceries \nmilk\n\neggs')).toBe('Groceries')
+    expect(myNoteTitle('   \n ')).toBe('New note')
+    expect(myNoteSnippet('Groceries\n\n milk \neggs')).toBe('milk')
+    expect(myNoteSnippet('just a title')).toBe('')
+  })
+  it('search patterns escape LIKE wildcards', async () => {
+    const { likePattern } = await import('../../src/shared/notes')
+    expect(likePattern('50%_off')).toBe('%50\\%\\_off%')
+    expect(likePattern('a\\b')).toBe('%a\\\\b%')
+  })
+})

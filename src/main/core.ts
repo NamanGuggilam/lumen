@@ -1,4 +1,4 @@
-import { NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type PageNote } from '../shared/notes'
+import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type MyNote, type PageNote } from '../shared/notes'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
@@ -533,6 +533,45 @@ export class AppCore {
     this.db.raw.prepare('DELETE FROM page_notes WHERE key = ?').run(key)
     for (const l of this.notesListeners) l()
   }
+
+  // ── My notes (right panel → Notes → My notes): free-standing notes ─────────
+  myNote(id: string): MyNote | null {
+    const r = this.db.raw.prepare('SELECT id, text, created_at, updated_at FROM notes WHERE id = ?').get(id) as { id: string; text: string; created_at: number; updated_at: number } | undefined
+    return r ? { id: r.id, text: r.text, createdAt: r.created_at, updatedAt: r.updated_at } : null
+  }
+  /** Newest first; `query` matches anywhere in the text (case-insensitive for ASCII). */
+  myNotes(query = '', limit = MY_NOTES_LIMIT): MyNote[] {
+    const q = query.trim()
+    const rows = (
+      q
+        ? this.db.raw.prepare("SELECT id, text, created_at, updated_at FROM notes WHERE text LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT ?").all(likePattern(q), limit)
+        : this.db.raw.prepare('SELECT id, text, created_at, updated_at FROM notes ORDER BY updated_at DESC LIMIT ?').all(limit)
+    ) as { id: string; text: string; created_at: number; updated_at: number }[]
+    return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at, updatedAt: r.updated_at }))
+  }
+  createMyNote(text = ''): MyNote {
+    const now = Date.now()
+    const n: MyNote = { id: randomUUID(), text: text.slice(0, NOTE_MAX_CHARS), createdAt: now, updatedAt: now }
+    this.db.raw.prepare('INSERT INTO notes (id, text, created_at, updated_at) VALUES (?, ?, ?, ?)').run(n.id, n.text, n.createdAt, n.updatedAt)
+    for (const l of this.notesListeners) l()
+    return n
+  }
+  /** Save a note's text (an unknown id is ignored; empty text is kept until you leave the note). */
+  saveMyNote(id: string, text: string): boolean {
+    const r = this.db.raw.prepare('UPDATE notes SET text = ?, updated_at = ? WHERE id = ?').run(text.slice(0, NOTE_MAX_CHARS), Date.now(), id)
+    if (r.changes) for (const l of this.notesListeners) l()
+    return r.changes > 0
+  }
+  deleteMyNote(id: string): void {
+    const r = this.db.raw.prepare('DELETE FROM notes WHERE id = ?').run(id)
+    if (r.changes) for (const l of this.notesListeners) l()
+  }
+  /** Drop a note left empty (on leaving it). */
+  dropMyNoteIfEmpty(id: string): void {
+    const r = this.db.raw.prepare("DELETE FROM notes WHERE id = ? AND trim(text) = ''").run(id)
+    if (r.changes) for (const l of this.notesListeners) l()
+  }
+
   onNotes(l: () => void): () => void {
     this.notesListeners.add(l)
     return () => this.notesListeners.delete(l)

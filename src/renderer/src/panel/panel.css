@@ -48,6 +48,40 @@
   object-fit: cover;
 }
 
+/* Remove button on a site you added: a small badge on the icon's corner, shown on hover / keyboard focus. */
+.pn-tab-wrap {
+  position: relative;
+  display: inline-grid;
+}
+.pn-tab-x {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  right: calc(-1 * var(--space-1));
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-row);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.pn-tab-x svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+.pn-tab-wrap:hover .pn-tab-x,
+.pn-tab-x:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pn-tab-x:hover {
+  color: var(--text);
+}
+
 /* Left-edge drag handle. */
 .pn-resize {
   position: absolute;
@@ -268,4 +302,78 @@
 }
 .nt-other {
   margin-top: var(--space-2);
+}
+
+/* Notes: This page / My notes switch */
+.nt-switch {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 var(--space-2) var(--space-3);
+  padding: var(--space-1);
+  border-radius: var(--radius-row);
+  background: var(--hover);
+}
+.nt-switch-btn {
+  flex: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-row);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.nt-switch-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-row);
+}
+/* My notes: search + new, editor */
+.nt-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 var(--space-2) var(--space-2);
+}
+.nt-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  color: var(--text-tertiary);
+}
+.nt-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.nt-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+.nt-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.nt-edited {
+  flex: 1;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+.nt-text-full {
+  flex: 1;
+  margin: 0 var(--space-2);
+  resize: none;
 }

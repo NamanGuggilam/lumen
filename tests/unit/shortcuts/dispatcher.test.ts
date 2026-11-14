@@ -44,3 +44,32 @@ describe('ShortcutDispatcher context commands', () => {
     expect(ran).toEqual(['tab.new'])
   })
 })
+
+describe('ShortcutDispatcher page-first commands (macOS)', () => {
+  it('⌘F, ⌘G, ⌘P and ⇧⌘C reach a web page first (Google Docs opens its own find); the Menu runs them if unhandled', () => {
+    const { d, ran } = setup(() => false)
+    const page = new EventEmitter()
+    d.attach(page as never, { page: true })
+    expect(press(page, 'KeyF', { meta: true })).toBe(false)
+    expect(press(page, 'KeyG', { meta: true })).toBe(false)
+    expect(press(page, 'KeyG', { meta: true, shift: true })).toBe(false)
+    expect(press(page, 'KeyP', { meta: true })).toBe(false)
+    expect(press(page, 'KeyC', { meta: true, shift: true })).toBe(false)
+    expect(ran).toEqual([])
+  })
+  it("Lumen's own shortcuts stay browser-first in a page (⌘T, ⌘W)", () => {
+    const { d, ran } = setup(() => false)
+    const page = new EventEmitter()
+    d.attach(page as never, { page: true })
+    expect(press(page, 'KeyT', { meta: true })).toBe(true)
+    expect(press(page, 'KeyW', { meta: true })).toBe(true)
+    expect(ran).toEqual(['tab.new', 'tab.close'])
+  })
+  it('in Lumen UI (find bar, sidebar) ⌘G still steps the find at once', () => {
+    const { d, ran } = setup(() => false)
+    const ui = new EventEmitter()
+    d.attach(ui as never)
+    expect(press(ui, 'KeyG', { meta: true })).toBe(true)
+    expect(ran).toEqual(['find.next'])
+  })
+})

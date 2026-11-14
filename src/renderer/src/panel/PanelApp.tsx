@@ -57,6 +57,7 @@ export function PanelApp() {
       currentWidth={width}
       onSelect={(id) => void api.invoke('panel:select', { id })}
       onContextMenu={(id) => void api.invoke('panel:contextMenu', { id })}
+      onRemove={(id) => void api.invoke('panel:remove', { id })}
       onOpenAdd={() => void api.invoke('panel:openForm', { kind: 'add' })}
       onCloseForm={() => void api.invoke('panel:closeForm')}
       onAdd={(url, title) => void api.invoke('panel:add', title.trim() ? { url, title } : { url })}
@@ -85,6 +86,12 @@ export function PanelApp() {
             onSave={(key, text) => void api.invoke('panel:noteSave', { key, text })}
             onOpen={(key) => void api.invoke('panel:noteOpen', { key })}
             onDelete={(key) => void api.invoke('panel:noteDelete', { key })}
+            onView={(view) => void api.invoke('panel:notesView', { view })}
+            onNewNote={() => void api.invoke('panel:myNoteNew')}
+            onOpenNote={(id) => void api.invoke('panel:myNoteOpen', { id })}
+            onSaveNote={(id, text) => void api.invoke('panel:myNoteSave', { id, text })}
+            onDeleteNote={(id) => void api.invoke('panel:myNoteDelete', { id })}
+            onQuery={(query) => void api.invoke('panel:myNotesQuery', { query })}
           />
         ) : state.panels.find((d) => d.id === state.activeId)?.kind === 'readLater' ? (
           <ReadLaterList

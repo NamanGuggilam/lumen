@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 29
+export const SETTINGS_VERSION = 30
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -90,6 +90,8 @@ export const SettingsSchema = z.object({
       leaveMarginPx: z.number().min(0).max(120).default(32),
       /** Moving toward an edge reveals within this distance (px) of it, and when the pointer flies out through it. */
       approachZonePx: z.number().min(0).max(120).default(32),
+      /** Speed toward the edge (px/ms) that reveals from the approach zone; slower drift must reach the hot strip. */
+      approachFlickPxPerMs: z.number().min(0.01).max(10).default(1.5),
       /** Cursor speed toward the edge (px/ms) that counts as an intentional flick: reveal with no delay. */
       flickPxPerMs: z.number().min(0.01).max(10).default(0.05),
       /** Sidebar / right panel slide durations (before the global motion speed multiplier). */
@@ -399,6 +401,10 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v28 → v29: built-in passwords, auto picture in picture, ambient Space colours, rail peek (all new, defaults fill in).
   28: (s) => ({ ...s, version: 29 }),
+  // v29 → v30 (owner: the sidebar sometimes opens "immediately and too quickly"): the edge trace showed those were
+  // slow drifts (under 1 px/ms) 20-32px from the edge while working near the page's left. edges.approachFlickPxPerMs
+  // (new, default 1.5) is the speed needed to reveal from the approach zone; real reaches measured 2.5-33 px/ms.
+  29: (s) => ({ ...s, version: 30 }),
 }
 
 /**

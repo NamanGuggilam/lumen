@@ -18,6 +18,14 @@ const HOLD_COMMANDS = new Set<CommandId>(['sidebar.toggle', 'rightPanel.toggle']
  */
 export const CONTEXT_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>(['peek.expand'])
 
+/**
+ * Web-standard commands a page may take over, as in Chrome: Google Docs draws its text on a canvas and opens its own
+ * find box on ⌘F (the browser's find can't see the text), prints its own way on ⌘P, and uses ⇧⌘C for word count.
+ * In a web tab these keys go to the page first; on macOS a key the page doesn't take (no preventDefault) then reaches
+ * the application Menu, whose accelerator runs the command. Lumen's own shortcuts (⌘S, ⌘T, ⌘W…) stay browser-first.
+ */
+export const PAGE_FIRST_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>(['find.open', 'find.next', 'find.prev', 'page.print', 'url.copy'])
+
 export type HoldHandler = (id: CommandId, phase: 'down' | 'up', repeat: boolean) => void
 
 export class ShortcutDispatcher {
@@ -58,7 +66,9 @@ export class ShortcutDispatcher {
     this.run(id)
   }
 
-  attach(wc: WebContents): void {
+  /** `page`: a web tab or panel page (page-first commands reach it first on macOS; see PAGE_FIRST_COMMANDS). */
+  attach(wc: WebContents, opts: { page?: boolean } = {}): void {
+    const pageFirst = !!opts.page && this.platform === 'darwin'
     wc.on('before-input-event', (event, input) => {
       if (input.type === 'keyUp') {
         const id = this.held.get(input.code)
@@ -73,6 +83,7 @@ export class ShortcutDispatcher {
       for (const [id, accel] of this.parsed) {
         if (matchesAccelerator(input, accel)) {
           if (CONTEXT_COMMANDS.has(id) && !this.contextCheck(id, wc)) continue
+          if (pageFirst && PAGE_FIRST_COMMANDS.has(id)) return // the page decides; the Menu runs it if unhandled
           event.preventDefault()
           if (HOLD_COMMANDS.has(id) && this.holdHandler) {
             this.held.set(input.code, id)

@@ -1,4 +1,4 @@
-import { CLAUDE_PAGE_MAX_CHARS, CLAUDE_PANEL_ID, CLAUDE_URL, noteKey, notePreview, type NotesUiState } from '../shared/notes'
+import { CLAUDE_PAGE_MAX_CHARS, CLAUDE_PANEL_ID, CLAUDE_URL, myNoteSnippet, myNoteTitle, noteKey, notePreview, type NotesUiState, type NotesView } from '../shared/notes'
 /** A copy of the clipboard that can be written back (items from read() can't be written directly). */
 async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
   try {
@@ -27,7 +27,7 @@ const CLAUDE_BOX_WAIT_MS = 250
 const CLAUDE_CLIPBOARD_RESTORE_MS = 1000
 import { AutofillController, type AutofillCard } from './passwords/autofillController'
 import { PW_FILL_CHANNEL, type PwFieldMsg, type PwSubmitMsg } from '../shared/passwordChannels'
-import { app, BaseWindow, clipboard, ClipboardItem, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
+import { app, BaseWindow, clipboard, ClipboardItem, dialog, Menu, webContents, nativeTheme, screen, systemPreferences, WebContentsView, type BaseWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs'
 import type { CommandId } from '../shared/commands'
@@ -36,6 +36,7 @@ import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type S
 import { recoverOnCrash } from './net/uiRecovery'
 import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
+import { buildPageMenu, type PageMenuAction, type PageMenuParams } from './pageMenu'
 import { closeMs, motionScale, openMs, reducedMotion } from '../shared/motion'
 import type { PaletteAction } from '../shared/palette'
 import { SPACE_PALETTE } from '../shared/model'
@@ -320,7 +321,7 @@ export class BrowserWindowController {
         // Shortcuts (⌘S, ⌥⌘S, ⌘T…) must work while a panel page has focus.
         const wc = (h.view as WebContentsView).webContents
         if (wc) {
-          deps.shortcuts.attach(wc)
+          deps.shortcuts.attach(wc, { page: true })
         }
         return h
       },
@@ -357,6 +358,8 @@ export class BrowserWindowController {
         if (item) core.model.createTab({ url: item.url })
       },
       onReadLaterRemove: (id) => core.removeReadLater(id),
+      onRemoved: (def) =>
+        core.pushToast({ id: `panel-removed-${def.id}`, kind: 'panelRemoved', text: `Removed “${def.title}” from the panel`, archivedIds: [], panelId: def.id }),
       getNotes: () => this.notesState(),
       onNoteSave: (key, text) => {
         const page = this.notePages.get(key)
@@ -367,6 +370,26 @@ export class BrowserWindowController {
         if (n) core.model.createTab({ url: n.url })
       },
       onNoteDelete: (key) => core.deleteNote(key),
+      onNotesView: (view) => {
+        this.leaveMyNote()
+        this.notesView = view
+        this.panels.notesChanged()
+      },
+      onMyNoteNew: () => this.newMyNote(),
+      onMyNoteOpen: (id) => {
+        this.leaveMyNote()
+        this.openMyNote = id && core.myNote(id) ? id : null
+        this.panels.notesChanged()
+      },
+      onMyNoteSave: (id, text) => void core.saveMyNote(id, text),
+      onMyNoteDelete: (id) => {
+        if (this.openMyNote === id) this.openMyNote = null
+        core.deleteMyNote(id)
+      },
+      onMyNotesQuery: (query) => {
+        this.myNotesQuery = query
+        this.panels.notesChanged()
+      },
       claudePanel: { url: (process.env.LUMEN_TEST && process.env.LUMEN_TEST_CLAUDE_URL) || CLAUDE_URL },
       onClaudeSendPage: () => void this.sendPageToClaude(),
       onReveal: (source) => {
@@ -694,9 +717,14 @@ export class BrowserWindowController {
   private onEdgesChanged(): void {
     const tabs = this.edges.view(this.tabsSide)
     const k = this.overlayHost.kind
-    this.edgeTrace?.({ ev: 'edges', tabs, overlay: k, exiting: this.exiting })
-    if (tabs.visible && tabs.floating) {
+    this.edgeTrace?.({ ev: 'edges', tabs, overlay: k, exiting: this.exiting?.seq ?? null })
+    if (tabs.visible && tabs.floating && this.htmlFullscreenTab) {
+      // Fullscreen video: the sidebar doesn't open over it (the edge is the screen edge now).
+    } else if (tabs.visible && tabs.floating) {
       if (k === 'sidebar' && this.exiting) this.cancelOverlayExit()
+      else if (k === 'sidebar') {
+        // Already on screen (a re-reveal before the hide reached the overlay): nothing to open.
+      }
       // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
       // palette / address bar (you're typing) and permission prompts (answer first) keep it.
       else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones' || k === 'autofill' || k === 'find') {
@@ -772,6 +800,102 @@ export class BrowserWindowController {
     }, 300)
   }
   private verifyTimer: NodeJS.Timeout | null = null
+
+  /** Right-click on a web page: Chrome's menu (links, images, selection, spelling, editing, page actions). */
+  private async pageContextMenu(wc: Electron.WebContents, params: Electron.ContextMenuParams): Promise<void> {
+    const p = params as unknown as PageMenuParams
+    const engine = this.core.settings.search.engine
+    const ENGINE_NAMES: Record<string, string> = { google: 'Google', duckduckgo: 'DuckDuckGo', kagi: 'Kagi', bing: 'Bing', brave: 'Brave', custom: 'the Web' }
+    const h = wc.navigationHistory
+    const items = buildPageMenu(p, { canGoBack: h.canGoBack(), canGoForward: h.canGoForward(), engineName: ENGINE_NAMES[engine] ?? 'the Web', platform: process.platform })
+    const path = await this.popupMenu(items.map((it) => (it.separator ? { label: '', separator: true } : { label: it.label, disabled: it.disabled })))
+    const picked = path ? items[path[0]!] : undefined
+    if (picked?.action && !wc.isDestroyed()) this.runPageMenu(wc, picked.action, p)
+  }
+
+  private runPageMenu(wc: Electron.WebContents, a: PageMenuAction, p: PageMenuParams): void {
+    const m = this.core.model
+    const openerId = this.views.liveIds().find((x) => this.views.get(x)?.wc === wc)
+    const opener = openerId ? m.getTab(openerId) : undefined
+    switch (a.kind) {
+      case 'openTab':
+        if (this.core.settings.sidebar.subpagesOnCmdClick && opener && this.openAsSubpage(opener, a.url, false)) return
+        m.createTab({ spaceId: opener?.spaceId, url: a.url, activate: false })
+        return
+      case 'openSplit': {
+        if (!opener) return void m.createTab({ url: a.url })
+        const tab = m.createTab({ spaceId: opener.spaceId, url: a.url, activate: false })
+        return this.openSplit(opener.id, tab.id, 'right')
+      }
+      case 'openIncognito': {
+        const space =
+          m.spaces.find((s) => s.private && s.kind !== 'inbox' && s.kind !== 'quick') ??
+          m.createSpace({ name: 'Incognito', color: SPACE_PALETTE[SPACE_PALETTE.length - 1]!, icon: 'lock', private: true })
+        m.createTab({ spaceId: space.id, url: a.url })
+        return
+      }
+      case 'copyText':
+        return void clipboard.writeText(a.text)
+      case 'download':
+        return wc.downloadURL(a.url)
+      case 'copyImage':
+        return wc.copyImageAt(p.x, p.y)
+      case 'search':
+        m.createTab({ spaceId: opener?.spaceId, url: resolveInput(a.text, searchTemplate(this.core.settings)).url })
+        return
+      case 'lookUp':
+        return wc.showDefinitionForSelection()
+      case 'replaceMisspelling':
+        return wc.replaceMisspelling(a.word)
+      case 'addToDictionary':
+        wc.session.addWordToSpellCheckerDictionary(a.word)
+        return
+      case 'edit':
+        return void wc[a.op]()
+      case 'back':
+        return wc.navigationHistory.goBack()
+      case 'forward':
+        return wc.navigationHistory.goForward()
+      case 'reload':
+        return wc.reload()
+      case 'savePage':
+        return void this.savePageAs(wc)
+      case 'print':
+        return wc.print()
+      case 'viewSource':
+        return this.viewSource(wc)
+      case 'askClaude':
+        return void this.sendPageToClaude()
+      case 'inspect':
+        return wc.inspectElement(p.x, p.y)
+    }
+  }
+
+  /** Save Page As…: the page with its images and styles (Web Page, Complete), to a place you choose. */
+  async savePageAs(wc: Electron.WebContents): Promise<void> {
+    const title = (wc.getTitle() || 'Page').replace(/[/\\:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'Page'
+    const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath('downloads'), `${title}.html`), filters: [{ name: 'Web Page, Complete', extensions: ['html'] }] })
+    if (r.canceled || !r.filePath || wc.isDestroyed()) return
+    try {
+      await wc.savePage(r.filePath, 'HTMLComplete')
+    } catch {
+      this.core.pushToast({ id: 'save-page', kind: 'info', text: 'Could not save this page', archivedIds: [] })
+    }
+  }
+
+  /** View Page Source: the page's HTML in a new tab, beside it. */
+  viewSource(wc: Electron.WebContents): void {
+    const url = wc.getURL()
+    if (!/^(https?|file|data):/i.test(url)) return
+    const openerId = this.views.liveIds().find((x) => this.views.get(x)?.wc === wc)
+    const opener = openerId ? this.core.model.getTab(openerId) : undefined
+    this.core.model.createTab({ spaceId: opener?.spaceId, url: `view-source:${url}` })
+  }
+
+  /** The removal toast's Undo: the site goes back into the right panel where it was. */
+  restorePanel(id: ID): void {
+    this.panels.restore(id)
+  }
 
   /** Run a model op that may legitimately refuse (e.g. indent with nothing above); never crash IPC. */
   tryModel(fn: () => unknown): void {
@@ -988,6 +1112,13 @@ export class BrowserWindowController {
       const left = this.pipLastActive
       this.pipLastActive = model.activeTabId
       this.autoPip(left, model.activeTabId)
+      // Switching away from a fullscreen video ends its fullscreen (as in Chrome).
+      const fs = this.htmlFullscreenTab
+      if (fs && fs !== model.activeTabId) {
+        this.htmlFullscreenTab = null
+        const lt = this.views.get(fs)
+        if (lt && !lt.wc.isDestroyed()) void lt.wc.executeJavaScript('document.fullscreenElement && document.exitFullscreen()', true).catch(() => {})
+      }
     }
     const pageKey = `${model.activeTabId}|${this.activeTab()?.url ?? ''}|${this.activeTab()?.title ?? ''}`
     if (pageKey !== this.lastNotesPage) {
@@ -1163,6 +1294,28 @@ export class BrowserWindowController {
   /** Pages the Notes panel has shown (key → page), so a late save lands on the page it was typed for. */
   private readonly notePages = new Map<string, { url: string; title: string; private: boolean }>()
 
+  /** Notes panel: which view, the note open in My notes, and the My notes search (kept while the app runs). */
+  private notesView: NotesView = 'page'
+  private openMyNote: string | null = null
+  private myNotesQuery = ''
+
+  /** Leaving the open note (another note, the list, the other view): a note left empty is dropped. */
+  private leaveMyNote(): void {
+    if (this.openMyNote) this.core.dropMyNoteIfEmpty(this.openMyNote)
+    this.openMyNote = null
+  }
+
+  /** ⇧⌘E / New note: the right panel opens on Notes → My notes with a fresh note, ready to type. */
+  newMyNote(): void {
+    this.leaveMyNote()
+    this.notesView = 'mine'
+    this.myNotesQuery = ''
+    this.openMyNote = this.core.createMyNote().id
+    this.panels.selectNotes()
+    if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
+    this.panels.notesChanged()
+  }
+
   notesState(): NotesUiState {
     const tab = this.activeTab()
     const key = tab ? noteKey(tab.url) : null
@@ -1178,7 +1331,10 @@ export class BrowserWindowController {
       .recentNotes()
       .filter((n) => n.key !== key)
       .map((n) => ({ key: n.key, url: n.url, title: n.title, preview: notePreview(n.text), updatedAt: n.updatedAt }))
-    return { current, recent }
+    const open = this.openMyNote ? this.core.myNote(this.openMyNote) : null
+    if (!open) this.openMyNote = null
+    const mine = this.core.myNotes(this.myNotesQuery).map((n) => ({ id: n.id, title: myNoteTitle(n.text), snippet: myNoteSnippet(n.text), updatedAt: n.updatedAt }))
+    return { current, recent, view: this.notesView, mine, open: open ? { id: open.id, text: open.text, updatedAt: open.updatedAt } : null, query: this.myNotesQuery }
   }
 
   /**
@@ -1394,6 +1550,11 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
 
   /** Pane rects (window coords) for what's on screen. */
   paneLayout(): { id: ID; index: number; row: number; rect: Rect }[] {
+    const fs = this.htmlFullscreenTab
+    if (fs && this.views.get(fs)) {
+      const { width, height } = this.win.getContentBounds()
+      return [{ id: fs, index: 0, row: 0, rect: { x: 0, y: 0, width, height } }]
+    }
     const split = this.shownSplit()
     if (split) return placePanes(this.contentRect, split).map((p) => ({ id: split.tabIds[p.index]!, ...p }))
     const id = this.core.model.activeTabId
@@ -1473,7 +1634,9 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       const build = (list: MenuSpec[], prefix: number[]): Menu =>
         Menu.buildFromTemplate(
           list.map((it, i) =>
-            it.submenu
+            it.separator
+              ? { type: 'separator' as const }
+              : it.submenu
               ? { label: it.label, enabled: !it.disabled && it.submenu.length > 0, submenu: build(it.submenu, [...prefix, i]) }
               : { label: it.label, enabled: !it.disabled, sublabel: it.secondary, click: () => finish([...prefix, i]) },
           ),
@@ -1601,8 +1764,12 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     }
   }
 
+  /** A tab's element is in HTML fullscreen (video): it fills the window above everything (see wireInput). */
+  htmlFullscreenTab: ID | null = null
+
   /** Inner corner radius of the page view (card radius minus its hairline). */
   get pageRadius(): number {
+    if (this.htmlFullscreenTab) return 0
     const a = this.core.settings.appearance
     return a.pageInset > 0 ? Math.max(0, a.radius - 1) : 0
   }
@@ -1619,7 +1786,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     {
       // Window buttons belong to the sidebar actually on screen: docked, or floating in the overlay.
       const tabs = this.edges.view(this.tabsSide)
-      this.windowButtonsShown = tabs.visible && (!tabs.floating || k === 'sidebar')
+      this.windowButtonsShown = !this.htmlFullscreenTab && tabs.visible && (!tabs.floating || k === 'sidebar')
       this.win.setWindowButtonVisibility(this.windowButtonsShown)
     }
     // A side docking/undocking resizes the page card: glide it in sync with the sidebar.
@@ -1637,6 +1804,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       this.peek.layout(this.contentRect, anim)
     }
     if (this.extPopupView) this.win.contentView.addChildView(this.extPopupView) // above the overlay's frame
+    const fsView = this.htmlFullscreenTab ? this.views.get(this.htmlFullscreenTab)?.view : undefined
+    if (fsView) this.win.contentView.addChildView(fsView) // fullscreen video: above the panel, overlay and chrome
   }
 
   private lastDock: { left: boolean; right: boolean } | null = null
@@ -2409,6 +2578,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.openIncognito()
       case 'page.askClaude':
         return void this.sendPageToClaude()
+      case 'notes.new':
+        return this.newMyNote()
       case 'find.open':
         return this.openFind()
       case 'find.next':
@@ -2425,6 +2596,15 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       case 'page.devtools':
         wc?.openDevTools({ mode: 'detach' })
         return
+      case 'page.save':
+        if (wc) void this.savePageAs(wc)
+        return
+      case 'page.viewSource':
+        if (wc) this.viewSource(wc)
+        return
+      case 'nav.stop':
+        wc?.stop()
+        return
     }
   }
 
@@ -2433,7 +2613,21 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   private wireInput(wc: Electron.WebContents): void {
     if (this.inputWired.has(wc)) return
     this.inputWired.add(wc)
-    this.deps.shortcuts.attach(wc)
+    this.deps.shortcuts.attach(wc, { page: true })
+    // A video (or any element) going fullscreen: Electron makes the window fullscreen; the page must then fill it,
+    // edge to edge, above the sidebar, panel and overlay (it stayed an inset card beside a docked sidebar).
+    wc.on('enter-html-full-screen', () => {
+      const id = this.views.liveIds().find((x) => this.views.get(x)?.wc === wc)
+      if (!id) return
+      this.htmlFullscreenTab = id
+      this.layout()
+    })
+    wc.on('leave-html-full-screen', () => {
+      if (!this.htmlFullscreenTab) return
+      this.htmlFullscreenTab = null
+      this.layout()
+    })
+    wc.on('context-menu', (_e, params) => this.pageContextMenu(wc, params))
     this.trackPointer(wc, () => this.originOf(wc), true)
   }
 
@@ -2677,10 +2871,16 @@ function createEdgeTrace(): ((e: Record<string, unknown>) => void) | null {
       // diagnostics only
     }
   }, 1000).unref()
+  // Diagnostics must never break what they observe: an unserialisable field (a Node timer is circular) once threw
+  // inside onEdgesChanged and aborted the re-reveal during a close slide.
   return (e) => {
-    const line = JSON.stringify(e)
-    if (line === last && e.ev === 'poll') return // an idle poll repeats itself
-    last = line
-    buf.push(JSON.stringify({ t: Date.now(), ...e }) + '\n')
+    try {
+      const line = JSON.stringify(e)
+      if (line === last && e.ev === 'poll') return // an idle poll repeats itself
+      last = line
+      buf.push(JSON.stringify({ t: Date.now(), ...e }) + '\n')
+    } catch {
+      // diagnostics only
+    }
   }
 }

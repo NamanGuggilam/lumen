@@ -10,7 +10,7 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'importGoogleForTab'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'restorePanel' | 'importGoogleForTab'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -57,6 +57,20 @@ export function ToastCard({
             className="link"
             onClick={() => {
               void actions.restoreSpace?.(toast.spaceId!)
+              void actions.dismissToast(toast.id)
+            }}
+          >
+            Undo
+          </button>
+        </>
+      )}
+      {toast.kind === 'panelRemoved' && toast.panelId && actions.restorePanel && (
+        <>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button
+            className="link"
+            onClick={() => {
+              void actions.restorePanel?.(toast.panelId!)
               void actions.dismissToast(toast.id)
             }}
           >
