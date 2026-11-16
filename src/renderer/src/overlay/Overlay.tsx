@@ -36,6 +36,8 @@ export function Overlay() {
   const [card, setCard] = useState<AutofillCard | null>(null)
   const [findState, setFindState] = useState<{ text: string; focus: number } | null>(null)
   const [findResult, setFindResult] = useState<{ active: number; total: number } | null>(null)
+  /** Page tools opened from the floating sidebar: drawn here, over the (widened) sidebar overlay. */
+  const [inlineTools, setInlineTools] = useState<{ anchor: Rect; strip: Rect } | null>(null)
 
   useEffect(() => {
     const offs = [
@@ -57,6 +59,7 @@ export function Overlay() {
       api.on('autofill:card', (c) => setCard(c)),
       api.on('find:state', (f) => setFindState(f)),
       api.on('find:result', (r) => setFindResult(r)),
+      api.on('pagetools:inline', (t) => setInlineTools(t)),
       api.on('overlay:hide', () => {
         setOpen(null)
         setSnap(null)
@@ -68,7 +71,7 @@ export function Overlay() {
   // The floating sidebar is always mounted (closed, off the edge), so a reveal is just a class flip.
   const sidebarOpen = open?.kind === 'sidebar' ? open : null
   const warm = (
-    <SlidingPanel open={sidebarOpen}>
+    <SlidingPanel open={sidebarOpen} strip={inlineTools?.strip ?? null}>
       {sidebarOpen?.style === 'glass' && primeSnap && <img className="snapshot strong" src={primeSnap.dataUrl} alt="" draggable={false} />}
       {/* Glass only over a real backdrop; without one the card is solid, so the page never bleeds through the tabs. */}
       <div className={`sidebar-float-glass ${sidebarOpen?.style === 'glass' && primeSnap ? '' : 'solid'}`} />
@@ -78,6 +81,7 @@ export function Overlay() {
   return (
     <>
       {warm}
+      {sidebarOpen && inlineTools && <PageToolsLayer anchor={inlineTools.anchor} onClose={() => void api.invoke('pagetools:close')} />}
       {open?.kind === 'autofill' && card && <AutofillCardView card={card} />}
       {open?.kind === 'find' && <FindLayer state={findState} result={findResult} />}
       {open && open.kind !== 'sidebar' && open.kind !== 'autofill' && open.kind !== 'find' && <OverlayBody open={open} snap={snap} prompt={prompt} extPrompt={extPrompt} frame={frame} />}
@@ -223,11 +227,12 @@ const FloatingSidebar = memo(function FloatingSidebar() {
     (reason, on) => void api.invoke('edge:hold', { side, reason, on }),
     (inside) => void api.invoke('edge:pointer', { side, inside }),
   )
-  if (!state) return null
-  const space = state.spaces.find((x) => x.id === state.activeSpaceId)
+  // The root always renders (even before the first state arrives): useEdgeHold attaches to it once, on mount. When
+  // this returned null until state came, the hook never attached and menus / typing / drags didn't hold the sidebar.
+  const space = state?.spaces.find((x) => x.id === state.activeSpaceId)
   return (
     <div ref={root} className="sidebar-float-inner" style={{ ['--space-tint' as string]: space?.color }}>
-      <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} focused hideRail={!!state.rail?.keptVisible} />
+      {state && <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} focused hideRail={!!state.rail?.keptVisible} />}
     </div>
   )
 })
@@ -255,7 +260,7 @@ function ToastLayer() {
  * The floating sidebar card. Mounted for the overlay's whole life at the closed pose (already laid
  * out and styled), so opening starts the slide on the very frame the reveal arrives.
  */
-function SlidingPanel({ open, children }: { open: OverlayShowPayload | null; children: ReactNode }) {
+function SlidingPanel({ open, strip, children }: { open: OverlayShowPayload | null; strip: Rect | null; children: ReactNode }) {
   const seq = open?.seq ?? -1
   const [shown, setShown] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -301,6 +306,8 @@ function SlidingPanel({ open, children }: { open: OverlayShowPayload | null; chi
       className={['sidebar-float', `from-${side}`, shown ? 'is-open' : '', moving ? 'is-moving' : ''].join(' ')}
       inert={!shown}
       aria-hidden={!shown}
+      // Overlay widened for the page tools card: keep the card exactly where it was (its usual strip, inset).
+      style={strip ? { left: `calc(${strip.x}px + var(--page-inset))`, width: `calc(${strip.width}px - 2 * var(--page-inset))`, right: 'auto' } : undefined}
       onTransitionEnd={(e) => {
         if (e.target !== e.currentTarget) return
         // transform ends the slide; under reduced motion only opacity transitions.

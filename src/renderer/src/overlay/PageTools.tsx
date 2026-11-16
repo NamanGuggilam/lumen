@@ -297,7 +297,8 @@ export function PageToolsLayer({ anchor, onClose }: { anchor: Rect | null; onClo
   const at = anchor ?? { x: margin, y: margin, width: 0, height: 0 }
   const left = Math.max(margin, Math.min(at.x, window.innerWidth - width - margin))
   return (
-    <div className="overlay-root" onMouseDown={onClose}>
+    // data-edge-hold: opened from the floating sidebar, the card keeps it revealed while open.
+    <div className="overlay-root" data-edge-hold="menu" onMouseDown={onClose}>
       <div className="pt-pos" style={{ left, top: Math.min(at.y + at.height + margin, window.innerHeight - margin * 4), width }} onMouseDown={(e) => e.stopPropagation()}>
         <PageToolsCard m={m} a={a} onDone={onClose} />
       </div>

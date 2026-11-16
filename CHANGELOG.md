@@ -1,5 +1,12 @@
 # Changelog
 
+## Page tools no longer closes the floating sidebar; floating sidebar holds work (2026-11-16)
+
+- Opening ⋯ from the floating (auto-hide) sidebar replaced the sidebar with the card (one overlay at a time), so the sidebar vanished and the card floated alone. The card now opens inside the sidebar's own overlay: the overlay widens to the window while the card is open (the sidebar card stays exactly in place), and the card holds the sidebar open; Esc / click-away closes the card and the sidebar hides normally afterwards. `pagetools:inline` event, `pagetools:close`; docked sidebar unchanged.
+- Root cause found on the way: the floating sidebar rendered nothing until the first state arrived, so its edge-hold hook (menus, typing, renames, drags keep it revealed) attached to nothing and never retried. Its root now always renders.
+- The empty address pill's placeholder is no longer cut off by the room reserved for the buttons.
+- `pageTools.spec.ts`: floating case (not replaced, same sidebar box, holds while the pointer leaves, closes cleanly).
+
 ## Translate pages; page tools by the address (2026-11-16)
 
 - **Translate** (⌥⌘T, palette, the page tools card, or the Translate button that appears in the address pill when a page declares a language none of yours share, e.g. `<html lang="fr">` with macOS set to English): the page is shown through Google Translate's web view (`example-com.translate.goog/…?_x_tr_tl=en`), into your first macOS language; links stay translated; press again (or the pill's highlighted button) for the original. The pill shows the original site's name while translated. Google fetches the page itself, so content behind a sign-in on that site is not translated, and local/private-network pages explain they can't be. `src/shared/translate.ts` (pure, `translate.test.ts`); the page language is read in an isolated world after each load (`TabRuntime.translateFrom`).

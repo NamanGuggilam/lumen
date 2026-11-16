@@ -130,6 +130,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'extensions:openMenu': z.object({ anchor: rect }),
   'pagetools:open': z.object({ anchor: rect }),
   'pagetools:zoom': z.undefined(),
+  'pagetools:close': z.undefined(),
   'extensions:respondPermission': z.object({ requestId: z.string().max(80), allow: z.boolean() }),
   'profiles:list': z.undefined(),
   'profiles:create': z.object({ name: z.string().trim().min(1).max(40), color: hex.optional() }),
@@ -342,6 +343,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'extensions:openMenu': ({ w }, p) => w.openExtensionsMenu(p.anchor),
   'pagetools:open': ({ w }, p) => w.openPageTools(p.anchor),
   'pagetools:zoom': ({ w }) => w.zoomPercent(),
+  'pagetools:close': ({ w }) => w.closePageTools(),
   'extensions:respondPermission': ({ w }, p) => {
     extensionsApi().respondPermission(p.requestId, p.allow)
     w.dismissExtensionPermission(p.requestId)

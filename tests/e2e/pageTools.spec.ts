@@ -99,3 +99,37 @@ test('a command from the card runs and closes it (Find); ⌥⌘P opens it from t
   await expect.poll(() => ev<string | null>('w => w.overlayHost.kind')).toBe('find')
   await ev('w => { w.closeOverlay({ animate: false }); return 1 }')
 })
+
+test('from the floating sidebar, ⋯ opens the card over it and the sidebar stays open (it used to close)', async () => {
+  await ev(`(w, core) => { core.setSettings({ sidebar: { mode: 'auto' } }); w.edges.setMode(w.tabsSide, 'auto'); w.testFocused = true; w.testCursor = { x: 2, y: 300 }; w.edges.pointer(w.testCursor); return 1 }`)
+  await expect.poll(() => ev<string | null>('w => w.overlayHost.kind'), { timeout: 3000 }).toBe('sidebar')
+  await expect.poll(() => overlay<boolean>(`!!document.querySelector('.sidebar-float.is-open [data-testid=url-pill-tools]')`), { timeout: 3000 }).toBe(true)
+  const strip = await ev<{ width: number }>('w => w.overlay.getBounds()')
+  const cardBefore = await overlay<{ x: number; width: number }>(`(() => { const el = document.querySelector('.sidebar-float'); return { x: el.offsetLeft, width: el.offsetWidth } })()`)
+  // Over the sidebar, click ⋯.
+  await ev(`w => { w.testCursor = { x: 120, y: 60 }; w.edges.pointer(w.testCursor); return 1 }`)
+  await overlay(`document.querySelector('.sidebar-float [data-testid=url-pill-tools]').click(); 1`)
+  await expect.poll(() => overlay<boolean>(`!!document.querySelector('[data-testid=page-tools]')`)).toBe(true)
+  expect(await ev<string | null>('w => w.overlayHost.kind')).toBe('sidebar') // not replaced
+  expect(await ev<boolean>('w => w.edges.view(w.tabsSide).visible')).toBe(true)
+  // The overlay widened to the window for the card; the sidebar card itself did not move or stretch.
+  const W = await ev<number>('w => w.win.getContentBounds().width')
+  await expect.poll(() => ev<number>('w => w.overlay.getBounds().width')).toBe(W)
+  expect(strip.width).toBeLessThan(W)
+  const cardAfter = await overlay<{ x: number; width: number }>(`(() => { const el = document.querySelector('.sidebar-float'); return { x: el.offsetLeft, width: el.offsetWidth } })()`)
+  expect(cardAfter).toEqual(cardBefore)
+  // The page tools card sits to the right of / below the button, and the pointer leaving the column keeps it all open.
+  await expect.poll(() => ev<string[]>('w => [...w.edges.holds[w.tabsSide].keys()]')).toContain('menu') // the card holds it
+  await ev(`w => { w.testCursor = { x: 600, y: 300 }; w.edges.pointer(w.testCursor); return 1 }`)
+  await new Promise((r) => setTimeout(r, 800))
+  expect(await ev<boolean>('w => w.edges.view(w.tabsSide).visible')).toBe(true)
+  expect(await overlay<boolean>(`!!document.querySelector('[data-testid=page-tools]')`)).toBe(true)
+  // Zoom works in place; Esc closes the card and the overlay goes back to the sidebar's strip, which then hides.
+  await overlay(`document.querySelector('[data-testid=pt-zoom-in]').click(); 1`)
+  await expect.poll(() => ev<number>('w => w.zoomPercent()')).toBe(110)
+  await ev(`w => { w.overlay.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); return 1 }`)
+  await expect.poll(() => overlay<boolean>(`!!document.querySelector('[data-testid=page-tools]')`)).toBe(false)
+  expect(await ev<boolean>('w => w.sidebarPageTools')).toBe(false)
+  await expect.poll(() => ev<boolean>('w => w.edges.view(w.tabsSide).visible'), { timeout: 3000 }).toBe(false)
+  await ev(`(w) => { w.run('zoom.reset'); w.testCursor = undefined; return 1 }`)
+})

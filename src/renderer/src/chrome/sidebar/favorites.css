@@ -7,6 +7,10 @@
 .sb-pill.has-tools {
   padding: 0 calc(var(--space-6) * 2 + var(--space-2));
 }
+/* No page: the placeholder needs the room more than centring does. */
+.sb-pill.has-tools.empty {
+  padding-left: var(--space-3);
+}
 .sb-pill-tools {
   position: absolute;
   top: 0;

@@ -192,6 +192,8 @@ export interface InvokeMap {
   'pagetools:open': [{ anchor: Rect }, void]
   /** The active page's zoom (percent) for the card. */
   'pagetools:zoom': [void, number]
+  /** The card closed (Esc, click-away, an action). */
+  'pagetools:close': [void, void]
   'extensions:respondPermission': [{ requestId: string; allow: boolean }, void]
   'profiles:list': [void, Profile[]]
   // ── Profiles management (Phase 7, Arc-style) ──
@@ -311,6 +313,8 @@ export interface EventMap {
   'extensions:permissionPrompt': ExtensionPermissionPrompt | null
   /** Where the extension popup card sits (window coordinates; null = closed). The overlay draws its frame behind the native view. */
   'extensions:popupFrame': Rect | null
+  /** Page tools opened from the floating sidebar: the card's anchor and the sidebar's strip (window coords), or null. */
+  'pagetools:inline': { anchor: Rect; strip: Rect } | null
   /** Download list changed (progress pushes are throttled in main). */
   'downloads:update': DownloadsPayload
   /** The permission prompt to show (null = none). */
@@ -452,6 +456,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'extensions:openMenu',
   'pagetools:open',
   'pagetools:zoom',
+  'pagetools:close',
   'extensions:respondPermission',
   'profiles:list',
   'profiles:create',
@@ -485,7 +490,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'googleImport:forTab',
 ]
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'nav:swipe', 'autofill:card', 'find:state', 'find:result']
+export const EVENT_CHANNELS: readonly EventChannel[] = ['state:update', 'sidebar:intent', 'overlay:show', 'overlay:snapshot', 'overlay:hide', 'overlay:exit', 'overlay:enter', 'palette:index', 'downloads:update', 'permission:prompt', 'extensions:update', 'extensions:permissionPrompt', 'extensions:popupFrame', 'pagetools:inline', 'nav:swipe', 'autofill:card', 'find:state', 'find:result']
 
 export interface BrowserAPI {
   platform: string

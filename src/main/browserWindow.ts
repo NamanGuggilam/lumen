@@ -1790,7 +1790,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     this.chrome.setBounds(full)
     const k = this.overlayHost.kind
     this.overlay.setBounds(
-      k === 'sidebar' ? this.floatingSidebarRect() : k === 'toast' ? this.toastRect() : k === 'autofill' && this.autofillCard ? this.autofillCard.rect : k === 'find' ? this.findRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
+      k === 'sidebar' ? (this.sidebarPageTools ? full : this.floatingSidebarRect()) : k === 'toast' ? this.toastRect() : k === 'autofill' && this.autofillCard ? this.autofillCard.rect : k === 'find' ? this.findRect() : k === 'permission' ? this.permissionRect() : k === null && this.overlayPrimed ? this.primedOverlayRect() : full,
     )
     if (process.platform === 'darwin')
     {
@@ -2153,6 +2153,10 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   openOverlay(kind: OverlayKind, mode: OverlayShowPayload['mode'] = 'navigate'): void {
     if (kind !== 'sidebar' && kind !== 'toast' && this.overlayHost.kind === 'sidebar') this.releaseFloatingSidebar(`replaced:${kind}`)
     if (kind !== 'find' && this.overlayHost.kind === 'find') this.stopFind()
+    if (this.sidebarPageTools) {
+      this.sidebarPageTools = false
+      this.send(this.overlay, 'pagetools:inline', null)
+    }
     if (kind !== 'autofill' && this.overlayHost.kind === 'autofill') {
       this.autofillCard = null
       this.autofill.dropped()
@@ -2241,6 +2245,10 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       this.autofill.dropped()
     }
     if (this.overlayHost.kind === 'find') this.stopFind()
+    if (this.sidebarPageTools) {
+      this.sidebarPageTools = false
+      this.send(this.overlay, 'pagetools:inline', null)
+    }
     this.send(this.overlay, 'overlay:hide')
     this.overlayHost.close({ refocus: !wasToast })
     this.layout() // restores full-window overlay bounds and traffic-light visibility
@@ -2817,11 +2825,37 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
    */
   openPageTools(anchor?: Rect): void {
     if (this.overlayHost.kind === 'pageTools') return this.closeOverlay()
+    // From the floating sidebar: the card opens inside the sidebar's own overlay (one overlay at a time: a separate
+    // card would replace the sidebar and close it). The overlay widens to the window while the card is open; the
+    // card's data-edge-hold keeps the sidebar revealed.
+    if (anchor && this.overlayHost.kind === 'sidebar' && !this.exiting) {
+      if (this.sidebarPageTools) return this.closeSidebarPageTools()
+      const at = this.anchorToWindow(anchor)
+      const strip = this.floatingSidebarRect()
+      this.sidebarPageTools = true
+      this.send(this.overlay, 'pagetools:inline', { anchor: at, strip })
+      this.layout()
+      return
+    }
     const c = this.contentRect
     const at = anchor ? this.anchorToWindow(anchor) : { x: c.x + 8, y: c.y, width: 0, height: 0 }
     closeExtensionPopup(this.win.id)
     this.openOverlay('pageTools')
     this.send(this.overlay, 'extensions:popupFrame', at) // the anchor for anchored cards
+  }
+
+  /** The page tools card is open inside the floating sidebar's overlay (see openPageTools). */
+  sidebarPageTools = false
+  closeSidebarPageTools(): void {
+    if (!this.sidebarPageTools) return
+    this.sidebarPageTools = false
+    this.send(this.overlay, 'pagetools:inline', null)
+    this.layout()
+  }
+  /** The card closes (Esc, click-away, an action): inline in the sidebar, or its own overlay. */
+  closePageTools(): void {
+    if (this.sidebarPageTools) return this.closeSidebarPageTools()
+    if (this.overlayHost.kind === 'pageTools') this.closeOverlay()
   }
 
   /** The active page's zoom as a percentage (page tools card). */
