@@ -2,7 +2,7 @@
  * Icon set: Lucide, 16px, 1.5px stroke, coloured by `currentColor`
  * (text-secondary/tertiary via the parent). No filled or multicolour icons.
  */
-import { AlarmClock, Archive, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, FolderSearch, Globe, GripVertical, History, Inbox, Eye, EyeOff, KeyRound, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Tornado, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
+import { AlarmClock, Archive, BookmarkPlus, Ellipsis, FileCode, Languages, Link, MessageCircle, Printer, Save, SquareCode, Store, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, FolderSearch, Globe, GripVertical, History, Inbox, Eye, EyeOff, KeyRound, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Tornado, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
 
 const make = (Icon: LucideIcon) => {
   const C = () => <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -64,3 +64,13 @@ export const IconKey = make(KeyRound)
 export const IconEye = make(Eye)
 export const IconEyeOff = make(EyeOff)
 export const IconFolderSmart = make(FolderSearch)
+export const IconEllipsis = make(Ellipsis) // the page tools button by the address
+export const IconTranslate = make(Languages)
+export const IconLink = make(Link)
+export const IconPrint = make(Printer)
+export const IconSave = make(Save)
+export const IconSource = make(FileCode)
+export const IconDevtools = make(SquareCode)
+export const IconStore = make(Store)
+export const IconAsk = make(MessageCircle)
+export const IconReadLaterAdd = make(BookmarkPlus)

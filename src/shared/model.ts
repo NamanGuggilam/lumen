@@ -116,6 +116,8 @@ export interface TabRuntime {
   crashed: boolean
   /** Main-frame load failure shown as an error page (native view hidden). Cleared on the next good navigation. */
   loadError?: LoadErrorInfo | null
+  /** The page's declared language (`<html lang>`) when none of yours share it: the address pill offers Translate. */
+  translateFrom?: string | null
 }
 
 /** The native view is hidden and the chrome draws a card instead (crash or load error). */

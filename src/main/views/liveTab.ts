@@ -29,6 +29,8 @@ function loadInternalPage(wc: Electron.WebContents, url: string): void {
 }
 import { WebContentsView, type WebContents } from 'electron'
 import type { ID, Tab, TabRuntime } from '../../shared/model'
+import { isTranslatedUrl, shouldOfferTranslation } from '../../shared/translate'
+import { systemLanguages } from '../compat/languages'
 
 export type TabMeta = Partial<Pick<Tab, 'url' | 'title' | 'faviconUrl' | 'navHistory'>>
 
@@ -53,6 +55,8 @@ export interface LiveTabCallbacks {
 }
 
 const MAX_NAV_ENTRIES = 50
+/** Isolated world for reading `<html lang>` (other Lumen reads use their own ids). */
+const PAGE_LANG_WORLD = 1004
 
 /** A tab that currently has a WebContentsView. Discarding destroys it; the model keeps the Tab. */
 export class LiveTab {
@@ -219,6 +223,10 @@ export class LiveTab {
     wc.on('did-stop-loading', () => {
       this.set({ ...this.navFlags(), loading: false, progress: 1 })
       this.cb.onMeta(id, { url: wc.getURL(), navHistory: this.captureNav() })
+      void this.readPageLanguage()
+    })
+    wc.on('did-start-navigation', (d) => {
+      if (d.isMainFrame && !d.isSameDocument && this.runtime.translateFrom) this.set({ translateFrom: null })
     })
     // Main-frame failures become an error page in wireLoadErrors (ABORTED/-3 is ignored there).
     wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
@@ -248,6 +256,27 @@ export class LiveTab {
       else this.cb.onOpenWindow(id, url, disposition)
       return { action: 'deny' }
     })
+  }
+
+  /**
+   * The page's declared language (`<html lang>`), read in an isolated world (nothing runs in the page's own world).
+   * Offered for translation only when none of your languages share it, and not on a page that is already translated.
+   */
+  private async readPageLanguage(): Promise<void> {
+    const wc = this.wc
+    if (this.internal || wc.isDestroyed()) return
+    const url = wc.getURL()
+    if (!/^https?:/i.test(url) || isTranslatedUrl(url)) return void (this.runtime.translateFrom && this.set({ translateFrom: null }))
+    let lang = ''
+    try {
+      const r: unknown = await wc.executeJavaScriptInIsolatedWorld(PAGE_LANG_WORLD, [{ code: 'document.documentElement.lang || ""' }])
+      lang = typeof r === 'string' ? r.slice(0, 35) : ''
+    } catch {
+      return
+    }
+    if (wc.isDestroyed() || wc.getURL() !== url) return
+    const offer = shouldOfferTranslation(lang, systemLanguages()) ? lang : null
+    if (offer !== (this.runtime.translateFrom ?? null)) this.set({ translateFrom: offer })
   }
 
   navigate(url: string): void {

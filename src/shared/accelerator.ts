@@ -39,6 +39,10 @@ const KEY_TO_CODE: Record<string, string> = {
   Down: 'ArrowDown',
   Left: 'ArrowLeft',
   Right: 'ArrowRight',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
 }
 
 export interface ParsedAccelerator {

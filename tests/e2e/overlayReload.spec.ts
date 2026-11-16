@@ -14,3 +14,13 @@ test('floating sidebar survives an overlay reload', async () => {
   await expect.poll(isOpen, { timeout: 5000 }).toBe(true)
   await app.close()
 })
+
+test('the find bar survives an overlay reload (⌘F just after launch did nothing)', async () => {
+  const app = await launchLumen({ userData: freshUserData('lumen-ovreload-find-'), startUrl: 'data:text/html,<title>P</title>black hole' })
+  const ev = <T>(src: string) => app.evaluate((_e, s) => new Function('w', `return (${s})(w)`)((globalThis as any).__lumen.focused()), src) as Promise<T>
+  await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('P')
+  await ev(`w => { w.run('find.open'); w.overlay.webContents.reload(); return 1 }`)
+  await expect.poll(() => ev<string | null>('w => w.overlayHost.kind'), { timeout: 5000 }).toBe('find')
+  await expect.poll(() => ev<boolean>(`w => w.overlay.webContents.executeJavaScript("document.activeElement?.getAttribute('aria-label') === 'Find in page'")`), { timeout: 5000 }).toBe(true)
+  await app.close()
+})

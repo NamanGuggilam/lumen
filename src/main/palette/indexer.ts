@@ -71,6 +71,8 @@ const EXTRA_KEYWORDS: Partial<Record<CommandId, string[]>> = {
   'page.viewSource': ['html', 'code', 'source', 'developer'],
   'nav.stop': ['cancel', 'halt', 'loading'],
   'notes.new': ['note', 'write', 'jot', 'memo', 'notepad', 'scratch'],
+  'page.translate': ['translate', 'language', 'english', 'foreign', 'original'],
+  'page.tools': ['menu', 'more', 'extensions', 'zoom', 'controls', 'options', 'tools'],
   'tab.lock': ['pin', 'pinned'],
   'tab.moveToSpace': ['move', 'send'],
   'split.open': ['side by side'],

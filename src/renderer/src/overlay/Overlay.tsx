@@ -13,6 +13,7 @@ import type { PermissionPromptPayload } from '../../../shared/permissions'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconCheck, IconCopy, IconShield } from '../icons'
 import { SiteInfoPopover } from './SiteInfo'
+import { PageToolsLayer } from './PageTools'
 import { useExtensions } from '../extensions/store'
 import { ExtensionsLayer, PermissionLayer, PopupLayer } from '../extensions/ExtensionOverlays'
 import type { ExtensionPermissionPrompt } from '../../../shared/extensions'
@@ -91,6 +92,7 @@ function OverlayBody({ open, snap, prompt, extPrompt, frame }: { open: OverlaySh
 
   if (open.kind === 'toast') return <ToastLayer />
   if (open.kind === 'extensions') return <ExtensionsLayer anchor={frame} onClose={close} />
+  if (open.kind === 'pageTools') return <PageToolsLayer anchor={frame} onClose={close} />
   if (open.kind === 'extensionPopup') return <PopupLayer frame={frame} onClose={close} />
   if (open.kind === 'extensionPermission') return <PermissionLayer open={open} prompt={extPrompt} onCancel={close} />
 

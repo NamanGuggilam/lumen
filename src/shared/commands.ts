@@ -63,6 +63,10 @@ export const COMMANDS = {
   'nav.stop': { label: 'Stop Loading', menu: 'View', accelerator: 'CmdOrCtrl+.' },
   /** A new note in the right panel's Notes → My notes. */
   'notes.new': { label: 'New Note', menu: 'File', accelerator: 'Shift+CmdOrCtrl+E' },
+  /** Show this page in your language (Google Translate's web view), or back to the original. */
+  'page.translate': { label: 'Translate Page', menu: 'View', accelerator: 'Alt+CmdOrCtrl+T' },
+  /** The page tools card (the ⋯ by the address): translate, zoom, extensions, print, share… */
+  'page.tools': { label: 'Page Tools…', menu: 'View', accelerator: 'Alt+CmdOrCtrl+P' },
 } as const satisfies Record<string, CommandDef>
 
 function spaceCommands() {

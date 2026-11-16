@@ -50,3 +50,14 @@ describe('accelerators', () => {
     expect(parseAccelerator('CmdOrCtrl+', 'darwin')).toBeNull()
   })
 })
+
+describe('Home / End / PageUp / PageDown', () => {
+  it('parse to their physical codes and match the keydown', async () => {
+    const { parseAccelerator, matchesAccelerator } = await import('../../src/shared/accelerator')
+    for (const k of ['Home', 'End', 'PageUp', 'PageDown']) {
+      const p = parseAccelerator(`Alt+Shift+CmdOrCtrl+${k}`, 'darwin')
+      expect(p?.code).toBe(k)
+      expect(matchesAccelerator({ type: 'keyDown', code: k, key: k, meta: true, control: false, alt: true, shift: true } as never, p!)).toBe(true)
+    }
+  })
+})

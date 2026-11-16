@@ -25,6 +25,7 @@ test.beforeAll(async () => {
     const w = (globalThis as any).__lumen.focused()
     const b = w.win.getContentBounds()
     w.testCursor = { x: Math.round(b.width / 2), y: Math.round(b.height / 2) }
+    w.edges.pointer(w.testCursor) // apply now: a prime from real mouse events before the pin must not linger
   })
   await app.evaluate(({ app }) => app.focus({ steal: true }))
   await app.evaluate(() => (globalThis as any).__lumen.focused().win.focus())

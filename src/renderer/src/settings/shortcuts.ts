@@ -41,6 +41,10 @@ const CODE_TO_KEY: Record<string, string> = {
   ArrowDown: 'Down',
   ArrowLeft: 'Left',
   ArrowRight: 'Right',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
 }
 
 const MODIFIER_CODES = /^(Meta|Control|Alt|Shift)(Left|Right)$/
@@ -88,6 +92,10 @@ const MAC_KEYS: Record<string, string> = {
   Delete: '⌦',
   Tab: '⇥',
   Space: 'Space',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PgUp',
+  PageDown: 'PgDn',
 }
 
 /** Display parts: ["⌥", "⌘", "S"] on mac; ["Alt", "Ctrl", "S"] elsewhere. */

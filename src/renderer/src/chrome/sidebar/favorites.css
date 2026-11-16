@@ -1,6 +1,42 @@
 /* ── URL pill: slim rounded pill with the domain, between the top bar and Favorites ── */
 .sb-pill-wrap {
+  position: relative;
   padding: 0 var(--sidebar-pad) var(--space-2);
+}
+/* Room for the Translate / ⋯ buttons at the end, mirrored at the start so the domain stays centred. */
+.sb-pill.has-tools {
+  padding: 0 calc(var(--space-6) * 2 + var(--space-2));
+}
+.sb-pill-tools {
+  position: absolute;
+  top: 0;
+  right: calc(var(--sidebar-pad) + var(--space-1));
+  height: var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+}
+.sb-pill-tool {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.sb-pill-tool:hover {
+  background: var(--hairline);
+  color: var(--text);
+}
+.sb-pill-tool.is-on {
+  color: var(--accent-text);
+}
+.sb-pill-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .sb-pill {
   width: 100%;

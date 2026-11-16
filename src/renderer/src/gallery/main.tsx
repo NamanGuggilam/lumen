@@ -14,6 +14,7 @@ import { EdgeSection } from './sections/EdgeSection'
 import { OnboardingSection } from './sections/OnboardingSection'
 import { PaletteSection } from './sections/PaletteSection'
 import { PanelSection } from './sections/PanelSection'
+import { PageToolsSection } from './sections/PageToolsSection'
 import { PeekSection } from './sections/PeekSection'
 import { PermissionSection } from './sections/PermissionSection'
 import { PasswordsSection } from './sections/PasswordsSection'
@@ -186,6 +187,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
 
       <Section title="Site info (ad blocking)">
         <SiteInfoSection />
+      </Section>
+
+      <Section title="Page tools (⋯ by the address): page · translated + zoomed + muted · Web Store page · new tab">
+        <PageToolsSection />
       </Section>
 
       <Section title="Extensions (header, popover, popup, permission, Settings)">

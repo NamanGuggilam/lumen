@@ -279,6 +279,9 @@ export function SidebarSection() {
             <UrlPillView info={{ domain: 'howtogeek.com', secure: true }} />
             <UrlPillView info={{ domain: 'example.com', secure: false }} />
             <UrlPillView info={null} />
+            <UrlPillView info={{ domain: 'lemonde.fr', secure: true }} translate={{ state: 'offer', from: 'fr' }} onTools={() => {}} onTranslate={() => {}} />
+            <UrlPillView info={{ domain: 'lemonde.fr', secure: true }} translate={{ state: 'translated' }} onTools={() => {}} onTranslate={() => {}} />
+            <UrlPillView info={{ domain: 'arxiv.org', secure: true }} onTools={() => {}} />
           </div>
         </div>
       </Group>

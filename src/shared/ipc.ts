@@ -31,7 +31,7 @@ export interface MenuSpec {
   separator?: boolean
 }
 
-export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'find' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
+export type OverlayKind = 'url' | 'sidebar' | 'toast' | 'autofill' | 'find' | 'pageTools' | 'dropzones' | 'palette' | 'peek' | 'permission' | 'siteinfo' | 'extensions' | 'extensionPopup' | 'extensionPermission'
 
 export interface OverlayShowPayload {
   kind: OverlayKind
@@ -188,6 +188,10 @@ export interface InvokeMap {
   'extensions:activate': [{ id: string; anchor: Rect }, void]
   /** Open the extensions popover (sidebar header icon). */
   'extensions:openMenu': [{ anchor: Rect }, void]
+  /** The ⋯ by the address: the page tools card under it. */
+  'pagetools:open': [{ anchor: Rect }, void]
+  /** The active page's zoom (percent) for the card. */
+  'pagetools:zoom': [void, number]
   'extensions:respondPermission': [{ requestId: string; allow: boolean }, void]
   'profiles:list': [void, Profile[]]
   // ── Profiles management (Phase 7, Arc-style) ──
@@ -446,6 +450,8 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'extensions:checkUpdates',
   'extensions:activate',
   'extensions:openMenu',
+  'pagetools:open',
+  'pagetools:zoom',
   'extensions:respondPermission',
   'profiles:list',
   'profiles:create',

@@ -37,6 +37,8 @@ import { recoverOnCrash } from './net/uiRecovery'
 import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { buildPageMenu, type PageMenuAction, type PageMenuParams } from './pageMenu'
+import { isTranslatedUrl, originalUrl, translatedUrl } from '../shared/translate'
+import { systemLanguages } from './compat/languages'
 import { closeMs, motionScale, openMs, reducedMotion } from '../shared/motion'
 import type { PaletteAction } from '../shared/palette'
 import { SPACE_PALETTE } from '../shared/model'
@@ -441,6 +443,11 @@ export class BrowserWindowController {
         // again instead of leaving the edge "revealed" with nothing drawn.
         this.overlayHost.close({ refocus: false })
         if (this.edges.view(this.tabsSide).visible && this.edges.view(this.tabsSide).floating) this.openOverlay('sidebar')
+      } else if (this.overlayHost.kind === 'find') {
+        // ⌘F pressed before the overlay page finished loading (just after launch, or a crash reload): show the bar
+        // again (it closed the bar before, so ⌘F seemed to do nothing).
+        this.overlayHost.close({ refocus: false })
+        this.openFind()
       } else if (this.overlayHost.isOpen) this.closeOverlay()
     })
 
@@ -510,6 +517,9 @@ export class BrowserWindowController {
           if (this.win.isDestroyed()) return null
           // Test seam (LUMEN_TEST only): e2e tests can't move the OS cursor.
           if (this.testCursor !== undefined) return this.testCursor
+          // Under LUMEN_TEST the owner's real mouse (resting wherever while the suite runs) is ignored, so it can't
+          // prime or reveal an edge mid-test. Specs that drive real pointer input opt in with LUMEN_TEST_REAL_CURSOR.
+          if (process.env.LUMEN_TEST && !process.env.LUMEN_TEST_REAL_CURSOR) return null
           const p = screen.getCursorScreenPoint()
           const b = this.win.getContentBounds()
           const x = p.x - b.x
@@ -727,7 +737,7 @@ export class BrowserWindowController {
       }
       // A passing popover (link preview, site info, extensions menu, drop zones) gives way to the sidebar; the
       // palette / address bar (you're typing) and permission prompts (answer first) keep it.
-      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'dropzones' || k === 'autofill' || k === 'find') {
+      else if (k === null || k === 'toast' || k === 'peek' || k === 'siteinfo' || k === 'extensions' || k === 'pageTools' || k === 'dropzones' || k === 'autofill' || k === 'find') {
         this.revealingSidebar = true
         try {
           if (k !== null && k !== 'toast') this.closeOverlay({ animate: false })
@@ -2173,7 +2183,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       if (style === 'glass' && performance.now() - this.primeSnapshotAt > 2000) setTimeout(() => this.primeSnapshot(), openMs(this.core.settings) + 40)
       return
     }
-    if (style === 'glass' && kind !== 'peek' && kind !== 'extensions' && kind !== 'extensionPopup' && kind !== 'extensionPermission' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
+    if (style === 'glass' && kind !== 'peek' && kind !== 'extensions' && kind !== 'pageTools' && kind !== 'extensionPopup' && kind !== 'extensionPermission' && live && !showsCard(live.runtime)) void this.sendSnapshot(live, seq, contentRect, capture)
   }
 
   /** Animated overlay exit in progress (floating sidebar): hidden only after the renderer's transitionend. */
@@ -2580,6 +2590,10 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return void this.sendPageToClaude()
       case 'notes.new':
         return this.newMyNote()
+      case 'page.translate':
+        return this.translateActive()
+      case 'page.tools':
+        return this.openPageTools()
       case 'find.open':
         return this.openFind()
       case 'find.next':
@@ -2795,6 +2809,41 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     if (this.overlayHost.kind !== 'sidebar') return anchor
     const b = this.overlay.getBounds()
     return { ...anchor, x: anchor.x + b.x, y: anchor.y + b.y }
+  }
+
+  /**
+   * The ⋯ by the address (or ⌥⌘P): the page tools card under it. From the keyboard with no button on screen, it
+   * sits at the page's top-left corner.
+   */
+  openPageTools(anchor?: Rect): void {
+    if (this.overlayHost.kind === 'pageTools') return this.closeOverlay()
+    const c = this.contentRect
+    const at = anchor ? this.anchorToWindow(anchor) : { x: c.x + 8, y: c.y, width: 0, height: 0 }
+    closeExtensionPopup(this.win.id)
+    this.openOverlay('pageTools')
+    this.send(this.overlay, 'extensions:popupFrame', at) // the anchor for anchored cards
+  }
+
+  /** The active page's zoom as a percentage (page tools card). */
+  zoomPercent(): number {
+    const wc = this.activeLive()?.wc
+    return wc && !wc.isDestroyed() ? Math.round(wc.getZoomFactor() * 100) : 100
+  }
+
+  /**
+   * Translate the page into your first macOS language through Google Translate's web view, or back to the original
+   * when it is already translated. Pages Google can't fetch (local, private network) get a short explanation.
+   */
+  translateActive(): void {
+    const t = this.activeTab()
+    if (!t) return
+    if (isTranslatedUrl(t.url)) return this.navigate(originalUrl(t.url), { tabId: t.id })
+    const target = translatedUrl(t.url, systemLanguages()[0] ?? 'en')
+    if (!target) {
+      this.core.pushToast({ id: 'translate', kind: 'info', text: "This page can't be translated: Google Translate only reaches public web pages", archivedIds: [] })
+      return
+    }
+    this.navigate(target, { tabId: t.id })
   }
 
   /** The sidebar header icon: a popover under it listing this profile's extensions. */

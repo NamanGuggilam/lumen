@@ -1,3 +1,4 @@
+import type { CommandId } from '../../../../shared/commands'
 import type { MenuSpec } from '../../../../shared/ipc'
 import type { ArchivedTab, ID, Space } from '../../../../shared/model'
 import type { Profile } from '../../../../shared/profiles'
@@ -65,6 +66,10 @@ export interface SidebarActions {
   resetFavorite(id: ID): Maybe<void>
   /** URL pill: open the ⌘L address bar for the current tab. */
   openUrlBar(): Maybe<void>
+  /** Any menu command (the address pill's Translate button). */
+  runCommand?(id: CommandId): Maybe<void>
+  /** The ⋯ by the address: the page tools card under it. */
+  openPageTools?(anchor: { x: number; y: number; width: number; height: number }): Maybe<void>
   /** Move to the Locked grid (end). */
   lockTab(id: ID): Maybe<void>
   unlockTab(id: ID): Maybe<void>

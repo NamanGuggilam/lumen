@@ -11,7 +11,7 @@ const page = `data:text/html,${encodeURIComponent('<title>Page</title><body>page
 test.beforeAll(async () => {
   app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, LUMEN_TEST: '1', LUMEN_USER_DATA: mkdtempSync(join(tmpdir(), 'lumen-edge-')), LUMEN_START_URL: page },
+    env: { ...process.env, LUMEN_TEST: '1', LUMEN_TEST_REAL_CURSOR: '1', LUMEN_USER_DATA: mkdtempSync(join(tmpdir(), 'lumen-edge-')), LUMEN_START_URL: page },
   })
   await expect.poll(() => ev<string>('w => w.activeTab()?.title ?? ""'), { timeout: 20_000 }).toBe('Page')
   // Chromium synthesizes mouse events at the physical cursor when views change under it: park the
