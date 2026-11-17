@@ -47,7 +47,9 @@ export function buildMenu(bindings: Record<CommandId, string>, dispatch: (id: Co
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
-        { role: 'pasteAndMatchStyle' },
+        // Paste as plain text: ⇧⌘V as in Chrome/Vivaldi (Electron only binds ⌥⇧⌘V); the hidden item keeps ⌥⇧⌘V working.
+        { role: 'pasteAndMatchStyle', accelerator: 'Shift+CmdOrCtrl+V' },
+        { role: 'pasteAndMatchStyle', accelerator: 'Alt+Shift+CmdOrCtrl+V', visible: false, acceleratorWorksWhenHidden: true },
         { role: 'delete' },
         { role: 'selectAll' },
         { type: 'separator' },

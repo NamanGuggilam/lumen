@@ -1,5 +1,9 @@
 # Changelog
 
+## ⇧⌘V pastes as plain text (2026-11-16)
+
+- ⇧⌘V now pastes without formatting, as in Chrome and Vivaldi (Electron only bound Paste and Match Style to ⌥⇧⌘V, so ⇧⌘V did nothing). ⌥⇧⌘V still works (hidden Edit menu item). `pastePlain.spec.ts` checks the menu wiring; tests never touch the real clipboard.
+
 ## Page tools no longer closes the floating sidebar; floating sidebar holds work (2026-11-16)
 
 - Opening ⋯ from the floating (auto-hide) sidebar replaced the sidebar with the card (one overlay at a time), so the sidebar vanished and the card floated alone. The card now opens inside the sidebar's own overlay: the overlay widens to the window while the card is open (the sidebar card stays exactly in place), and the card holds the sidebar open; Esc / click-away closes the card and the sidebar hides normally afterwards. `pagetools:inline` event, `pagetools:close`; docked sidebar unchanged.
