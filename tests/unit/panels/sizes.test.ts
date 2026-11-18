@@ -66,6 +66,7 @@ describe('PanelHost sizes', () => {
         setBounds: vi.fn(),
         setVisible: vi.fn(),
         loadURL: vi.fn(),
+        reload: vi.fn(),
         getURL: () => `${def.url}now-playing`,
         getTitle: () => '',
         target: { url: () => def.url, sendControl: vi.fn(), sendKey: vi.fn() },

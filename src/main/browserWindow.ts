@@ -2555,9 +2555,13 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       case 'nav.forward':
         return live?.forward()
       case 'nav.reload':
-        return this.reload()
-      case 'nav.hardReload':
-        return this.reload(undefined, true)
+      case 'nav.hardReload': {
+        // A focused right-panel page (Spotify, Notes site…) reloads itself, not the tab beside it.
+        const focused = webContents.getFocusedWebContents()
+        const panelId = focused ? this.panels.panelIdForWebContents(focused.id) : null
+        if (panelId && this.panels.reload(panelId, id === 'nav.hardReload')) return
+        return this.reload(undefined, id === 'nav.hardReload')
+      }
       case 'sidebar.toggle':
         return this.edges.toggle(this.tabsSide)
       case 'rightPanel.toggle':

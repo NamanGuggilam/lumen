@@ -227,6 +227,7 @@ export interface PanelInvokeMap {
   'panel:myNoteSave': [{ id: string; text: string }, void]
   'panel:myNoteDelete': [{ id: string }, void]
   'panel:myNotesQuery': [{ query: string }, void]
+  'panel:reload': [{ id: ID }, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -264,6 +265,7 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:myNoteSave': z.object({ id, text: z.string().max(NOTE_MAX_CHARS) }),
   'panel:myNoteDelete': z.object({ id }),
   'panel:myNotesQuery': z.object({ query: z.string().max(200) }),
+  'panel:reload': z.object({ id }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

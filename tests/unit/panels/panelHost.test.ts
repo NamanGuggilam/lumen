@@ -9,7 +9,7 @@ type Svc = 'spotify' | 'youtube-music' | 'apple-music' | 'soundcloud' | 'custom'
 function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[]; custom?: string } = {}) {
   let stored: PanelDef[] | null = opts.stored ?? null
   const settings: { musicServices: Svc[]; musicCustomUrl: string } = { musicServices: opts.services ?? [opts.preset ?? 'spotify'], musicCustomUrl: opts.custom ?? '' }
-  const views: Array<PanelViewHandle & { cb: PanelViewCallbacks; visible: boolean; destroyed: boolean; loaded: string[] }> = []
+  const views: Array<PanelViewHandle & { cb: PanelViewCallbacks; visible: boolean; destroyed: boolean; loaded: string[]; reloads: boolean[] }> = []
   const states: PanelUiState[] = []
   const frame = {
     view: {} as never,
@@ -38,6 +38,10 @@ function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[
         },
         loadURL(u: string) {
           v.loaded.push(u)
+        },
+        reloads: [] as boolean[],
+        reload(hard?: boolean) {
+          v.reloads.push(!!hard)
         },
         getURL: () => def.url,
         getTitle: () => '',
@@ -343,5 +347,21 @@ describe('PanelHost', () => {
     expect(last.find((i) => i.label === 'Move down')!.enabled).toBe(false)
     last.find((i) => i.label === 'Rename')!.run!()
     expect(host.uiState().form).toEqual({ kind: 'rename', id: a })
+  })
+
+  it('reload: the active page by default, a given panel via the menu or IPC; nothing before the page exists', () => {
+    const { host, views } = setup()
+    const music = host.list()[0]!.id
+    expect(host.contextMenu(music).some((i) => i.label === 'Reload')).toBe(false) // no page yet
+    expect(host.reload()).toBe(false)
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(host.reload()).toBe(true)
+    expect(views[0]!.reloads).toEqual([false])
+    host.reload(music, true)
+    expect(views[0]!.reloads).toEqual([false, true])
+    host.contextMenu(music).find((i) => i.label === 'Reload')!.run!()
+    host.handleInvoke('panel:reload', { id: music })
+    expect(views[0]!.reloads).toEqual([false, true, false, false])
+    expect(host.reload('nope')).toBe(false)
   })
 })

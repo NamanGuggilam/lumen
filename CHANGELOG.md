@@ -1,5 +1,9 @@
 # Changelog
 
+## Right-panel sites reload (2026-11-18)
+
+- Each right-panel site (Spotify, YouTube Music, a site you added, Claude) can be reloaded: a reload button in the panel strip (beside Expand), "Reload" at the top of a site's right-click menu, and ⌘R / ⇧⌘R while the panel page has focus (the tab beside it is left alone). Notes and Read Later have no page and no button. `PanelHost.reload`, `PanelViewHandle.reload`, IPC `panel:reload`. Tests: `panelHost.test.ts` (reload), `panelReload.spec.ts` (button, menu, focused ⌘R).
+
 ## ⇧⌘V pastes as plain text (2026-11-16)
 
 - ⇧⌘V now pastes without formatting, as in Chrome and Vivaldi (Electron only bound Paste and Match Style to ⌥⇧⌘V, so ⇧⌘V did nothing). ⌥⇧⌘V still works (hidden Edit menu item). `pastePlain.spec.ts` checks the menu wiring; tests never touch the real clipboard.

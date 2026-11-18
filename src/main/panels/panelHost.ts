@@ -40,6 +40,8 @@ export interface PanelViewHandle {
   setVisible(v: boolean): void
   setBorderRadius?(r: number): void
   loadURL(url: string): void
+  /** Reload the page (`hard`: bypass the cache). */
+  reload(hard?: boolean): void
   getURL(): string
   /** Page title as the view currently reports it. */
   getTitle(): string
@@ -418,6 +420,14 @@ export class PanelHost {
     return this.defs.find((d) => d.id === id)?.title ?? ''
   }
 
+  /** Reload a panel's page (the active one by default). Panels without a page (Notes, Read Later) ignore it. */
+  reload(id: ID | null = this.active, hard = false): boolean {
+    const v = id ? this.views.get(id) : undefined
+    if (!v) return false
+    v.reload(hard)
+    return true
+  }
+
   control(id: ID, action: MediaAction): void {
     const v = this.views.get(id)
     if (v) controlMedia(v.target, action, this.platform)
@@ -528,6 +538,8 @@ export class PanelHost {
         return this.pill((p as { action: PillAction }).action)
       case 'panel:setSize':
         return this.setSize((p as { size: PanelSize }).size)
+      case 'panel:reload':
+        return void this.reload((p as { id: ID }).id)
       case 'panel:readLaterOpen':
         return this.o.onReadLaterOpen?.((p as { id: ID }).id)
       case 'panel:readLaterRemove':
@@ -564,8 +576,10 @@ export class PanelHost {
     const i = this.defs.findIndex((d) => d.id === id)
     if (i < 0) return []
     const def = this.defs[i]!
-    if (def.builtin) return [{ label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) }]
+    const reload: PanelMenuItem[] = this.views.has(id) ? [{ label: 'Reload', run: () => void this.reload(id) }] : []
+    if (def.builtin) return [...reload, { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) }]
     return [
+      ...reload,
       { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) },
       { label: '', separator: true },
       { label: 'Rename', run: () => this.openForm({ kind: 'rename', id }) },

@@ -7,7 +7,7 @@ import { PanelStrip } from './Strip'
 import { ReadLaterList } from './ReadLater'
 import { NotesPanel } from './Notes'
 import { CLAUDE_PANEL_ID } from '../../../shared/notes'
-import { IconSendPage } from './icons'
+import { IconReload, IconSendPage } from './icons'
 
 const bridge = () => window.browserAPI as unknown as PanelBridge
 
@@ -48,6 +48,7 @@ export function PanelApp() {
     })
   }
 
+  const active = state.panels.find((d) => d.id === state.activeId)
   return (
     <PanelStrip
       panels={state.panels}
@@ -67,17 +68,30 @@ export function PanelApp() {
       size={state.activeSize}
       onSetSize={(size) => void api.invoke('panel:setSize', { size })}
       actions={
-        state.activeId === CLAUDE_PANEL_ID ? (
-          <button
-            className="icon-btn"
-            title={`Ask about this page  ${api.platform === 'darwin' ? '⇧⌘K' : 'Ctrl+Shift+K'}`}
-            aria-label="Ask Claude about this page"
-            data-testid="claude-send-page"
-            onClick={() => void api.invoke('panel:claudeSendPage')}
-          >
-            <IconSendPage />
-          </button>
-        ) : null
+        <>
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+            <button
+              className="icon-btn"
+              title={`Reload ${active.title}  ${api.platform === 'darwin' ? '⌘R' : 'Ctrl+R'}`}
+              aria-label={`Reload ${active.title}`}
+              data-testid="panel-reload"
+              onClick={() => void api.invoke('panel:reload', { id: active.id })}
+            >
+              <IconReload />
+            </button>
+          )}
+          {state.activeId === CLAUDE_PANEL_ID && (
+            <button
+              className="icon-btn"
+              title={`Ask about this page  ${api.platform === 'darwin' ? '⇧⌘K' : 'Ctrl+Shift+K'}`}
+              aria-label="Ask Claude about this page"
+              data-testid="claude-send-page"
+              onClick={() => void api.invoke('panel:claudeSendPage')}
+            >
+              <IconSendPage />
+            </button>
+          )}
+        </>
       }
       body={
         state.panels.find((d) => d.id === state.activeId)?.kind === 'notes' && state.notes ? (

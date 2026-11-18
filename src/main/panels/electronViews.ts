@@ -70,6 +70,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
         setVisible: (v) => view.setVisible(v),
         setBorderRadius: (r) => view.setBorderRadius(r),
         loadURL: (url) => void wc.loadURL(url).catch(() => {}),
+        reload: (hard) => (hard ? wc.reloadIgnoringCache() : wc.reload()),
         getURL: () => wc.getURL(),
         getTitle: () => wc.getTitle(),
         target: webContentsTarget(wc),
