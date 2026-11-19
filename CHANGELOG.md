@@ -1,5 +1,9 @@
 # Changelog
 
+## Right panel opens when the window stops short of the screen edge (2026-11-18)
+
+- The right panel never opened by hover: the window's right edge sat 28px short of the screen edge, and a cursor past the window only counted as "at the edge" within 24px, so the mouse resting against the screen edge was ignored (edge trace: `cursor: null`). Now a gap of up to 64px between the window and the display edge counts entirely as the edge (both sides); wider gaps keep the 24px overshoot. `edgeCursor` / `EDGE_SCREEN_GAP_MAX_PX` in `src/shared/layout.ts`; `edgeCursor.test.ts`.
+
 ## Right-panel sites reload (2026-11-18)
 
 - Each right-panel site (Spotify, YouTube Music, a site you added, Claude) can be reloaded: a reload button in the panel strip (beside Expand), "Reload" at the top of a site's right-click menu, and ⌘R / ⇧⌘R while the panel page has focus (the tab beside it is left alone). Notes and Read Later have no page and no button. `PanelHost.reload`, `PanelViewHandle.reload`, IPC `panel:reload`. Tests: `panelHost.test.ts` (reload), `panelReload.spec.ts` (button, menu, focused ⌘R).

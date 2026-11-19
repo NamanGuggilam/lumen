@@ -70,7 +70,7 @@ import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/exte
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
-import { EDGE_OVERSHOOT_PX, SPACE_RAIL_PX } from '../shared/layout'
+import { SPACE_RAIL_PX, edgeCursor } from '../shared/layout'
 import { favoriteAway, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
@@ -522,14 +522,10 @@ export class BrowserWindowController {
           if (process.env.LUMEN_TEST && !process.env.LUMEN_TEST_REAL_CURSOR) return null
           const p = screen.getCursorScreenPoint()
           const b = this.win.getContentBounds()
-          const x = p.x - b.x
-          const y = p.y - b.y
-          if (y < 0 || y > b.height) return null
-          // Just past the window's left/right edge (the window doesn't touch the screen edge, so a flick overshoots it):
-          // that is still "at the edge" of the window, not elsewhere.
-          if (x < 0) return x >= -EDGE_OVERSHOOT_PX ? { x: 0, y } : null
-          if (x > b.width) return x <= b.width + EDGE_OVERSHOOT_PX ? { x: b.width, y } : null
-          return { x, y }
+          // Just past the window's left/right edge (the window doesn't touch the screen edge, so a flick overshoots
+          // it, or the cursor rests against the screen edge in a narrow gap): still "at the edge" of the window.
+          const d = screen.getDisplayMatching(b).bounds
+          return edgeCursor(p.x - b.x, p.y - b.y, b.width, b.height, b.x - d.x, d.x + d.width - (b.x + b.width))
         },
         contentSize: () => {
           const b = this.win.getContentBounds()
