@@ -302,6 +302,7 @@ export class BrowserWindowController {
           this.panels.setSize(smallerPanelSize(size))
         })
       },
+      trace: (e) => this.edgeTrace?.(e),
       partition: () => this.core.profiles.panelsPartition(), // Personal's session
       mediaPreload: join(__dirname, '../preload/media.js'),
       framePreload: join(__dirname, '../preload/index.js'),

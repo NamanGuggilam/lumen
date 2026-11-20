@@ -2,6 +2,8 @@ import type { Rect } from '../../shared/ipc'
 import { Menu, WebContentsView, type BrowserWindow } from 'electron'
 import { webContentsTarget } from '../media/webContentsTarget'
 import { getSession } from '../sessions'
+import { RecoveryLimiter } from '../net/rateLimit'
+import { recoverOnCrash } from '../net/uiRecovery'
 import type { FrameHandle, PanelMenuItem, PanelViewCallbacks, PanelViewHandle } from './panelHost'
 import type { PanelDef } from '../../shared/model'
 import type { PanelUiState } from '../../shared/panels'
@@ -19,7 +21,15 @@ export interface ElectronViewDeps {
   getWindow(): BrowserWindow | null
   /** Every view created (panel pages and the frame): lets the window track the pointer over them. */
   onView?(view: WebContentsView): void
+  /** Opt-in diagnostics (LUMEN_EDGE_TRACE): panel page created / crashed / failed to load / hung. */
+  trace?(entry: Record<string, unknown>): void
 }
+
+/** A failed panel page load is retried this many times a minute, after this delay. */
+const LOAD_RETRIES = 3
+const LOAD_RETRY_WINDOW_MS = 60_000
+const LOAD_RETRY_DELAY_MS = 1500
+const ERR_ABORTED = -3
 
 /** Real WebContentsView factories for PanelHost. Not unit-tested (needs a window); see tests/e2e/panels.spec.ts. */
 /** setBounds that skips identical non-animated targets, so routine re-layouts never cancel a slide. */
@@ -57,6 +67,22 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       wc.on('page-title-updated', (_e, title) => cb.onTitle(title))
       wc.on('page-favicon-updated', (_e, icons) => {
         if (icons[0]) cb.onFavicon(icons[0])
+      })
+      // A panel page must not stay dead or blank: reload it when its renderer dies, retry a failed load.
+      d.trace?.({ ev: 'panel-create', id: def.id })
+      // loadURL, not reload(): a renderer that died before its first commit has nothing to reload.
+      recoverOnCrash(wc, `panel ${def.id}`, () => void wc.loadURL(wc.getURL() || def.url).catch(() => {}))
+      wc.on('render-process-gone', (_e, details) => d.trace?.({ ev: 'panel-crash', id: def.id, reason: details.reason }))
+      wc.on('unresponsive', () => d.trace?.({ ev: 'panel-hung', id: def.id }))
+      const retries = new RecoveryLimiter(LOAD_RETRIES, LOAD_RETRY_WINDOW_MS)
+      wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+        if (!isMainFrame || code === ERR_ABORTED) return
+        const retry = retries.tryAcquire()
+        d.trace?.({ ev: 'panel-fail-load', id: def.id, code, desc, retry })
+        if (!retry) return
+        setTimeout(() => {
+          if (!wc.isDestroyed()) void wc.loadURL(url || def.url).catch(() => {})
+        }, LOAD_RETRY_DELAY_MS)
       })
       // Sign-in popups and target=_blank links stay inside the panel.
       wc.setWindowOpenHandler(({ url }) => {

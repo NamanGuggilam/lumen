@@ -1,5 +1,9 @@
 # Changelog
 
+## Right-panel sites recover from crashes and failed loads (2026-11-20)
+
+- A right-panel site (Spotify, Claude, an added site) whose renderer died, or whose page failed to load, stayed blank until Lumen restarted: panel pages had no crash recovery and load errors were swallowed. Now a dead page is loaded again (rate-limited, like the chrome and the panel strip) and a failed main-frame load is retried (3 a minute, 1.5 s apart). With `LUMEN_EDGE_TRACE=1` the trace records `panel-create`, `panel-crash`, `panel-hung` and `panel-fail-load`. `src/main/panels/electronViews.ts`; `panelRecover.spec.ts` (local server only).
+
 ## Right panel opens when the window stops short of the screen edge (2026-11-18)
 
 - The right panel never opened by hover: the window's right edge sat 28px short of the screen edge, and a cursor past the window only counted as "at the edge" within 24px, so the mouse resting against the screen edge was ignored (edge trace: `cursor: null`). Now a gap of up to 64px between the window and the display edge counts entirely as the edge (both sides); wider gaps keep the 24px overshoot. `edgeCursor` / `EDGE_SCREEN_GAP_MAX_PX` in `src/shared/layout.ts`; `edgeCursor.test.ts`.
