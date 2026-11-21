@@ -287,19 +287,6 @@ test('remove via the menu; a dragged-in tab becomes a favorite at the drop slot'
   expect((await favorites())[0]!.tabId).toBe(t) // dropped on the left half of the first tile
 })
 
-test('favorites are never auto-archived, even long unfocused', async () => {
-  const favs = (await favorites()).filter((f) => f.tabId)
-  expect(favs.length).toBeGreaterThan(0)
-  const ids = favs.map((f) => f.tabId!)
-  const archived = await ev<string[]>(`(w, core) => {
-    core.model.applyLastFocused(core.model.tabs.map((t) => ({ id: t.id, lastFocusedAt: 1 })))
-    return core.runArchive([core.model.activeTabId].filter(Boolean), [])
-  }`)
-  for (const id of ids) expect(archived).not.toContain(id)
-  for (const id of ids) expect(await tabInfo(id)).not.toBeNull()
-  expect(archived.length).toBeGreaterThan(0) // ordinary stale tabs did archive: the sweep ran
-})
-
 test('URL pill: domain with a warning (http) or lock (https); click opens the address bar; setting hides it', async () => {
   await invoke('space:activate', { spaceId: personal })
   const tab = await mkTab('Pill page', '/pill', { activate: true })

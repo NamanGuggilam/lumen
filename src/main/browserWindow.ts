@@ -47,7 +47,6 @@ import type { AppCore } from './core'
 import { EdgeController } from './edge/edgeController'
 import { NAV_SWIPE, type NavSwipeMsg } from '../shared/navSwipe'
 import { addPane, edgeDropTarget, gridRows, placePanes, removePane, resize as resizeSplit, resizeRows, sanitize, swap as swapSplit, EDGE_FRACTION, MAX_PANES } from './split/layout'
-import { selectTabsToSuspend } from './views/suspend'
 import { notifyTabsSynced } from './extensions/tabHook'
 import { controlMedia } from './media/nextTrack'
 import { NowPlayingHub } from './media/nowPlayingHub'
@@ -143,13 +142,11 @@ export class BrowserWindowController {
   })
   private readonly runtime = new Map<ID, TabRuntime>()
   private readonly livePartition = new Map<ID, string>()
-  private readonly lastShownAt = new Map<ID, number>()
   /** Tabs whose next committed navigation came from typing (frecency bonus). */
   private readonly typedNav = new Set<ID>()
   private shownTabId: ID | null = null
   private broadcastQueued = false
   private readonly unsubs: (() => void)[] = []
-  private discardTimer: NodeJS.Timeout
   readonly edges: EdgeController
   readonly panels: PanelHost
   /** Media Session state from tabs and panels (metadata + playback state only). */
@@ -507,7 +504,6 @@ export class BrowserWindowController {
       }),
     )
 
-    this.discardTimer = setInterval(() => this.discardIdle(), 60_000)
     // ── edge reveal (auto-hide / pinned) for both window edges ──
     const session = core.session
     this.edges = new EdgeController({
@@ -637,7 +633,6 @@ export class BrowserWindowController {
       unregisterPopupWindow(winId)
       for (const p of this.extPrompts) this.denyExtensionPrompt(p.requestId)
       this.extPrompts = []
-      clearInterval(this.discardTimer)
     this.cancelPanelStep()
     if (this.panelHideTimer) clearInterval(this.panelHideTimer)
     this.panelHideTimer = null
@@ -1160,7 +1155,6 @@ export class BrowserWindowController {
         this.runtime.set(id, { ...IDLE_RUNTIME, live: true })
         this.views.ensureLive(tab, partition)
       }
-      this.lastShownAt.set(id, Date.now())
     }
     const changed = (active?.id ?? null) !== this.shownTabId
     this.shownTabId = active?.id ?? null
@@ -1491,33 +1485,6 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     if (!this.core.model.getTab(id)) this.views.forget(id)
     this.runtime.delete(id)
     this.livePartition.delete(id)
-    this.lastShownAt.delete(id)
-  }
-
-  /**
-   * Suspend background tabs not shown for `tabs.discardAfterMin` minutes, remembering their
-   * scroll position. Never: shown panes, locked tabs, audible tabs (panels live outside ViewManager).
-   */
-  private async discardIdle(): Promise<void> {
-    const ids = selectTabsToSuspend({
-      liveIds: this.views.liveIds(),
-      shownIds: this.shownPaneIds(),
-      lastShownAt: this.lastShownAt,
-      now: Date.now(),
-      afterMin: this.core.settings.tabs.discardAfterMin,
-      exempt: {
-        locked: new Set(this.core.model.tabs.filter((t) => t.pinned).map((t) => t.id)),
-        audible: new Set([...this.audibleTabIds(), ...this.pipTabs]),
-        panelIds: new Set(),
-      },
-    })
-    for (const id of ids) {
-      await this.views.discard(id, { saveScroll: true })
-      this.runtime.delete(id)
-      this.livePartition.delete(id)
-      this.lastShownAt.delete(id)
-    }
-    if (ids.length) this.broadcastState()
   }
 
   // ── split view ─────────────────────────────────────────────────────────────

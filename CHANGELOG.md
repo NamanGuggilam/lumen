@@ -1,5 +1,11 @@
 # Changelog
 
+## Auto-archive and idle tab sleep removed (2026-11-21)
+
+- Owner's request: tabs are never taken away or unloaded by a timer. Removed the auto-archiver (12 h idle sweep, the launch-time pass, the "N tabs archived" timer toast path) and the idle discard sweep that put background tabs to sleep after 30 min. Settings removed: `tabs.discardAfterMin`, `archive.enabled`, `archive.afterHours`, `archive.exemptAudible`, `archive.countClosedTime` (old saved values are ignored on load). Deleted `src/main/views/suspend.ts`, `selectTabsToArchive`, `adjustForClosedTime`, `AppCore.runArchive` / `archiveOnLaunch`, `CoreOptions.liveInfo`.
+- Kept: the Archive itself (tabs closed with Done, ⌘⇧T restore, ⌘T search) and `archive.keepDays`. Tabs not yet opened since launch still load on first visit (lazy restore), and Done on a Favorite still unloads it; both are user-driven.
+- Tests: `settings.test.ts` (old settings still load), `settings-audit-behavior.spec.ts` (a 100 h idle tab stays open and live), `phase2.spec.ts` (a 13 h idle tab survives a relaunch).
+
 ## Right-panel sites recover from crashes and failed loads (2026-11-20)
 
 - A right-panel site (Spotify, Claude, an added site) whose renderer died, or whose page failed to load, stayed blank until Lumen restarted: panel pages had no crash recovery and load errors were swallowed. Now a dead page is loaded again (rate-limited, like the chrome and the panel strip) and a failed main-frame load is retried (3 a minute, 1.5 s apart). With `LUMEN_EDGE_TRACE=1` the trace records `panel-create`, `panel-crash`, `panel-hung` and `panel-fail-load`. `src/main/panels/electronViews.ts`; `panelRecover.spec.ts` (local server only).

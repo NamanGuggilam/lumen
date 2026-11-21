@@ -139,7 +139,6 @@ export const SettingsSchema = z.object({
       closeBehavior: z.enum(['done', 'close']).default('done'),
       /** Where a new tab lands in the list (and in a folder): the end, like SigmaOS (owner's choice). */
       newTabPosition: z.enum(['top', 'bottom']).default('bottom'),
-      discardAfterMin: z.number().min(1).nullable().default(30),
       restoreOnLaunch: z.boolean().default(true),
       /** Two-finger swipe on a page goes back / forward (when the page itself can't scroll that way). */
       swipeNavigation: z.boolean().default(true),
@@ -149,11 +148,7 @@ export const SettingsSchema = z.object({
     .prefault({}),
   archive: z
     .object({
-      enabled: z.boolean().default(true),
-      afterHours: z.number().min(0.25).max(24 * 30).default(12),
-      exemptAudible: z.boolean().default(true),
-      /** Count wall-clock time while the browser is closed toward the archive timer. */
-      countClosedTime: z.boolean().default(true),
+      /** Tabs you close with Done stay in the Archive this long. (Idle tabs are never archived or put to sleep automatically.) */
       keepDays: z.number().min(1).nullable().default(30),
     })
     .prefault({}),

@@ -193,8 +193,6 @@ async function loadWeb(url: string) {
 }
 const archivedIds = () => ev<string[]>('(w, core) => core.db.archived.list({ limit: 10000 }).map((a) => a.id)')
 const isOpen = (id: string) => ev<boolean>(`(w, core) => !!core.model.getTab(${JSON.stringify(id)})`)
-const mkStale = (hoursAgo: number) =>
-  ev<string>(`(w, core) => { const t = core.model.createTab({ url: '${A()}/stale', activate: false }); core.model.applyLastFocused([{ id: t.id, lastFocusedAt: Date.now() - ${hoursAgo} * 3600e3 }]); return t.id }`)
 
 async function launch() {
   app = await launchLumen({ userData, startUrl: `${A()}/start` })
@@ -355,16 +353,6 @@ async function checkNewTabPosition(pos: 'top' | 'bottom') {
   expect(pos === 'top' ? order.ids[0] : order.ids[order.ids.length - 1]).toBe(order.id)
   await ev(`(w) => w.closeTab(${JSON.stringify(order.id)}, 'close')`)
 }
-/** A background tab with a live view, last shown `minAgo` minutes ago: is it suspended by the idle sweep? */
-async function discardedAfter(minAgo: number): Promise<boolean> {
-  const id = await ev<string>(`(w, core) => core.model.createTab({ url: '${A()}/idle' }).id`)
-  await expect.poll(() => ev<boolean>(`w => !!w.views.get(${JSON.stringify(id)})`)).toBe(true)
-  await ev(`(w, core) => core.model.activateTab(${JSON.stringify(webId)})`)
-  await ev(`async (w) => { w.lastShownAt.set(${JSON.stringify(id)}, Date.now() - ${minAgo} * 60000); await w.discardIdle() }`)
-  const live = await ev<boolean>(`w => w.views.liveIds().includes(${JSON.stringify(id)})`)
-  await ev(`(w) => w.closeTab(${JSON.stringify(id)}, 'close')`)
-  return !live
-}
 async function purgeKeeps(): Promise<boolean> {
   const sp = await ev<string>('(w, core) => core.model.spaces[0].id')
   const id = `old-${Math.random()}`
@@ -373,63 +361,32 @@ async function purgeKeeps(): Promise<boolean> {
   return (await archivedIds()).includes(id)
 }
 
-test('tabs.closeBehavior / newTabPosition / discardAfterMin change what the app does, live', async () => {
+test('tabs.closeBehavior / newTabPosition change what the app does, live', async () => {
   test.setTimeout(180_000)
   await ensureWebTab()
-  // baseline = defaults: Done archives, new tabs at the bottom (settings v28), 30 min idle
+  // baseline = defaults: Done archives, new tabs at the bottom (settings v28)
   await checkCloseBehavior('done')
   await checkNewTabPosition('bottom')
-  expect(await discardedAfter(10)).toBe(false)
   // change through the UI
   await setSeg('tabs.closeBehavior', 'close')
   await checkCloseBehavior('close')
   await setSeg('tabs.newTabPosition', 'top')
   await checkNewTabPosition('top')
-  await setSlider('tabs.discardAfterMin', 5)
-  expect(await get('tabs.discardAfterMin')).toBe(5)
-  expect(await discardedAfter(10)).toBe(true)
-  await setNever('tabs.discardAfterMin', true)
-  expect(await get('tabs.discardAfterMin')).toBe(null)
-  expect(await discardedAfter(600)).toBe(false)
-  await setNever('tabs.discardAfterMin', false)
-  await setSlider('tabs.discardAfterMin', 5)
-  expect(await discardedAfter(10)).toBe(true)
 })
 
-test('archive.* settings drive the archiver (enabled, afterHours, exemptAudible, countClosedTime, keepDays)', async () => {
+test('archive.keepDays drives the purge; idle tabs are never archived or put to sleep (no such settings)', async () => {
   test.setTimeout(180_000)
-  // enabled
-  await setToggle('archive.enabled', false)
-  const s1 = await mkStale(13)
-  await ev('(w, core) => core.runArchive([], [])')
-  expect(await isOpen(s1)).toBe(true)
-  await setToggle('archive.enabled', true)
-  await expect.poll(() => isOpen(s1)).toBe(false) // applies now, not at the next 5-minute sweep
-  expect(await archivedIds()).toContain(s1)
-  // afterHours
-  const s2 = await mkStale(3)
-  await ev('(w, core) => core.runArchive([], [])')
-  expect(await isOpen(s2)).toBe(true) // default 12 h
-  await setSlider('archive.afterHours', 1)
-  expect(await get('archive.afterHours')).toBe(1)
-  await expect.poll(() => isOpen(s2)).toBe(false)
-  // exemptAudible
-  const s3 = await mkStale(3)
-  await ev(`(w, core) => core.runArchive([], [${JSON.stringify(s3)}])`)
-  expect(await isOpen(s3)).toBe(true) // default: audible tabs are kept
-  await setToggle('archive.exemptAudible', false)
-  await ev('(w, core) => core.runArchive([], [])') // let the sweep clear s3 if the hook did not
-  const s3b = await mkStale(3)
-  await ev(`(w, core) => core.runArchive([], [${JSON.stringify(s3b)}])`)
-  expect(await isOpen(s3b)).toBe(false) // no longer exempt
-  // countClosedTime: archive-at-launch with a faked clock (closed for 19.5 h, tab idle 20 h)
-  const s0 = await mkStale(20)
-  await ev(`(w, core) => core.archiveOnLaunch(Date.now() - 19.5 * 3600e3, Date.now())`)
-  expect(await isOpen(s0)).toBe(false) // default: closed time counts
-  await setToggle('archive.countClosedTime', false)
-  const s4 = await mkStale(20)
-  await ev(`(w, core) => core.archiveOnLaunch(Date.now() - 19.5 * 3600e3, Date.now())`)
-  expect(await isOpen(s4)).toBe(true) // closed time no longer counts
+  for (const gone of ['tabs.discardAfterMin', 'archive.enabled', 'archive.afterHours', 'archive.exemptAudible', 'archive.countClosedTime'])
+    expect(await get(gone), gone).toBeUndefined()
+  // A tab untouched for 100 h with a live page stays open and live.
+  const idle = await ev<string>(`(w, core) => { const t = core.model.createTab({ url: '${A()}/idle' }); core.model.applyLastFocused([{ id: t.id, lastFocusedAt: Date.now() - 100 * 3600e3 }]); return t.id }`)
+  await expect.poll(() => ev<boolean>(`w => w.views.liveIds().includes(${JSON.stringify(idle)})`)).toBe(true)
+  await ev(`(w, core) => core.model.activateTab(${JSON.stringify(webId)})`)
+  await ev('(w, core) => core.heartbeat()')
+  expect(await isOpen(idle)).toBe(true)
+  expect(await ev<boolean>(`w => w.views.liveIds().includes(${JSON.stringify(idle)})`)).toBe(true)
+  expect(await archivedIds()).not.toContain(idle)
+  await ev(`(w) => w.closeTab(${JSON.stringify(idle)}, 'close')`)
   // keepDays
   expect(await purgeKeeps()).toBe(true) // default 30 days keeps a 10-day-old row
   await setSlider('archive.keepDays', 2)
@@ -437,7 +394,6 @@ test('archive.* settings drive the archiver (enabled, afterHours, exemptAudible,
   await setNever('archive.keepDays', true)
   expect(await get('archive.keepDays')).toBe(null)
   expect(await purgeKeeps()).toBe(true) // Forever
-  await ev(`(w, core) => core.runArchive([], [])`)
 })
 
 // ── search, suggestions, palette ────────────────────────────────────────────
@@ -722,8 +678,8 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
   // stored values
   const expected: Record<string, unknown> = {
     'rightPanel.mode': 'pinned', 'rightPanel.width': 1200, 'rightPanel.wideFraction': 0.7, 'rightPanel.maxFraction': 0.4,
-    'tabs.closeBehavior': 'close', 'tabs.newTabPosition': 'top', 'tabs.discardAfterMin': 5, 'tabs.restoreOnLaunch': false,
-    'archive.enabled': true, 'archive.afterHours': 1, 'archive.exemptAudible': false, 'archive.countClosedTime': false, 'archive.keepDays': null,
+    'tabs.closeBehavior': 'close', 'tabs.newTabPosition': 'top', 'tabs.restoreOnLaunch': false,
+    'archive.keepDays': null,
     'search.engine': 'custom', 'search.customTemplate': `${A()}/search?q=%s&x=1`, 'search.suggestions': false,
     'peek.fromLockedTabs': false, 'peek.modifierClick': false,
     'palette.maxPerSection': 2, 'palette.includeArchived': false,
@@ -740,14 +696,7 @@ test('relaunch: stored values and live effects persist (restore off starts fresh
   // tabs
   await checkCloseBehavior('close')
   await checkNewTabPosition('top')
-  expect(await discardedAfter(10)).toBe(true)
   // archive
-  const a1 = await mkStale(3)
-  await ev(`(w, core) => core.runArchive([], [${JSON.stringify(a1)}])`)
-  expect(await isOpen(a1)).toBe(false) // afterHours 1 and not exempt when audible
-  const a2 = await mkStale(20)
-  await ev(`(w, core) => core.archiveOnLaunch(Date.now() - 19.5 * 3600e3, Date.now())`)
-  expect(await isOpen(a2)).toBe(true) // closed time not counted
   expect(await purgeKeeps()).toBe(true) // keep forever
   // search
   expect(await resolved('black hole orbit')).toBe(`${A()}/search?q=${enc('black hole orbit')}&x=1`)

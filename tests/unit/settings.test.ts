@@ -5,7 +5,9 @@ import { DEFAULT_SETTINGS, loadSettings, mergeSettings, SETTINGS_VERSION } from 
 describe('settings schema', () => {
   it('has the agreed defaults', () => {
     expect(DEFAULT_SETTINGS.version).toBe(SETTINGS_VERSION)
-    expect(DEFAULT_SETTINGS.archive).toMatchObject({ enabled: true, afterHours: 12, countClosedTime: true, exemptAudible: true })
+    expect(DEFAULT_SETTINGS.archive).toEqual({ keepDays: 30 })
+    // Idle tabs are never archived or put to sleep: those settings are gone.
+    expect(DEFAULT_SETTINGS.tabs).not.toHaveProperty('discardAfterMin')
     expect(DEFAULT_SETTINGS.appearance.glass.overlayStyle).toBe('glass')
     expect(DEFAULT_SETTINGS.shortcuts).toEqual(DEFAULT_SHORTCUTS)
     expect(DEFAULT_SETTINGS.shortcuts['sidebar.toggle']).toBe('CmdOrCtrl+S')
@@ -18,13 +20,24 @@ describe('settings schema', () => {
   })
 
   it('fills missing fields with defaults but keeps valid user values', () => {
-    const s = loadSettings({ version: 1, archive: { afterHours: 6 } })
-    expect(s.archive.afterHours).toBe(6)
-    expect(s.archive.enabled).toBe(true)
+    const s = loadSettings({ version: 1, archive: { keepDays: 6 } })
+    expect(s.archive.keepDays).toBe(6)
+    expect(s.tabs.restoreOnLaunch).toBe(true)
+  })
+
+  it('loads settings saved before auto-archive and tab sleep were removed', () => {
+    const s = loadSettings({
+      version: SETTINGS_VERSION,
+      tabs: { discardAfterMin: 30, closeBehavior: 'close' },
+      archive: { enabled: true, afterHours: 12, exemptAudible: true, countClosedTime: true, keepDays: 7 },
+    })
+    expect(s.tabs.closeBehavior).toBe('close')
+    expect(s.tabs).not.toHaveProperty('discardAfterMin')
+    expect(s.archive).toEqual({ keepDays: 7 })
   })
 
   it('repairs an invalid section without discarding the valid ones', () => {
-    const s = loadSettings({ version: 1, archive: { afterHours: 'soon' }, sidebar: { width: 300 } })
+    const s = loadSettings({ version: 1, archive: { keepDays: 'soon' }, sidebar: { width: 300 } })
     expect(s.archive).toEqual(DEFAULT_SETTINGS.archive)
     expect(s.sidebar.width).toBe(300)
   })

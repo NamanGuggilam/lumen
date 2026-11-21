@@ -27,7 +27,7 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
   { id: 'general', label: 'General', blurb: 'You, your start page, search and downloads.' },
   { id: 'appearance', label: 'Appearance', blurb: 'Colour, glass, density and motion.' },
   { id: 'sidebars', label: 'Sidebars', blurb: 'How the side panels appear and behave.' },
-  { id: 'tabs', label: 'Tabs', blurb: 'Closing, sleeping and archiving.' },
+  { id: 'tabs', label: 'Tabs', blurb: 'Closing and restoring.' },
   { id: 'spaces', label: 'Spaces', blurb: 'Names, colours and order.' },
   { id: 'rightPanel', label: 'Right panel', blurb: 'Web panels, music and Now Playing.' },
   { id: 'shortcuts', label: 'Shortcuts', blurb: 'Click a shortcut, then press the keys you want.' },
@@ -239,14 +239,9 @@ toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Sligh
 // ── Tabs ────────────────────────────────────────────────────────────────────
 segmented('tabs.closeBehavior', 'tabs', { label: 'Closing a tab', description: 'Done moves it to the Archive so you can restore it; Close discards it.', keywords: ['done', 'close', 'archive', 'cmd w'] }, { done: 'Done', close: 'Close' })
 segmented('tabs.newTabPosition', 'tabs', { label: 'New tabs go', description: 'Where new tabs appear in the list.', keywords: ['top', 'bottom', 'order'] }, { top: 'Top', bottom: 'Bottom' })
-slider('tabs.discardAfterMin', 'tabs', { label: 'Put idle tabs to sleep', description: 'Free memory from tabs you have not used for a while.', keywords: ['suspend', 'discard', 'memory', 'ram', 'sleep'] }, { min: 5, max: 240, step: 5, format: (v) => `${Math.round(v)} min`, neverLabel: 'Never', fallback: 30 })
 toggle('tabs.restoreOnLaunch', 'tabs', { label: 'Restore tabs on launch', description: 'Reopen your tabs when Lumen starts.', keywords: ['startup', 'session'] })
 toggle('tabs.autoPictureInPicture', 'tabs', { label: 'Pop out videos when you switch tabs', description: 'A playing video keeps going in a small floating window; it goes back when you return to its tab.', keywords: ['picture in picture', 'pip', 'video', 'youtube', 'float', 'mini player'] })
 toggle('tabs.swipeNavigation', 'tabs', { label: 'Swipe to go back and forward', description: 'Two fingers right on a page goes back, left goes forward (unless the page scrolls sideways there).', keywords: ['gesture', 'trackpad', 'history', 'back', 'forward', 'swipe'] })
-toggle('archive.enabled', 'tabs', { label: 'Auto-archive idle tabs', description: 'Move tabs you have not touched into the Archive.', keywords: ['clean up', 'old tabs'] })
-slider('archive.afterHours', 'tabs', { label: 'Archive after', description: 'How long a tab can sit unused before it is archived.', keywords: ['hours', 'timer', 'idle'] }, { max: 72, step: 0.25, format: (v) => (v === 1 ? '1 hour' : `${v} hours`) })
-toggle('archive.countClosedTime', 'tabs', { label: 'Count time while Lumen is closed', description: 'Let the archive timer keep running when the browser is quit.', keywords: ['wall clock', 'offline'] })
-toggle('archive.exemptAudible', 'tabs', { label: 'Keep tabs that are playing sound', description: 'Never archive a tab while it is playing audio.', keywords: ['music', 'video', 'audible'] })
 slider('archive.keepDays', 'tabs', { label: 'Keep archived tabs for', description: 'Older archived tabs are removed.', keywords: ['retention', 'delete', 'days'] }, { min: 1, max: 365, step: 1, format: (v) => (v === 1 ? '1 day' : `${Math.round(v)} days`), neverLabel: 'Forever', fallback: 30 })
 
 // ── Right panel ─────────────────────────────────────────────────────────────

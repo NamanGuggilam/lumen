@@ -177,10 +177,6 @@ void app.whenReady().then(async () => {
     startUrl: process.env.LUMEN_START_URL,
     // Saved passwords: the macOS Keychain in the app; tests use an in-memory key (no Keychain prompt).
     passwordCipher: process.env.LUMEN_TEST ? memoryCipher() : safeStorageCipher(),
-    liveInfo: () => ({
-      activeTabIds: [...windows].flatMap((w) => w.focusedTabIds()),
-      audibleTabIds: [...windows].flatMap((w) => w.audibleTabIds()),
-    }),
   })
   core.launch()
   // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).

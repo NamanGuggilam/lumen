@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { archiveTabs, selectTabsToArchive } from '../../../src/main/model'
-import { DEFAULT_SETTINGS } from '../../../src/shared/settings'
+import { archiveTabs } from '../../../src/main/model'
 import { assertDense, H, makeModel } from './helpers'
 
 function setup() {
@@ -102,22 +101,6 @@ describe('snoozeTab / unsnoozeTab', () => {
     model.snoozeTab(b.id, clock.t + 5)
     const batch = model.drainChanges()
     expect(batch.upsert.tabs.find((t) => t.id === b.id)?.snoozedUntil).toBe(clock.t + 5)
-  })
-})
-
-describe('auto-archive exemption', () => {
-  it('skips snoozed tabs', () => {
-    const { model, b, c, clock } = setup()
-    model.snoozeTab(b.id, clock.t + 100 * H)
-    const ids = selectTabsToArchive({
-      tabs: model.tabs,
-      activeTabIds: [],
-      audibleTabIds: [],
-      now: clock.t + 1000 * H,
-      archive: DEFAULT_SETTINGS.archive,
-    })
-    expect(ids).not.toContain(b.id)
-    expect(ids).toContain(c.id)
   })
 })
 

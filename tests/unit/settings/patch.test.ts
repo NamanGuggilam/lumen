@@ -12,7 +12,7 @@ describe('patch building', () => {
     expect(buildPatch('shortcuts.tab.new', 'CmdOrCtrl+N')).toEqual({ shortcuts: { 'tab.new': 'CmdOrCtrl+N' } })
   })
   it('supports null and arrays', () => {
-    expect(buildPatch('tabs.discardAfterMin', null)).toEqual({ tabs: { discardAfterMin: null } })
+    expect(buildPatch('archive.keepDays', null)).toEqual({ archive: { keepDays: null } })
     expect(buildPatch('privacy.adblockExceptions', ['a.com'])).toEqual({ privacy: { adblockExceptions: ['a.com'] } })
   })
   it('applies through mergeSettings', () => {

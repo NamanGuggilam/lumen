@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import BetterSqlite3 from 'better-sqlite3'
-import { archiveTabs, selectTabsToArchive } from '../../../src/main/model'
 import { FavoritesStore, type FavoritesRepo } from '../../../src/main/model/favorites'
 import { openDatabase } from '../../../src/main/db'
 import { MIGRATIONS, runMigrations } from '../../../src/main/db/migrations'
-import { selectTabsToSuspend } from '../../../src/main/views/suspend'
-import { DEFAULT_SETTINGS } from '../../../src/shared/settings'
 import { favoriteAway, homeDomain, isFavoritableUrl, sameFavoritePage, urlPillInfo, type Favorite } from '../../../src/shared/favorites'
-import { assertDense, H, makeModel } from './helpers'
+import { assertDense, makeModel } from './helpers'
 
 function memRepo(initial: Favorite[] = []): FavoritesRepo & { rows: Map<string, Favorite> } {
   const rows = new Map(initial.map((f) => [f.id, { ...f }]))
@@ -170,32 +167,6 @@ describe('BrowserModel: favorite tabs', () => {
     expect(link.parentId).toBeNull()
     expect(link.spaceId).toBe(space)
     expect(() => model.createFavoriteTab({ spaceId: space, url: 'https://f.com', favoriteId: 'f' })).toThrow()
-  })
-})
-
-describe('Favorites never archive or suspend', () => {
-  it('the archive selector skips favorite tabs even when long unfocused', () => {
-    const { model, clock } = makeModel()
-    const space = model.spaces[0]!.id
-    const a = model.createTab({ url: 'https://a.com', spaceId: space })
-    const b = model.createTab({ url: 'https://b.com', spaceId: space })
-    model.adoptAsFavorite(b.id, 'f')
-    clock.t += 100 * H
-    const ids = selectTabsToArchive({ tabs: model.tabs, activeTabIds: [], audibleTabIds: [], now: clock.t, archive: DEFAULT_SETTINGS.archive })
-    expect(ids).toContain(a.id)
-    expect(ids).not.toContain(b.id)
-    expect(archiveTabs(model, [a.id], 'auto')).toHaveLength(1)
-  })
-  it('suspension skips audible favorite tabs, wherever they live', () => {
-    const out = selectTabsToSuspend({
-      liveIds: ['fav-audible', 'fav-quiet'],
-      shownIds: [],
-      lastShownAt: new Map(),
-      now: 10_000_000,
-      afterMin: 1,
-      exempt: { locked: new Set(), audible: new Set(['fav-audible']), panelIds: new Set() },
-    })
-    expect(out).toEqual(['fav-quiet'])
   })
 })
 

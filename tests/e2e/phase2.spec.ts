@@ -144,7 +144,7 @@ test('restart restores Spaces, tabs, back/forward stack — loading only the act
   expect((await snap()).tabs.find((t: any) => t.id === bgId).live).toBe(false)
 })
 
-test('auto-archive: a tab unfocused for 13h is archived on next launch, with a toast + Restore', async () => {
+test('no auto-archive: a tab unfocused for 13h is still there on next launch', async () => {
   const s = await snap()
   const bg = s.tabs.find((t: any) => t.title === 'Background' || t.url.includes('Background'))
   const thirteenHoursAgo = Date.now() - 13 * 3600e3
@@ -152,18 +152,10 @@ test('auto-archive: a tab unfocused for 13h is archived on next launch, with a t
   await quit()
 
   await launch()
-  let after = await snap()
-  expect(after.tabs.find((t: any) => t.id === bg.id)).toBeUndefined()
-  expect(after.toasts).toHaveLength(1)
-  expect(after.toasts[0].text).toBe('1 tab archived')
-  expect(after.toasts[0].archivedIds).toEqual([bg.id])
-  // pinned tab ("Home") is older than nothing but must survive regardless
-  expect(after.tabs.some((t: any) => t.pinned)).toBe(true)
-
-  await ev(`(w, core, ids) => core.restoreArchived(ids)`, after.toasts[0].archivedIds)
-  after = await snap()
+  const after = await snap()
   expect(after.tabs.find((t: any) => t.id === bg.id)?.spaceId).toBe(bg.spaceId)
   expect(after.toasts).toHaveLength(0)
+  expect(after.tabs.some((t: any) => t.pinned)).toBe(true)
 })
 
 test('auto-hide sidebar: the floating panel covers only its strip, and a hold blocks hiding', async () => {

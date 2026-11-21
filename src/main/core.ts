@@ -10,12 +10,10 @@ import { buildSpaceDeletedToast, SPACE_DELETED_TOAST_PREFIX, undoableSpaceId, Un
 import { migrateToProfiles } from './profiles/migrate'
 import { ProfileStore } from './profiles/store'
 import {
-  adjustForClosedTime,
   archiveTabs,
   BrowserModel,
   buildArchiveToast,
   ModelError,
-  selectTabsToArchive,
   type SpaceBackup,
 } from './model'
 import { FavoritesStore } from './model/favorites'
@@ -26,22 +24,19 @@ import { PasswordStore, type PasswordCipher } from './passwords/store'
 import { PrivateArchive, purgeStoredPrivate, scrubChanges, scrubSession, scrubTabs } from './privacy/privateSpaces'
 import { buildWakeToast, SnoozeScheduler } from './snooze/scheduler'
 
-const ARCHIVE_CHECK_MS = 5 * 60_000
 const HEARTBEAT_MS = 60_000
 
 export interface CoreOptions {
   userDataDir: string
   /** URL for the first tab on first run (tests override via LUMEN_START_URL). */
   startUrl?: string
-  /** Supplies ids of focused and audible tabs across windows, for archive exemptions. */
-  liveInfo?: () => { activeTabIds: ID[]; audibleTabIds: ID[] }
   /** Encrypts saved passwords (safeStorage in the app; an in-memory key in tests). Default: in-memory. */
   passwordCipher?: PasswordCipher
 }
 
 /**
  * App-wide state shared by all windows: SQLite, the domain model, settings,
- * history, auto-archive and toasts. Main-process only; no views here.
+ * history, the Archive and toasts. Main-process only; no views here.
  */
 export class AppCore {
   readonly db: Db
@@ -114,7 +109,7 @@ export class AppCore {
     })
   }
 
-  /** First-run seeding + launch-time auto-archive. Call once before creating windows. */
+  /** First-run seeding. Call once before creating windows. */
   launch(): void {
     const firstRun = this.model.seedIfEmpty()
     this.model.ensureInbox()
@@ -123,7 +118,6 @@ export class AppCore {
 
     // tabs.restoreOnLaunch off: start fresh. Open tabs go to the Archive (restorable); Locked tabs stay.
     if (!firstRun && !this.settings.tabs.restoreOnLaunch) this.startFresh()
-    this.archiveOnLaunch(this.session.lastSeenAt, Date.now())
     this.purgeArchive()
     this.flush()
 
@@ -134,15 +128,12 @@ export class AppCore {
     })
     this.snoozer.start()
 
-    // Archive settings apply now, not at the next 5-minute sweep or the next launch.
+    // The retention setting applies now, not at the next purge.
     this.onSettings((next, prev) => {
-      if (JSON.stringify(next.archive) === JSON.stringify(prev.archive)) return
-      this.purgeArchive()
-      this.sweepArchive()
+      if (next.archive.keepDays !== prev.archive.keepDays) this.purgeArchive()
     })
 
     this.timers.push(
-      setInterval(() => this.sweepArchive(), ARCHIVE_CHECK_MS),
       setInterval(() => this.heartbeat(), HEARTBEAT_MS),
       setInterval(() => this.purgeArchive(), 6 * 60 * 60_000),
       // Backstop for Space-delete toasts nobody dismissed.
@@ -150,17 +141,6 @@ export class AppCore {
         for (const id of this.spaceTrash.expired()) this.dismissToast(`${SPACE_DELETED_TOAST_PREFIX}${id}`)
       }, 5_000),
     )
-  }
-
-  /** Launch-time auto-archive, before any view exists, so stale tabs never load. */
-  archiveOnLaunch(lastSeenAt: number, now: number): ID[] {
-    const adjusted = adjustForClosedTime(this.model.tabs, {
-      lastSeenAt,
-      now,
-      countClosedTime: this.settings.archive.countClosedTime,
-    })
-    this.model.applyLastFocused(adjusted)
-    return this.runArchive([this.model.activeTabId].filter((x): x is ID => !!x), [])
   }
 
   // ── Favorites ─────────────────────────────────────────────────────────────
@@ -298,30 +278,6 @@ export class AppCore {
     this.flush()
     const toast = buildWakeToast(ids, titles, Date.now())
     if (toast) this.pushToast(toast)
-  }
-
-  private sweepArchive(): void {
-    const info = this.opts.liveInfo?.() ?? { activeTabIds: [], audibleTabIds: [] }
-    this.runArchive(info.activeTabIds, info.audibleTabIds)
-  }
-
-  /** Archive eligible tabs now; shows the "N tabs archived · Restore" toast if any. */
-  runArchive(activeTabIds: ID[], audibleTabIds: ID[]): ID[] {
-    const quick = this.model.quickSpace()?.id
-    const ids = selectTabsToArchive({
-      tabs: this.model.tabs.filter((t) => t.spaceId !== quick), // Quick Search clears itself; never archived
-      activeTabIds,
-      audibleTabIds,
-      now: Date.now(),
-      archive: this.settings.archive,
-    })
-    if (ids.length === 0) return []
-    const archived = archiveTabs(this.model, ids, 'auto')
-    this.storeArchived(archived)
-    const toast = buildArchiveToast(archived)
-    if (toast) this.pushToast(toast)
-    this.flush()
-    return ids
   }
 
   /**

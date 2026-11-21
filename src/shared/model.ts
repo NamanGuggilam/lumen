@@ -74,12 +74,12 @@ export interface Tab {
   customTitle?: string
   /**
    * Snoozed until this epoch ms (Phase 4). Snoozed tabs are hidden from the sidebar tree, never
-   * auto-archived or loaded, and come back at the top of their Space when the time passes.
+   * loaded, and come back at the top of their Space when the time passes.
    */
   snoozedUntil?: number
   /**
    * Set on the one tab that belongs to a Favorite (Arc-style): it lives in the Favorites tile, never in the
-   * Tabs list, can't be locked/foldered/nested/snoozed, is never auto-archived, and "Done" only puts it to sleep.
+   * Tabs list, can't be locked/foldered/nested/snoozed, and "Done" only puts it to sleep.
    */
   favoriteId?: ID
   url: string
@@ -87,7 +87,7 @@ export interface Tab {
   faviconUrl?: string
   /**
    * LOCKED (Phase 2.75: "pinned" and "locked" are one concept; the field keeps its old name).
-   * Locked tabs live in the top tile grid, can't be Done'd/closed or auto-archived, are never
+   * Locked tabs live in the top tile grid, can't be Done'd/closed, are never
    * suspended, and remember their home URL.
    */
   pinned: boolean
@@ -96,7 +96,7 @@ export interface Tab {
   /** Order within its container: the pinned grid, the loose list, or a folder. Dense 0..n-1. */
   order: number
   createdAt: number
-  /** Epoch ms the tab last stopped being the focused tab (or was created). Drives auto-archive. */
+  /** Epoch ms the tab last stopped being the focused tab (or was created). (Idle tabs are never archived automatically.) */
   lastFocusedAt: number
   zoom?: number
   /** Back/forward stack restored on relaunch. */
