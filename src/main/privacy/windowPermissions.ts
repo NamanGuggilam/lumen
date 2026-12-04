@@ -2,15 +2,18 @@ import { PromptQueue, type PermissionPromptPayload } from '../../shared/permissi
 import type { PendingPrompt, PromptAnswer, PromptHost } from './permissionManager'
 
 export interface WindowPermissionsDeps {
-  /** WebContents id of the active tab (only its prompts are shown). */
-  activeWcId(): number | null
-  /** True when the id belongs to a tab view of this window. */
+  /**
+   * WebContents ids whose prompts may be shown now, in priority order: the active tab, then the right panel's active
+   * page while the panel is on screen.
+   */
+  activeWcIds(): number[]
+  /** True when the id belongs to a tab view or a right-panel page of this window. */
   ownsContents(wcId: number): boolean
   /** Queue changed: re-sync the overlay. */
   onChange(): void
 }
 
-/** Per-window prompt queue (per tab), driven into the overlay by BrowserWindowController. */
+/** Per-window prompt queue (per tab or panel page), driven into the overlay by BrowserWindowController. */
 export class WindowPermissions implements PromptHost {
   private readonly queue = new PromptQueue<PendingPrompt>()
 
@@ -31,9 +34,15 @@ export class WindowPermissions implements PromptHost {
     if (gone.length) this.deps.onChange()
   }
 
-  /** The prompt to show now: the active tab's oldest. */
+  /** WebContents id the current prompt belongs to (null when there is none). */
+  currentGroup(): number | null {
+    for (const wc of this.deps.activeWcIds()) if (this.queue.head(wc)) return wc
+    return null
+  }
+
+  /** The prompt to show now: the oldest of the first on-screen page that has one. */
   current(): PermissionPromptPayload | null {
-    const wc = this.deps.activeWcId()
+    const wc = this.currentGroup()
     const p = this.queue.head(wc)
     if (!p || wc === null) return null
     return {
@@ -41,6 +50,7 @@ export class WindowPermissions implements PromptHost {
       origin: p.origin,
       kinds: p.kinds,
       canRemember: p.canRemember,
+      manual: p.manual,
       waiting: this.queue.pending(wc) - 1,
       sources: p.sources,
     }

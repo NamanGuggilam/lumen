@@ -1,5 +1,5 @@
 /** Lucide icons for the panel UI (16px, 1.5 stroke), same recipe as ../icons.tsx. */
-import { ArrowLeft, BookMarked, FileInput, Globe, NotebookPen, Maximize2, Minimize2, Music, Pause, Play, Plus, RotateCw, Search, SkipBack, SkipForward, SquarePen, Trash2, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookMarked, Ellipsis, FileInput, Globe, NotebookPen, Maximize2, Minimize2, Music, Pause, Play, Plus, RotateCw, Search, SkipBack, SkipForward, SquarePen, Trash2, X, type LucideIcon } from 'lucide-react'
 
 const make = (Icon: LucideIcon) => {
   const C = () => <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -25,3 +25,4 @@ export const IconSearch = make(Search)
 export const IconTrash = make(Trash2)
 export const IconNewNote = make(SquarePen)
 export const IconReload = make(RotateCw)
+export const IconMore = make(Ellipsis)

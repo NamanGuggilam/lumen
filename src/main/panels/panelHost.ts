@@ -47,6 +47,12 @@ export interface PanelViewHandle {
   getTitle(): string
   target: MediaTarget
   destroy(): void
+  /** Force fresh frames (hide/show + invalidate, bounds re-applied). Used when a shown view turned out not to draw. */
+  repaint?(): void
+  /** What the native view reports: is it visible, and where (window coordinates). */
+  probe?(): { visible: boolean; bounds: Rect }
+  /** Resolves true once the page produced an animation frame, false if none came within `ms`. */
+  paints?(ms: number): Promise<boolean>
 }
 
 export interface PanelViewCallbacks {
@@ -62,7 +68,11 @@ export interface FrameHandle {
   setVisible(v: boolean): void
   setBorderRadius?(r: number): void
   send(state: PanelUiState): void
-  popupMenu(items: PanelMenuItem[]): void
+  /** `onClose` runs when the native menu is dismissed (with or without a choice). */
+  popupMenu(items: PanelMenuItem[], onClose?: () => void): void
+  repaint?(): void
+  probe?(): { visible: boolean; bounds: Rect }
+  paints?(ms: number): Promise<boolean>
 }
 
 export interface PanelMenuItem {
@@ -88,6 +98,13 @@ export interface PanelHostOptions {
   uid?: () => string
   /** Panel list / active panel changed (feed BrowserSnapshot.panels / activePanelId). */
   onChange?: () => void
+  /**
+   * The strip needs the floating panel to stay open: its add/rename form is open ('form') or its right-click menu is
+   * up ('menu'; a native menu swallows pointer events, so the edge would otherwise see the cursor as gone).
+   */
+  onHold?: (reason: 'form' | 'menu', on: boolean) => void
+  /** Opt-in diagnostics (LUMEN_EDGE_TRACE). */
+  trace?: (entry: Record<string, unknown>) => void
   /** Resize handle: a width was requested (clamp, persist to settings.rightPanel.width, relayout). */
   onResize?: (width: number) => void
   /** Pill click: reveal the panel (source.kind 'panel': already selected) or jump to the tab. */
@@ -101,6 +118,8 @@ export interface PanelHostOptions {
   onSizeChange?: (id: ID, size: PanelSize) => void
   /** "Open as tab" from the panel menu: open this URL in a new tab in the current Space. */
   onOpenAsTab?: (url: string) => void
+  /** "Camera and microphone" from the panel menu: show the permission card for this panel's site. */
+  onSitePermissions?: (id: ID) => void
   /** The Read Later list and its actions (the built-in Read Later panel). */
   getReadLater?: () => ReadLaterItem[]
   onReadLaterOpen?: (id: ID) => void
@@ -390,6 +409,12 @@ export class PanelHost {
 
   select(id: ID): void {
     if (!this.has(id)) return
+    this.o.trace?.({ ev: 'panel-select', id, visible: this.visible, mode: this.mode, form: this.form?.kind ?? null, live: this.views.has(id) })
+    // Picking a site leaves the add/rename form: otherwise the strip highlights the site while the form covers it.
+    if (this.form) {
+      this.form = null
+      this.o.onHold?.('form', false)
+    }
     this.active = id
     this.afterChange()
     this.applyVisibility()
@@ -531,7 +556,9 @@ export class PanelHost {
       case 'panel:closeForm':
         return this.closeForm()
       case 'panel:contextMenu':
-        return this.frame?.popupMenu(this.contextMenu((p as { id: ID }).id))
+        if (!this.frame) return
+        this.o.onHold?.('menu', true)
+        return this.frame.popupMenu(this.contextMenu((p as { id: ID }).id), () => this.o.onHold?.('menu', false))
       case 'panel:resize':
         return this.o.onResize?.((p as { width: number }).width)
       case 'panel:pill':
@@ -577,10 +604,15 @@ export class PanelHost {
     if (i < 0) return []
     const def = this.defs[i]!
     const reload: PanelMenuItem[] = this.views.has(id) ? [{ label: 'Reload', run: () => void this.reload(id) }] : []
-    if (def.builtin) return [...reload, { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) }]
+    const openAsTab: PanelMenuItem = { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) }
+    // Only for the site on screen: the card is drawn over the panel's page.
+    const media: PanelMenuItem[] =
+      this.o.onSitePermissions && this.views.has(id) && id === this.active ? [{ label: 'Camera and microphone…', run: () => this.o.onSitePermissions?.(id) }] : []
+    if (def.builtin) return [...reload, openAsTab, ...media]
     return [
       ...reload,
-      { label: 'Open as tab', run: () => this.o.onOpenAsTab?.(this.views.get(id)?.getURL() || def.url) },
+      openAsTab,
+      ...media,
       { label: '', separator: true },
       { label: 'Rename', run: () => this.openForm({ kind: 'rename', id }) },
       { label: 'Remove', run: () => this.remove(id) },
@@ -605,13 +637,39 @@ export class PanelHost {
 
   private openForm(form: Exclude<PanelForm, null>): void {
     this.form = form
+    this.o.onHold?.('form', true)
     this.applyVisibility()
     this.pushState()
   }
-  private closeForm(): void {
+  /** Close the add/rename form (also called when the user clicks the page beside the panel). */
+  closeForm(): void {
     if (!this.form) return
     this.form = null
+    this.o.onHold?.('form', false)
     this.applyVisibility()
+    this.pushState()
+  }
+
+  /**
+   * What should be on screen right now, for the window's "did the panel really draw" check: the strip frame, and the
+   * active page when one is expected (frame mode, no form, a panel with a page).
+   */
+  shown(): { visible: boolean; frame: FrameHandle | null; page: PanelViewHandle | null; webRect: Rect } {
+    const on = this.visible && this.mode === 'frame'
+    const page = on && this.form === null && this.active ? (this.views.get(this.active) ?? null) : null
+    return { visible: on, frame: on ? this.frame : null, page, webRect: this.webRect }
+  }
+
+  /** Re-assert the shown views (visibility, bounds, a forced repaint). Never creates or destroys anything. */
+  heal(): void {
+    const s = this.shown()
+    if (!s.visible) return
+    s.frame?.setVisible(true)
+    s.frame?.repaint?.()
+    if (s.page) {
+      s.page.setVisible(true)
+      s.page.repaint?.()
+    }
     this.pushState()
   }
 

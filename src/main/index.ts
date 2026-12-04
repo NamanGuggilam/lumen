@@ -36,6 +36,8 @@ import { DOWNLOAD_PUSH_MS } from '../shared/downloads'
 import { WELCOME_URL } from '../shared/onboarding'
 
 if (process.env.LUMEN_USER_DATA) app.setPath('userData', process.env.LUMEN_USER_DATA)
+// Tests never open the real camera or microphone: Chromium's built-in fake devices stand in.
+if (process.env.LUMEN_TEST) app.commandLine.appendSwitch('use-fake-device-for-media-stream')
 
 // Sites sniff "Electron/" and the app name to block embedded browsers; present as plain Chrome.
 // Reduced form ("Chrome/156.0.0.0"), exactly what Google Chrome sends.

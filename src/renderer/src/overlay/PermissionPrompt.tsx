@@ -21,6 +21,8 @@ export function PermissionPrompt({
   }, [prompt.requestId])
 
   const what = prompt.kinds.map((k) => KIND_VERB[k]).join(' and ')
+  // Opened from a menu: there is no "this time only", so both buttons save the choice.
+  const manual = prompt.manual === true
   return (
     <div className="perm-layer">
       <div
@@ -37,7 +39,15 @@ export function PermissionPrompt({
         }}
       >
         <div className="perm-title">
-          <span className="perm-origin">{prompt.origin}</span> wants to {what}
+          {manual ? (
+            <>
+              Let <span className="perm-origin">{prompt.origin}</span> {what}?
+            </>
+          ) : (
+            <>
+              <span className="perm-origin">{prompt.origin}</span> wants to {what}
+            </>
+          )}
         </div>
         <div className="perm-kinds caps">{prompt.kinds.map((k) => KIND_LABEL[k]).join(' · ')}</div>
         {picker && (
@@ -57,7 +67,8 @@ export function PermissionPrompt({
             ))}
           </div>
         )}
-        {prompt.canRemember && (
+        {manual && <div className="perm-remember">Your choice is saved for this site. Change it in Settings.</div>}
+        {prompt.canRemember && !manual && (
           <label className="perm-remember">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
             <span>Remember for this site</span>
@@ -66,14 +77,14 @@ export function PermissionPrompt({
         <div className="perm-actions">
           {prompt.waiting > 0 && <span className="perm-waiting">{prompt.waiting} more waiting</span>}
           <span className="st-grow" />
-          <button type="button" className="btn btn-secondary" onClick={() => onAnswer({ decision: 'deny', remember })}>
+          <button type="button" className="btn btn-secondary" onClick={() => onAnswer({ decision: 'deny', remember: remember || manual })}>
             Block
           </button>
           <button
             type="button"
             className="btn btn-primary"
             disabled={picker && !source}
-            onClick={() => onAnswer({ decision: 'allow', remember, sourceId: source ?? undefined })}
+            onClick={() => onAnswer({ decision: 'allow', remember: remember || manual, sourceId: source ?? undefined })}
           >
             {picker ? 'Share' : 'Allow'}
           </button>

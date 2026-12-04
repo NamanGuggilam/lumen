@@ -1,5 +1,14 @@
 # Changelog
 
+## Right panel: camera and microphone prompts, a More button, self-repair (2026-12-04)
+
+- **Camera and microphone for right-panel sites.** A site in the right panel (Claude, Spotify, a site you added) that asked for the camera, microphone, notifications or location was refused silently. It now gets the same Allow / Block card as a tab, drawn over the panel, and a floating panel stays open until you answer. Remembered choices work as for tabs.
+- **More button (three dots) in the panel strip**, beside Reload: opens the site's menu (Reload, Open as tab, Rename, Remove, Move). New item **Camera and microphone…** shows the card for that site without waiting for the site to ask; Allow or Block is saved for the site (Esc saves nothing). `PermissionManager.askSite`, `askSiteMedia` (`sessions.ts`), `PermissionPromptPayload.manual`.
+- **macOS access is requested when a site is allowed** (`askSystemMedia`): after Allow in Lumen, macOS is asked for the camera / microphone if it has never been asked, so the first use is not a silent failure. Skipped under `LUMEN_TEST`; tests run with Chromium's fake devices (`use-fake-device-for-media-stream`).
+- **The panel checks that it really drew.** After a reveal settles, the strip and the active page are compared with what should be on screen (visible, bounds, and a paint check against the chrome view); a mismatch re-runs the layout and repaints (`verifyPanelShown`, `PanelHost.shown` / `heal`). Trace events `panel-select`, `panel-verify`, `panel-heal`.
+- **Fixed: clicking a site while the Add / Rename form was open showed nothing** (`PanelHost.select` now closes the form). **Fixed: the floating panel could slide away under an open form or right-click menu** (edge holds `panel-form` / `panel-menu`); clicking the page beside the panel closes the form.
+- Tests: `panelHost.test.ts`, `permissions.test.ts` (panel page prompts, `askSite`), `panelPermission.spec.ts`, `panelHeal.spec.ts`.
+
 ## Auto-archive and idle tab sleep removed (2026-11-21)
 
 - Owner's request: tabs are never taken away or unloaded by a timer. Removed the auto-archiver (12 h idle sweep, the launch-time pass, the "N tabs archived" timer toast path) and the idle discard sweep that put background tabs to sleep after 30 min. Settings removed: `tabs.discardAfterMin`, `archive.enabled`, `archive.afterHours`, `archive.exemptAudible`, `archive.countClosedTime` (old saved values are ignored on load). Deleted `src/main/views/suspend.ts`, `selectTabsToArchive`, `adjustForClosedTime`, `AppCore.runArchive` / `archiveOnLaunch`, `CoreOptions.liveInfo`.

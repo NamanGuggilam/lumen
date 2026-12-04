@@ -22,6 +22,7 @@ function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[
   let n = 0
   const parent = { addChildView: vi.fn() }
   const control = vi.fn()
+  const holds: Array<[string, boolean]> = []
   const host = new PanelHost({
     store: { load: () => stored, save: (d) => (stored = d.map((x) => ({ ...x }))) },
     createView: (def, cb) => {
@@ -61,9 +62,10 @@ function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[
     platform: 'darwin',
     uid: () => `id${++n}`,
     getNowPlaying: () => null,
+    onHold: (reason, on) => holds.push([reason, on]),
   })
   host.attach(parent, 3)
-  return { host, views, frame, parent, settings, states, control, saved: () => stored }
+  return { host, views, frame, parent, settings, states, control, holds, saved: () => stored }
 }
 
 describe('PanelHost', () => {
@@ -287,6 +289,48 @@ describe('PanelHost', () => {
     expect(host.uiState().form).toEqual({ kind: 'add' })
     host.handleInvoke('panel:closeForm', undefined)
     expect(views[0]!.visible).toBe(true)
+  })
+
+  it('picking a site while the add form is open leaves the form and shows the site', () => {
+    const { host, views, holds } = setup({ services: ['spotify', 'youtube-music'] })
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    expect(holds).toEqual([['form', true]])
+    const other = host.list()[1]!.id
+    host.handleInvoke('panel:select', { id: other })
+    expect(host.uiState().form).toBeNull()
+    expect(host.activeId).toBe(other)
+    expect(views.at(-1)!.visible).toBe(true)
+    expect(holds).toEqual([['form', true], ['form', false]])
+  })
+
+  it('the form and the right-click menu hold the floating panel open until they close', () => {
+    const { host, frame, holds } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    host.closeForm()
+    host.closeForm() // already closed: no second release
+    expect(holds).toEqual([['form', true], ['form', false]])
+    host.handleInvoke('panel:contextMenu', { id: host.list()[0]!.id })
+    expect(holds.at(-1)).toEqual(['menu', true])
+    const onClose = frame.popupMenu.mock.calls[0]![1] as () => void
+    onClose()
+    expect(holds.at(-1)).toEqual(['menu', false])
+  })
+
+  it('shown() names the views that should be on screen; heal() re-asserts them', () => {
+    const { host, views, frame } = setup()
+    expect(host.shown().visible).toBe(false)
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(host.shown()).toMatchObject({ visible: true, frame, page: views[0] })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    expect(host.shown().page).toBeNull() // the form covers the page area
+    host.closeForm()
+    views[0]!.visible = false // the native view lost its visibility behind our back
+    host.heal()
+    expect(views[0]!.visible).toBe(true)
+    host.layoutPill({ frame: rect(), visible: true })
+    expect(host.shown().visible).toBe(false)
   })
 
   it('pill mode hides web views but destroys nothing, and pushes state to the frame', () => {

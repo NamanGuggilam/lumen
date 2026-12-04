@@ -118,7 +118,7 @@ function setup(partition = 'persist:space-1', url = 'https://a.com/page') {
   const store = new PermissionStore(db.raw)
   let active: number | null = 1
   let changes = 0
-  const win = new WindowPermissions({ activeWcId: () => active, ownsContents: (id) => id === 1 || id === 2, onChange: () => changes++ })
+  const win = new WindowPermissions({ activeWcIds: () => (active === null ? [] : [active]), ownsContents: (id) => id === 1 || id === 2, onChange: () => changes++ })
   const handlers: Record<string, () => void> = {}
   const mkwc = (id: number): WatchableContents => ({
     id,
@@ -129,6 +129,24 @@ function setup(partition = 'persist:space-1', url = 'https://a.com/page') {
   const mgr = new PermissionManager(store, () => win as PromptHost)
   return { mgr, store, win, mkwc, handlers, setActive: (n: number | null) => (active = n), changes: () => changes, partition }
 }
+
+describe('WindowPermissions with a right-panel page', () => {
+  const mk = (ids: () => number[]) => new WindowPermissions({ activeWcIds: ids, ownsContents: () => true, onChange: () => {} })
+  const prompt = (id: string, group: number) => ({ id, group, origin: `https://${id}.com`, kinds: ['microphone' as const], sources: undefined, canRemember: true, settle: () => {} })
+  it('shows the panel page prompt only while the panel is on screen, after the tab', () => {
+    let ids = [1]
+    const win = mk(() => ids)
+    win.enqueue(prompt('panel', 7))
+    expect(win.current()).toBeNull() // panel hidden: nothing to show
+    ids = [1, 7]
+    expect(win.current()?.origin).toBe('https://panel.com')
+    expect(win.currentGroup()).toBe(7)
+    win.enqueue(prompt('tab', 1))
+    expect(win.current()?.origin).toBe('https://tab.com') // the tab's prompt first
+    win.respond('tab', { decision: 'deny', remember: false })
+    expect(win.currentGroup()).toBe(7)
+  })
+})
 
 describe('PermissionManager', () => {
   it('denies when nobody answers; grants only on explicit Allow', () => {
@@ -152,6 +170,22 @@ describe('PermissionManager', () => {
     t.win.dismissCurrent()
     expect(got).toEqual([false])
     expect(t.store.list()).toEqual([])
+  })
+  it('a card the user opened from a menu saves Allow or Block; Esc saves nothing; private sessions are never asked', () => {
+    const t = setup()
+    expect(t.mgr.askSite(t.partition, t.mkwc(1), ['camera', 'microphone'])).toBe(true)
+    expect(t.win.current()).toMatchObject({ origin: 'https://a.com', kinds: ['camera', 'microphone'], manual: true })
+    t.win.dismissCurrent()
+    expect(t.store.list()).toEqual([])
+    t.mgr.askSite(t.partition, t.mkwc(1), ['camera', 'microphone'])
+    t.win.respond(t.win.current()!.requestId, { decision: 'allow', remember: true })
+    expect(t.store.get('https://a.com', 'camera')).toBe('allow')
+    expect(t.store.get('https://a.com', 'microphone')).toBe('allow')
+    // The site's own request is now granted without a prompt.
+    const got: boolean[] = []
+    t.mgr.request({ partition: t.partition, wc: t.mkwc(1), permission: 'media', requestingUrl: 'https://a.com/', mediaTypes: ['audio'] }, (g) => got.push(g))
+    expect(got).toEqual([true])
+    expect(setup('private-1').mgr.askSite('private-1', t.mkwc(1), ['camera'])).toBe(false)
   })
   it('remembered Allow is reused without a prompt; remembered Block denies silently', () => {
     const t = setup()

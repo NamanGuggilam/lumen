@@ -7,7 +7,7 @@ import { PanelStrip } from './Strip'
 import { ReadLaterList } from './ReadLater'
 import { NotesPanel } from './Notes'
 import { CLAUDE_PANEL_ID } from '../../../shared/notes'
-import { IconReload, IconSendPage } from './icons'
+import { IconMore, IconReload, IconSendPage } from './icons'
 
 const bridge = () => window.browserAPI as unknown as PanelBridge
 
@@ -78,6 +78,17 @@ export function PanelApp() {
               onClick={() => void api.invoke('panel:reload', { id: active.id })}
             >
               <IconReload />
+            </button>
+          )}
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+            <button
+              className="icon-btn"
+              title={`More for ${active.title}`}
+              aria-label={`More for ${active.title}`}
+              data-testid="panel-more"
+              onClick={() => void api.invoke('panel:contextMenu', { id: active.id })}
+            >
+              <IconMore />
             </button>
           )}
           {state.activeId === CLAUDE_PANEL_ID && (

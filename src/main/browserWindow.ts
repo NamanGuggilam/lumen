@@ -21,6 +21,8 @@ async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
 const FIND_BAR = { width: 380, height: 64, margin: 8 }
 /** Isolated world Lumen uses to read a page's text (never the page's own world). */
 const LUMEN_READ_WORLD = 1002
+/** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
+const PANEL_PAINT_MS = 700
 /** Waiting for claude.ai's message box: tries × interval. */
 const CLAUDE_BOX_WAIT_TRIES = 40
 const CLAUDE_BOX_WAIT_MS = 250
@@ -56,7 +58,7 @@ import { createElectronPanelFactories } from './panels/electronViews'
 import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { WindowPermissions } from './privacy/windowPermissions'
-import { getSession } from './sessions'
+import { askSiteMedia, getSession } from './sessions'
 import { isGoogleBlockedUrl } from '../shared/googleImport'
 import { offerGoogleImport } from './importers/googleImportService'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -136,8 +138,16 @@ export class BrowserWindowController {
   readonly views: ViewManager
   /** Permission prompts (queued per tab, shown in the overlay for the active tab). */
   readonly permissions = new WindowPermissions({
-    activeWcId: () => this.activeLive()?.wc.id ?? null,
-    ownsContents: (id) => this.views.liveIds().some((t) => this.views.get(t)?.wc.id === id),
+    activeWcIds: () => {
+      const ids: number[] = []
+      const tab = this.activeLive()?.wc.id
+      if (tab !== undefined) ids.push(tab)
+      const panel = this.shownPanelWcId()
+      if (panel !== null) ids.push(panel)
+      return ids
+    },
+    ownsContents: (id) =>
+      this.views.liveIds().some((t) => this.views.get(t)?.wc.id === id) || (this.panels?.panelIdForWebContents(id) ?? null) !== null,
     onChange: () => this.syncPermission(),
   })
   private readonly runtime = new Map<ID, TabRuntime>()
@@ -328,7 +338,14 @@ export class BrowserWindowController {
       createFrame: () => factories.createFrame(),
       getSettings: () => core.settings.panels,
       setMusicServices: (musicServices) => core.setSettings({ panels: { musicServices } }),
-      onChange: () => this.broadcastState(),
+      onChange: () => {
+        this.broadcastState()
+        this.verifyPanelShown() // a newly picked site must really be on screen too
+        this.syncPermission() // the picked site's waiting prompt (or the tab's again)
+      },
+      // The strip's form or right-click menu is open: a floating panel stays until it closes.
+      onHold: (reason, on) => this.edges.hold(this.panelSide, `panel-${reason}`, on),
+      trace: (e) => this.edgeTrace?.(e),
       onResize: (width) => {
         const { width: W } = this.win.getContentBounds()
         // Dragging resizes whatever size is showing: Wide changes the Wide share of the window, Mini its width.
@@ -349,6 +366,11 @@ export class BrowserWindowController {
       },
       onOpenAsTab: (url) => {
         core.model.createTab({ url })
+      },
+      onSitePermissions: (id) => {
+        const wcId = this.panels.webContentsIdOf(id)
+        const wc = wcId === null ? undefined : webContents.fromId(wcId)
+        if (wc && !wc.isDestroyed()) askSiteMedia(wc)
       },
       // Read Later (built-in panel): open a saved page in a new tab in the current Space (it stays in the list until
       // you remove it).
@@ -744,6 +766,7 @@ export class BrowserWindowController {
       this.closeOverlay({ animate: !(tabs.visible && !tabs.floating) })
     }
     this.layout()
+    this.syncPermission() // the right panel came or went: its page's prompt shows only while it is on screen
     // A floating reveal/hide changes nothing the renderers lay out: tell them after the slide, so no
     // snapshot (and no React render) lands while it animates. Docking still updates at once.
     const floatOnly = (tabs.floating || k === 'sidebar') && !this.docked(this.tabsSide)
@@ -1449,10 +1472,23 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     }
   }
 
-  // ── permission prompts: a card at the top of the page card, for the active tab only ──
+  // ── permission prompts: a card at the top of the page card (active tab) or of the right panel (its active page) ──
+
+  /** WebContents id of the right panel's active page while the panel is on screen. */
+  private shownPanelWcId(): number | null {
+    if (!this.panels || !this.edges?.view(this.panelSide).visible) return null
+    const id = this.panels.activeId
+    return id ? this.panels.webContentsIdOf(id) : null
+  }
+
+  /** True when the prompt on screen was asked by the right panel's page (not the tab). */
+  private panelPrompt(): boolean {
+    const g = this.permissions.currentGroup()
+    return g !== null && g === this.shownPanelWcId()
+  }
 
   permissionRect(): Rect {
-    const c = this.contentRect
+    const c = this.panelPrompt() && this.panelFrame ? this.panelFrame : this.contentRect
     const w = Math.min(420, c.width)
     const h = this.permissions.current()?.sources ? 460 : 236 // card + room for its soft shadow
     return { x: Math.round(c.x + (c.width - w) / 2), y: c.y + 8, width: w, height: Math.min(h, c.height) }
@@ -1462,6 +1498,12 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   private syncPermission(): void {
     const cur = this.permissions.current()
     const k = this.overlayHost.kind
+    // A floating panel stays while its page waits for an answer.
+    const hold = cur !== null && this.panelPrompt()
+    if (hold !== this.panelPromptHeld) {
+      this.panelPromptHeld = hold
+      this.edges.hold(this.panelSide, 'permission', hold)
+    }
     if (cur && (k === null || k === 'toast' || k === 'permission')) {
       if (k !== 'permission') {
         const seq = this.overlayHost.open('permission')
@@ -1477,6 +1519,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       this.syncToast()
     }
   }
+
+  private panelPromptHeld = false
 
   private dropView(id: ID): void {
     this.pipTabs.delete(id)
@@ -1884,6 +1928,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
 
   /** A click on the page dismisses an expanded panel (auto: lets it hide; pinned: back to Mini). */
   private onPageMouseDown(): void {
+    this.panels.closeForm() // an abandoned add/rename form must not keep a floating panel open
     if (this.panelDismissed || !this.edges.view(this.panelSide).visible || this.panels.activeSize() === 'mini') return
     this.panelDismissed = true
     this.layout() // releases the expanded hold
@@ -1943,6 +1988,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         this.panels.layout({ frame, web: webRectFor(frame), visible: true })
         this.panelPos = frame
       }
+      if (!this.panelShown) this.verifyPanelShown()
       this.panelShown = true
     } else {
       if (this.panelShown && slide && !this.panelHideTimer) {
@@ -1980,6 +2026,53 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     // A panel view created while an overlay is open must not cover it.
     if (this.overlayHost.isOpen) this.win.contentView.addChildView(this.overlay)
   }
+
+  /**
+   * Shortly after the right panel is revealed (or another site is picked), check it really is on screen: the strip
+   * frame and the active page are visible, where the layout put them, and producing frames. If not, lay it out again
+   * and force a repaint. The chrome renderer is the control: when it is not painting either (window covered or
+   * minimised) there is no verdict. Logged to the edge trace when enabled.
+   */
+  private verifyPanelShown(): void {
+    if (!this.panels) return
+    if (this.panelVerifyTimer) clearTimeout(this.panelVerifyTimer)
+    this.panelVerifyTimer = setTimeout(async () => {
+      this.panelVerifyTimer = null
+      const settled = () =>
+        !this.win.isDestroyed() && this.edges.view(this.panelSide).visible && !this.panelStepTimer && !this.panelHideTimer
+      if (!settled()) return
+      const s = this.panels.shown()
+      const want = this.panelFrame
+      const same = (a: Rect | undefined, b: Rect | null) => !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+      const frame = s.frame?.probe?.()
+      const page = s.page?.probe?.()
+      const frameOk = s.visible && (!s.frame?.probe || (!!frame && frame.visible && same(frame.bounds, want)))
+      const pageOk = !s.page?.probe || (!!page && page.visible && same(page.bounds, s.webRect))
+      const RAF = 'new Promise((r) => requestAnimationFrame(() => r(true)))'
+      const control = Promise.race([
+        this.chrome.webContents.executeJavaScript(RAF).then(() => true, () => false),
+        new Promise<false>((r) => setTimeout(() => r(false), PANEL_PAINT_MS)),
+      ])
+      const [chromePaints, framePaints, pagePaints] = await Promise.all([
+        control,
+        s.frame?.paints?.(PANEL_PAINT_MS) ?? true,
+        s.page?.paints?.(PANEL_PAINT_MS) ?? true,
+      ])
+      if (!settled()) return
+      const paintOk = !chromePaints || (framePaints && pagePaints)
+      const ok = frameOk && pageOk && paintOk
+      this.edgeTrace?.({ ev: 'panel-verify', ok, hostVisible: s.visible, frameOk, pageOk, chromePaints, framePaints, pagePaints, frame, page, want })
+      this.panelVerify = { checks: this.panelVerify.checks + 1, heals: this.panelVerify.heals + (ok ? 0 : 1) }
+      if (ok) return
+      this.edgeTrace?.({ ev: 'panel-heal' })
+      this.panelShown = true
+      this.layoutPanel()
+      this.panels.heal()
+    }, openMs(this.core.settings) + 250)
+  }
+  private panelVerifyTimer: NodeJS.Timeout | null = null
+  /** How often the shown-panel check ran and how often it had to repair (diagnostics and tests). */
+  panelVerify = { checks: 0, heals: 0 }
 
   /** Floating Now Playing pill: bottom of the window, hugging the panel's edge. */
   pillRect(): Rect {

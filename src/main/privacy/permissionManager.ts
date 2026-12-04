@@ -29,6 +29,8 @@ export interface PendingPrompt extends QueuedPrompt {
   kinds: PromptKind[]
   canRemember: boolean
   sources?: ScreenSource[]
+  /** Opened by the user from a menu, not asked by the site: the answer is always saved. */
+  manual?: boolean
   settle(answer: PromptAnswer | null): void
 }
 
@@ -97,6 +99,17 @@ export class PermissionManager {
     this.ask(ctx.partition, ctx.wc, origin, kinds, undefined, (a) => callback(a?.decision === 'allow'))
   }
 
+  /**
+   * The user opened a site's permissions themselves (the right panel's menu): the same card, and Allow or Block is
+   * saved for the site. False when there is nothing to ask (not a web page, or a private session).
+   */
+  askSite(partition: string, wc: WatchableContents, kinds: PromptKind[]): boolean {
+    const origin = originOf(wc.getURL())
+    if (!origin || !isPersistentPartition(partition)) return false
+    this.ask(partition, wc, origin, kinds, undefined, () => {}, true)
+    return true
+  }
+
   /** setDisplayMediaRequestHandler: the user picks a screen or window inside the prompt. */
   async displayMedia(ctx: DisplayContext, callback: (source: unknown | null) => void): Promise<void> {
     const origin = originOf(ctx.securityOrigin)
@@ -126,9 +139,10 @@ export class PermissionManager {
     kinds: PromptKind[],
     sources: ScreenSource[] | undefined,
     done: (a: PromptAnswer | null) => void,
+    manual = false,
   ): void {
     const host = this.findHost(wc.id)
-    // Not a tab of ours (panel, Peek, internal page): no one to ask, so deny.
+    // Not a tab or right-panel page of ours (Peek, internal page): no one to ask, so deny.
     if (!host || !host.ownsContents(wc.id)) return done(null)
     this.watch(wc, host)
     const persistent = isPersistentPartition(partition)
@@ -139,6 +153,7 @@ export class PermissionManager {
       origin,
       kinds,
       sources,
+      manual,
       canRemember: persistent && kinds.every((k) => k !== 'display-capture'),
       settle: (answer) => {
         if (settled) return

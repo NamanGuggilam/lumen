@@ -35,13 +35,47 @@ const ERR_ABORTED = -3
 /** setBounds that skips identical non-animated targets, so routine re-layouts never cancel a slide. */
 function memoBounds(view: { setBounds(r: Rect, o?: Electron.BoundsOptions): void }) {
   let last: Rect | null = null
-  return (r: Rect, o?: { animate?: { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' } }) => {
+  const set = (r: Rect, o?: { animate?: { duration: number; easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' } }) => {
     const same = last && last.x === r.x && last.y === r.y && last.width === r.width && last.height === r.height
     if (same && !o?.animate) return
     last = r
     view.setBounds(r, o)
   }
+  /** Apply the last target again, memo or not. */
+  const again = () => {
+    if (last) view.setBounds(last)
+  }
+  return { set, again }
 }
+
+/** Shared by panel pages and the strip frame: native state, a forced repaint, and "is it producing frames". */
+function viewHealth(view: WebContentsView, again: () => void, world?: number) {
+  const wc = view.webContents
+  const RAF = 'new Promise((r) => requestAnimationFrame(() => r(true)))'
+  return {
+    probe: () => ({ visible: view.getVisible(), bounds: view.getBounds() }),
+    repaint: () => {
+      if (wc.isDestroyed()) return
+      view.setVisible(false)
+      view.setVisible(true)
+      again()
+      wc.invalidate()
+    },
+    paints: async (ms: number): Promise<boolean> => {
+      if (wc.isDestroyed() || wc.isCrashed()) return false
+      if (wc.isLoading()) return true // still loading: no verdict, not a paint failure
+      try {
+        const run = world === undefined ? wc.executeJavaScript(RAF) : wc.executeJavaScriptInIsolatedWorld(world, [{ code: RAF }])
+        return (await Promise.race([run, new Promise<false>((r) => setTimeout(() => r(false), ms))])) === true
+      } catch {
+        return true // the page refused the script (navigating): no verdict
+      }
+    },
+  }
+}
+
+/** Isolated world for the panel page paint probe (never the page's own world). */
+const PANEL_PROBE_WORLD = 1005
 
 export function createElectronPanelFactories(d: ElectronViewDeps) {
   return {
@@ -64,6 +98,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       view.setBackgroundColor('#ffffff')
       d.onView?.(view)
       const wc = view.webContents
+      const bounds = memoBounds(view)
       wc.on('page-title-updated', (_e, title) => cb.onTitle(title))
       wc.on('page-favicon-updated', (_e, icons) => {
         if (icons[0]) cb.onFavicon(icons[0])
@@ -92,7 +127,8 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       return {
         view,
         webContentsId: wc.id,
-        setBounds: memoBounds(view),
+        setBounds: bounds.set,
+        ...viewHealth(view, bounds.again, PANEL_PROBE_WORLD),
         setVisible: (v) => view.setVisible(v),
         setBorderRadius: (r) => view.setBorderRadius(r),
         loadURL: (url) => void wc.loadURL(url).catch(() => {}),
@@ -113,16 +149,18 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
       view.setBackgroundColor('#00000000')
       d.onView?.(view)
       d.loadFrame(view.webContents)
+      const bounds = memoBounds(view)
       return {
         view,
         webContentsId: view.webContents.id,
-        setBounds: memoBounds(view),
+        setBounds: bounds.set,
+        ...viewHealth(view, bounds.again),
         setVisible: (v) => view.setVisible(v),
         setBorderRadius: (r) => view.setBorderRadius(r),
         send: (state: PanelUiState) => {
           if (!view.webContents.isDestroyed()) view.webContents.send('panel:state', state)
         },
-        popupMenu: (items: PanelMenuItem[]) => {
+        popupMenu: (items: PanelMenuItem[], onClose?: () => void) => {
           const menu = Menu.buildFromTemplate(
             items.map((i) =>
               i.separator
@@ -130,7 +168,7 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
                 : { label: i.label, enabled: i.enabled ?? true, click: () => i.run?.() },
             ),
           )
-          menu.popup({ window: d.getWindow() ?? undefined })
+          menu.popup({ window: d.getWindow() ?? undefined, callback: () => onClose?.() })
         },
       }
     },

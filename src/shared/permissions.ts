@@ -186,6 +186,8 @@ export interface PermissionPromptPayload {
   origin: string
   kinds: PromptKind[]
   canRemember: boolean
+  /** The user opened this from a menu (the site did not ask): no checkbox, the answer is saved. */
+  manual?: boolean
   /** Other prompts waiting in this tab. */
   waiting: number
   /** display-capture only: what the user may share. */
