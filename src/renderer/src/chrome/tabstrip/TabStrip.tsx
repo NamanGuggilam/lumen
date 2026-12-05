@@ -1,0 +1,317 @@
+/**
+ * The top tab bar (settings.tabs.layout = 'horizontal'), drawn above the page card.
+ *
+ * Locked tabs as icons, then the Space's loose tabs, tab groups and open folders (see shared/tabStrip.ts). A group
+ * is a coloured chip followed by its tabs: click the chip to collapse or expand it, right-click it to name, colour,
+ * ungroup, close or save it as a folder. Tabs drag to reorder and into or out of a group.
+ */
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
+import type { MenuSpec } from '../../../../shared/ipc'
+import { buildStrip, dropMove, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
+import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconVolume } from '../../icons'
+import type { SidebarActions } from '../sidebar/actions'
+import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
+import { Favicon } from '../sidebar/parts'
+import './tabstrip.css'
+
+/** Names for the group colours (SPACE_PALETTE order), for the colour submenu. */
+const COLOR_NAMES = ['Sage', 'Clay', 'Slate', 'Sand', 'Rose', 'Plum', 'Teal', 'Olive', 'Stone', 'Amber', 'Indigo', 'Moss']
+const DRAG_START_PX = 5
+
+interface MenuNode {
+  label: string
+  disabled?: boolean
+  submenu?: MenuNode[]
+  run?: () => void
+}
+
+type Actions = SidebarActions & { popupMenu(items: MenuSpec[]): Promise<number[] | null> }
+
+/** Native context menu (drawn above the page views); runs the picked item. */
+function popup(actions: Actions, items: MenuNode[]): void {
+  const spec = (list: MenuNode[]): MenuSpec[] => list.map((it) => ({ label: it.label, disabled: it.disabled, submenu: it.submenu ? spec(it.submenu) : undefined }))
+  void actions
+    .popupMenu(spec(items))
+    .then((path) => {
+      let list = items
+      let hit: MenuNode | undefined
+      for (const i of path ?? []) {
+        hit = list[i]
+        list = hit?.submenu ?? []
+      }
+      hit?.run?.()
+    })
+    .catch(() => {})
+}
+
+function Chip({ entry, actions, renaming, onRename }: { entry: StripChip; actions: Actions; renaming: boolean; onRename(on: boolean): void }) {
+  const { folder, open, count } = entry
+  const [name, setName] = useState(folder.name)
+  useEffect(() => setName(folder.name), [folder.name, renaming])
+  const label = folder.name || (folder.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME)
+  const commit = () => {
+    onRename(false)
+    if (name.trim() !== folder.name) void actions.renameFolder(folder.id, name.trim())
+  }
+  const menu = (): MenuNode[] => [
+    { label: 'Rename…', run: () => onRename(true) },
+    {
+      label: 'Colour',
+      submenu: SPACE_PALETTE.map((c, i) => ({ label: `${COLOR_NAMES[i] ?? c}${c === folder.color ? '  (current)' : ''}`, run: () => void actions.setFolderStyle(folder.id, { color: c }) })),
+    },
+    { label: 'New tab in group', run: () => void Promise.resolve(actions.setFolderCollapsed(folder.id, false)).then(() => actions.newTab()) },
+    { label: open ? 'Collapse' : 'Expand', run: () => void actions.setFolderCollapsed(folder.id, open) },
+    folder.group
+      ? { label: 'Save as folder (keep it in the sidebar)', run: () => void actions.setFolderStyle(folder.id, { group: false }) }
+      : { label: 'Make it a temporary group', run: () => void actions.setFolderStyle(folder.id, { group: true }) },
+    { label: 'Ungroup (keep tabs)', run: () => void actions.deleteFolder(folder.id) },
+    { label: 'Close group and its tabs', disabled: count === 0, run: () => void actions.deleteFolder(folder.id, true) },
+  ]
+  return (
+    <div
+      className={`ts-chip${open ? ' open' : ''}${folder.group ? '' : ' saved'}`}
+      style={{ '--chip': folder.color ?? 'var(--text-tertiary)' } as CSSProperties}
+      data-testid="strip-chip"
+      data-folder-id={folder.id}
+      data-open={open ? 'true' : 'false'}
+      data-kind={folder.group ? 'group' : 'folder'}
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      aria-label={`${label}, ${count} ${count === 1 ? 'tab' : 'tabs'}, ${open ? 'expanded' : 'collapsed'}`}
+      title={folder.group ? `${label}: click to ${open ? 'collapse' : 'expand'}` : `${label} (folder): click to take it out of the tab bar`}
+      onClick={(e) => {
+        if (renaming || (e.target as HTMLElement).tagName === 'INPUT') return
+        void actions.setFolderCollapsed(folder.id, open)
+      }}
+      onDoubleClick={() => onRename(true)}
+      onKeyDown={(e) => {
+        if (renaming || e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          void actions.setFolderCollapsed(folder.id, open)
+        }
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        popup(actions, menu())
+      }}
+    >
+      {!folder.group ? (
+        <span className="ts-chip-icon">
+          <IconFolder />
+        </span>
+      ) : (
+        <span className="ts-chip-dot" aria-hidden />
+      )}
+      {renaming ? (
+        <input
+          className="ts-chip-input"
+          autoFocus
+          value={name}
+          placeholder="Name this group"
+          aria-label="Group name"
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit()
+            else if (e.key === 'Escape') onRename(false)
+          }}
+        />
+      ) : (
+        (folder.name || !open) && (
+          <span className="ts-chip-name">
+            {folder.name}
+            {!open && <span className="ts-chip-count">{folder.name ? ` ${count}` : count}</span>}
+          </span>
+        )
+      )}
+    </div>
+  )
+}
+
+function Tab({
+  entry,
+  active,
+  actions,
+  groups,
+  drop,
+  dragging,
+  onPointerDown,
+  onRenameGroup,
+}: {
+  entry: StripTab
+  active: boolean
+  actions: Actions
+  groups: Folder[]
+  drop: 'before' | 'after' | null
+  dragging: boolean
+  onPointerDown(e: ReactPointerEvent<HTMLDivElement>): void
+  onRenameGroup(id: string): void
+}) {
+  const { tab, locked, group } = entry
+  const title = displayTitle(tab)
+  const menu = (): MenuNode[] => [
+    {
+      label: 'Add to new group',
+      disabled: locked || entry.child,
+      run: () => void actions.createFolder({ tabIds: [tab.id], group: true }).then((id) => id && onRenameGroup(id)),
+    },
+    {
+      label: 'Add to group',
+      disabled: locked || entry.child || groups.filter((g) => g.id !== group?.id).length === 0,
+      submenu: groups.filter((g) => g.id !== group?.id).map((g) => ({ label: g.name || (g.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME), run: () => void actions.moveTab(tab.id, { folderId: g.id, index: Number.MAX_SAFE_INTEGER }) })),
+    },
+    { label: 'Remove from group', disabled: !group || entry.child, run: () => void actions.moveTab(tab.id, { folderId: null, index: Number.MAX_SAFE_INTEGER }) },
+    { label: 'Duplicate', run: () => void actions.duplicateTab(tab.id) },
+    { label: tab.muted ? 'Unmute' : 'Mute', run: () => void actions.toggleMute(tab.id) },
+    locked ? { label: 'Unlock', run: () => void actions.unlockTab(tab.id) } : { label: 'Lock (keep it as an icon)', disabled: entry.child, run: () => void actions.lockTab(tab.id) },
+    { label: 'Add to Favorites', disabled: locked, run: () => void actions.addFavorite({ tabId: tab.id }) },
+    { label: 'Close', disabled: locked, run: () => void actions.closeTab(tab.id) },
+  ]
+  return (
+    <div
+      role="tab"
+      tabIndex={0}
+      aria-selected={active}
+      aria-label={title}
+      title={title}
+      data-testid="strip-tab"
+      data-tab-id={tab.id}
+      data-locked={locked ? 'true' : undefined}
+      data-group={group?.id}
+      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', group && 'grouped', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
+      style={group ? ({ '--chip': group.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
+      onPointerDown={onPointerDown}
+      onClick={() => void actions.activateTab(tab.id)}
+      onAuxClick={(e) => {
+        if (e.button === 1 && !locked) void actions.closeTab(tab.id)
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          void actions.activateTab(tab.id)
+        }
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        popup(actions, menu())
+      }}
+    >
+      <Favicon url={faviconFor(tab)} />
+      {!locked && <span className="ts-title">{title}</span>}
+      {tab.audible && !tab.muted && (
+        <span className="ts-audio" aria-label="Playing audio">
+          <IconVolume />
+        </span>
+      )}
+      {!locked && (
+        <button
+          type="button"
+          className="ts-close"
+          tabIndex={-1}
+          aria-label={`Close ${title}`}
+          title="Close"
+          data-testid="strip-close"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            void actions.closeTab(tab.id)
+          }}
+        >
+          <IconX />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; actions: Actions }) {
+  const view = useMemo(() => buildSpaceView(snapshot, snapshot.activeSpaceId), [snapshot.tabs, snapshot.folders, snapshot.activeSpaceId])
+  const entries = useMemo<StripEntry[]>(() => buildStrip(view), [view])
+  const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const latest = useRef({ view, actions })
+  latest.current = { view, actions }
+
+  // Keep the active tab in view when there are more tabs than fit.
+  useEffect(() => {
+    rootRef.current?.querySelector('.ts-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [snapshot.activeTabId, entries.length])
+
+  const beginDrag = (e: ReactPointerEvent<HTMLDivElement>, entry: StripTab) => {
+    if (e.button !== 0 || entry.locked || entry.child || (e.target as HTMLElement).closest('button')) return
+    const id = entry.tab.id
+    const x0 = e.clientX
+    let moved = false
+    const hit = (x: number, y: number): DropAt | null => {
+      const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]')
+      if (!el || el.dataset.tabId === id || el.dataset.locked) return null
+      const r = el.getBoundingClientRect()
+      return { targetId: el.dataset.tabId!, edge: x < r.left + r.width / 2 ? 'before' : 'after' }
+    }
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < DRAG_START_PX) return
+      moved = true
+      setDrag({ id, at: hit(ev.clientX, ev.clientY) })
+    }
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      setDrag(null)
+      if (!moved || ev.type === 'pointercancel') return
+      const at = hit(ev.clientX, ev.clientY)
+      const to = at && dropMove(latest.current.view, id, at)
+      if (to) void latest.current.actions.moveTab(id, { parentId: null, folderId: to.folderId, index: to.index })
+      // The click that follows a drag must not activate the tab.
+      window.addEventListener('click', (c) => c.stopPropagation(), { capture: true, once: true })
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+  }
+
+  return (
+    <div className="ts-root" ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
+      <button
+        type="button"
+        className="ts-btn"
+        title="List tabs in the sidebar instead"
+        aria-label="List tabs in the sidebar instead"
+        data-testid="strip-layout"
+        onClick={() => void actions.runCommand?.('tabs.toggleLayout')}
+      >
+        <IconPanelLeft />
+      </button>
+      <div className="ts-scroll">
+        {entries.map((e) =>
+          e.kind === 'chip' ? (
+            <Chip key={`c:${e.folder.id}`} entry={e} actions={actions} renaming={renaming === e.folder.id} onRename={(on) => setRenaming(on ? e.folder.id : null)} />
+          ) : (
+            <Tab
+              key={e.tab.id}
+              entry={e}
+              active={e.tab.id === snapshot.activeTabId}
+              actions={actions}
+              groups={groups}
+              dragging={drag?.id === e.tab.id}
+              drop={drag?.at?.targetId === e.tab.id ? drag.at.edge : null}
+              onPointerDown={(ev) => beginDrag(ev, e)}
+              onRenameGroup={setRenaming}
+            />
+          ),
+        )}
+        <button type="button" className="ts-btn ts-new" title="New tab" aria-label="New tab" data-testid="strip-new" onClick={() => void actions.newTab()}>
+          <IconPlus />
+        </button>
+      </div>
+      {/* Empty space at the end moves the window (an empty leaf: see dragRegions.spec). */}
+      <div className="ts-drag" aria-hidden />
+    </div>
+  )
+}

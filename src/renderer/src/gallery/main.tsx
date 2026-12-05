@@ -27,6 +27,8 @@ import { SplitSection } from './sections/SplitSection'
 import { Sidebar } from '../chrome/sidebar'
 import type { SidebarActions } from '../chrome/sidebar/actions'
 import { MOCK_SNAPSHOT } from '../chrome/sidebar/mock'
+import { TabStrip } from '../chrome/tabstrip/TabStrip'
+import { SPACE_PALETTE } from '../../../shared/model'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconBack, IconCheck, IconClose, IconCopy, IconDone, IconForward, IconGlobe, IconReload, IconVolume } from '../icons'
 import '../styles/base.css'
@@ -146,6 +148,17 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
         <SidebarSection />
       </Section>
 
+      <Section title="Top tab bar (tabs across the top): locked icon · tabs · a tab group · an open folder">
+        <div style={{ borderRadius: 'var(--radius-card)', background: 'var(--bg)', boxShadow: '0 0 0 1px var(--hairline)' }}>
+          <TabStrip
+            snapshot={{
+              ...snapshot,
+              folders: snapshot.folders.map((f, i) => (i === 0 ? { ...f, group: true, color: SPACE_PALETTE[2], name: 'Research' } : { ...f, collapsed: false, color: SPACE_PALETTE[1] })),
+            }}
+            actions={actions}
+          />
+        </div>
+      </Section>
       <Section title="Edge hints">
         <EdgeSection />
       </Section>

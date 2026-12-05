@@ -46,6 +46,13 @@ export interface Folder {
   order: number
   /** Smart folder: site rules (shared/smartFolders.ts). Loose tabs in this Space that open a matching page move in. */
   rules?: string[]
+  /**
+   * A tab group: a temporary grouping made while working. It behaves like a folder (members, order, collapse), but
+   * it is not listed among the saved folders of the sidebar when tabs are in the top bar; "Save as folder" clears it.
+   */
+  group?: boolean
+  /** Colour of the group's chip and of its tabs' underline in the top tab bar (a hex from SPACE_PALETTE). */
+  color?: string
 }
 
 /** Name of the temporary Quick Search Space. */

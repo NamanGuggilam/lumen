@@ -11,6 +11,15 @@ describe('Space rail width', () => {
   })
 })
 
+describe('Top tab bar', () => {
+  it('the CSS token --tabstrip-height matches TAB_STRIP_PX', async () => {
+    const { TAB_STRIP_PX } = await import('../../src/shared/layout')
+    const css = readFileSync('src/renderer/src/styles/tokens.css', 'utf8')
+    const m = /--tabstrip-height:\s*(\d+)px/.exec(css)
+    expect(m && Number(m[1])).toBe(TAB_STRIP_PX)
+  })
+})
+
 describe('Right panel grip', () => {
   it('the CSS token --panel-rail matches PANEL_RAIL_WIDTH', async () => {
     const { PANEL_RAIL_WIDTH } = await import('../../src/shared/panels')

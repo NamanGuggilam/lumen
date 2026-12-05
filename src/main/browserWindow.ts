@@ -74,7 +74,7 @@ import type { ExtensionPermissionPrompt, ExtensionsUpdate } from '../shared/exte
 import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
-import { SPACE_RAIL_PX, edgeCursor } from '../shared/layout'
+import { TAB_STRIP_PX, SPACE_RAIL_PX, edgeCursor } from '../shared/layout'
 import { favoriteAway, unreadFromTitle, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
@@ -1786,12 +1786,19 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     const rw = strip('right')
     const left = lw ? lw : inset
     const right = rw ? width - rw : width - inset
+    // Tabs across the top: the tab bar sits between the window's top inset and the page card.
+    const bar = this.tabBarHeight
     return {
       x: left + border,
-      y: inset + border,
+      y: inset + bar + border,
       width: Math.max(0, right - left - 2 * border),
-      height: Math.max(0, height - 2 * inset - 2 * border),
+      height: Math.max(0, height - 2 * inset - bar - 2 * border),
     }
+  }
+
+  /** Height the top tab bar takes above the page card (0 when tabs are listed in the sidebar). */
+  get tabBarHeight(): number {
+    return this.core.settings.tabs.layout === 'horizontal' ? TAB_STRIP_PX : 0
   }
 
   /** A tab's element is in HTML fullscreen (video): it fills the window above everything (see wireInput). */
@@ -2709,6 +2716,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.edges.toggle(this.tabsSide)
       case 'rightPanel.toggle':
         return this.edges.toggle(this.panelSide)
+      case 'tabs.toggleLayout':
+        return void this.core.setSettings({ tabs: { layout: this.core.settings.tabs.layout === 'horizontal' ? 'vertical' : 'horizontal' } })
       case 'focus.toggle':
         return this.toggleFocusMode()
       case 'split.open':

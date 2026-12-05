@@ -1,0 +1,111 @@
+/**
+ * Tabs across the top (tabs.layout = 'horizontal'): the tab bar above the page card, tab groups (chips that collapse),
+ * and saved folders that live in the sidebar and open in the bar as a group.
+ */
+import { expect, test } from '@playwright/test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { freshUserData, launchLumen } from './helpers/launch'
+
+test('top tab bar: layout, tabs, groups, folders from the sidebar, and switching back', async () => {
+  const srv = createServer((q, r) => {
+    r.setHeader('content-type', 'text/html')
+    r.end(`<title>${(q.url ?? '/').slice(1) || 'Home'}</title>page`)
+  })
+  await new Promise<void>((res) => srv.listen(0, '127.0.0.1', res))
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  const app = await launchLumen({ userData: freshUserData('lumen-tabstrip-'), startUrl: `${base}/Home` })
+  try {
+    const ev = <T>(src: string, arg?: unknown) =>
+      app.evaluate((_e, x) => {
+        const L = (globalThis as any).__lumen
+        return new Function('w', 'core', 'arg', `return (${x.src})(w, core, arg)`)(L.focused(), L.core, x.arg)
+      }, { src, arg }) as Promise<T>
+    const chrome = <T>(js: string) => ev<T>(`(w, core, js) => w.chrome.webContents.executeJavaScript(js)`, js)
+    const invoke = <T = unknown>(channel: string, payload?: unknown) => chrome<T>(`window.browserAPI.invoke(${JSON.stringify(channel)}${payload === undefined ? '' : ', ' + JSON.stringify(payload)})`)
+    // The bar as a list: tabs by name (background tabs load lazily, so names come from their ids), chips in brackets.
+    const names: Record<string, string> = {}
+    const strip = async () =>
+      (
+        await chrome<string[]>(
+          `[...document.querySelectorAll('[data-testid="tab-strip"] [data-testid="strip-tab"], [data-testid="tab-strip"] [data-testid="strip-chip"]')].map((e) => e.dataset.testid === 'strip-chip' ? '[' + (e.querySelector('.ts-chip-name')?.textContent ?? '') + (e.dataset.open === 'true' ? '' : ' closed') + ']' : (e.dataset.locked ? '*' : '') + e.dataset.tabId)`,
+        )
+      ).map((x) => (x.startsWith('[') ? x : (x.startsWith('*') ? '*' : '') + (names[x.replace('*', '')] ?? x)))
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Home')
+    // Dock the sidebar so it renders in the chrome view.
+    await ev(`w => { if (w.edgeView('left').mode !== 'pinned') { w.run('sidebar.toggle'); w.run('sidebar.toggle') } }`)
+    await expect.poll(() => ev<string>(`w => w.edgeView('left').mode`)).toBe('pinned')
+    const home = await ev<string>('(w, core) => core.model.activeTabId')
+    const mk = (t: string) => ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, `${base}/${t}`)
+    const [a, b, c, d] = [await mk('A'), await mk('B'), await mk('C'), await mk('D')]
+    Object.assign(names, { [home]: 'Home', [a]: 'A', [b]: 'B', [c]: 'C', [d]: 'D' })
+
+    // 1. Vertical (default): no bar; the page card starts at the window inset.
+    expect(await chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(false)
+    const y0 = await ev<number>('w => w.contentRect.y')
+
+    // 2. Switch with the sidebar's button: the bar appears, the page moves down by its height, and they agree.
+    await chrome(`document.querySelector('[data-testid="top-layout"]').click(); 1`)
+    await expect.poll(() => ev<string>('(w, core) => core.settings.tabs.layout')).toBe('horizontal')
+    await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(true)
+    expect(await ev<number>('w => w.contentRect.y')).toBe(y0 + 40)
+    await expect.poll(async () => {
+      const card = await chrome<{ top: number; left: number; width: number; height: number }>(`(() => { const r = document.querySelector('.page-card').getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) } })()`)
+      const c2 = await ev<{ x: number; y: number; width: number; height: number }>('w => w.contentRect')
+      // The card's 1px border surrounds the native page view.
+      return [card.top + 1, card.left + 1, card.width - 2, card.height - 2].join() === [c2.y, c2.x, c2.width, c2.height].join()
+    }).toBe(true)
+    expect(await ev<{ y: number }>('w => w.activeLive().view.getBounds()')).toMatchObject({ y: y0 + 40 })
+    expect(await strip()).toEqual(['Home', 'A', 'B', 'C', 'D'])
+    // The sidebar lists no loose tabs now.
+    expect(await chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBe(0)
+
+    // 3. Click a tab in the bar; close one with its button.
+    await chrome(`document.querySelector('[data-testid="strip-tab"][data-tab-id="${b}"]').click(); 1`)
+    await expect.poll(() => ev<string>('(w, core) => core.model.activeTabId')).toBe(b)
+    await chrome(`document.querySelector('[data-testid="strip-tab"][data-tab-id="${d}"] [data-testid="strip-close"]').click(); 1`)
+    await expect.poll(strip).toEqual(['Home', 'A', 'B', 'C'])
+
+    // 4. A tab group (not a folder): a chip in the bar followed by its tabs; clicking the chip collapses it.
+    const g = (await invoke<{ folderId: string }>('folder:create', { tabIds: [a, b], group: true, name: 'Work' })).folderId
+    await expect.poll(strip).toEqual(['Home', '[Work]', 'A', 'B', 'C'])
+    expect(await chrome<string | undefined>(`document.querySelector('[data-testid="strip-tab"][data-tab-id="${a}"]').dataset.group`)).toBe(g)
+    // It is not listed among the sidebar's folders.
+    expect(await chrome<number>(`document.querySelectorAll('.dock [data-testid="folder-row"]').length`)).toBe(0)
+    await chrome(`document.querySelector('[data-testid="strip-chip"][data-folder-id="${g}"]').click(); 1`)
+    await expect.poll(strip).toEqual(['Home', '[Work 2 closed]', 'C'])
+    await chrome(`document.querySelector('[data-testid="strip-chip"][data-folder-id="${g}"]').click(); 1`)
+    await expect.poll(strip).toEqual(['Home', '[Work]', 'A', 'B', 'C'])
+    // Drop C after A (what a drag does): it joins the group at that spot.
+    await invoke('tab:move', { tabId: c, parentId: null, folderId: g, index: 1 })
+    await expect.poll(strip).toEqual(['Home', '[Work]', 'A', 'C', 'B'])
+    // Recolour and save it as a folder: it now also lives in the sidebar.
+    await invoke('folder:setStyle', { folderId: g, color: '#6b7f99', group: false })
+    await expect.poll(() => chrome<string[]>(`[...document.querySelectorAll('.dock [data-testid="folder-title"]')].map((e) => e.firstChild.textContent)`)).toEqual(['Work'])
+    expect(await ev<unknown>(`(w, core, id) => { const f = core.model.folders.find((x) => x.id === id); return { group: f.group ?? null, color: f.color } }`, g)).toEqual({ group: null, color: '#6b7f99' })
+
+    // 5. A saved folder: closed, it is only in the sidebar; clicking it there opens its tabs in the bar.
+    await chrome(`document.querySelector('.dock [data-testid="folder-row"]').click(); 1`)
+    await expect.poll(strip, { timeout: 5000 }).toEqual(['Home'])
+    expect(await chrome<string | null>(`document.querySelector('.dock [data-testid="folder-row"]').getAttribute('data-in-bar')`)).toBeNull()
+    await chrome(`document.querySelector('.dock [data-testid="folder-row"]').click(); 1`)
+    await expect.poll(strip, { timeout: 5000 }).toEqual(['Home', '[Work]', 'A', 'C', 'B'])
+    expect(await chrome<string | null>(`document.querySelector('.dock [data-testid="folder-row"]').getAttribute('data-in-bar')`)).toBe('true')
+    // Its tabs are not listed inline in the sidebar.
+    expect(await chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBe(0)
+
+    // 6. A locked tab is an icon at the start of the bar.
+    await invoke('tab:move', { tabId: home, pinned: true, index: 0 })
+    await expect.poll(strip).toEqual(['*Home', '[Work]', 'A', 'C', 'B'])
+
+    // 7. The bar's own button (and the command) switch back: no bar, the page back at the top, tabs in the sidebar.
+    await chrome(`document.querySelector('[data-testid="strip-layout"]').click(); 1`)
+    await expect.poll(() => ev<string>('(w, core) => core.settings.tabs.layout')).toBe('vertical')
+    await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(false)
+    expect(await ev<number>('w => w.contentRect.y')).toBe(y0)
+    await expect.poll(() => chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBeGreaterThan(2)
+  } finally {
+    await app.close()
+    srv.close()
+  }
+})

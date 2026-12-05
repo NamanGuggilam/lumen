@@ -388,7 +388,7 @@ test('footer: Archive, Downloads, Site info, Extensions, Help (opens Settings â†
   const ids = await chrome<string[]>(`[...document.querySelectorAll('.sb-cur ~ * [data-testid="sidebar-footer"] button, [data-testid="sidebar-footer"] button')].map((b) => b.dataset.testid || b.getAttribute('aria-label'))`)
   expect([...new Set(ids)]).toEqual(['footer-archive', 'footer-downloads', 'Site info', 'ext-header-btn', 'footer-help', 'footer-settings'])
   const top = await chrome<string[]>(`[...document.querySelector('.sb-top').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`)
-  expect(top).toEqual(['Toggle sidebar', 'Quick Search', 'Search'])
+  expect(top).toEqual(['Toggle sidebar', 'Switch tabs between the sidebar and the top bar', 'Quick Search', 'Search'])
   await chrome(`document.querySelector('[data-testid="footer-help"]').click()`)
   await expect.poll(() => ev<string>('w => w.activeTab().url')).toContain('lumen://settings#shortcuts')
   await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)

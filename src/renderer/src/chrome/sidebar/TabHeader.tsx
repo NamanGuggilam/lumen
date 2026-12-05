@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
 import { PERSONAL_PROFILE_ID, type Profile } from '../../../../shared/profiles'
-import { IconBlocks, IconClose, IconLock, IconMax, IconMin, IconPanelLeft, IconQuick, IconSearch, IconSettings, IconShield } from '../../icons'
+import { IconTabsTop, IconBlocks, IconClose, IconLock, IconMax, IconMin, IconPanelLeft, IconQuick, IconSearch, IconSettings, IconShield } from '../../icons'
 import { PinnedExtensions } from '../../extensions/PinnedExtensions'
 import { headerExtensions } from '../../extensions/store'
 import { formatAcceleratorText } from '../../settings/shortcuts'
@@ -37,7 +37,7 @@ export function TopBar() {
   const tab = snapshot.tabs.find((t) => t.id === snapshot.activeTabId)
   const quick = snapshot.spaces.find((s) => s.kind === 'quick')
   const { shortcuts } = snapshot.settings
-  const hint = (id: 'sidebar.toggle' | 'space.quickSearch' | 'tab.new') => formatAcceleratorText(shortcuts?.[id] ?? DEFAULT_SHORTCUTS[id], snapshot.platform)
+  const hint = (id: 'sidebar.toggle' | 'space.quickSearch' | 'tab.new' | 'tabs.toggleLayout') => formatAcceleratorText(shortcuts?.[id] ?? DEFAULT_SHORTCUTS[id], snapshot.platform)
   return (
     <div className="sb-top">
       {snapshot.platform === 'darwin' ? (
@@ -68,6 +68,16 @@ export function TopBar() {
       </div>
       <span className="sb-spacer" />
       <div className="sb-nav no-drag">
+        <button
+          className={'icon-btn' + (snapshot.settings.tabs.layout === 'horizontal' ? ' active' : '')}
+          title={`${snapshot.settings.tabs.layout === 'horizontal' ? 'Tabs are across the top: list them here instead' : 'Tabs are listed here: put them across the top'}  ${hint('tabs.toggleLayout')}`}
+          aria-label="Switch tabs between the sidebar and the top bar"
+          aria-pressed={snapshot.settings.tabs.layout === 'horizontal'}
+          data-testid="top-layout"
+          onClick={() => actions.runCommand?.('tabs.toggleLayout')}
+        >
+          <IconTabsTop />
+        </button>
         <button
           className={'icon-btn' + (quick && snapshot.activeSpaceId === quick.id ? ' active' : '')}
           title={`Quick Search  ${hint('space.quickSearch')}`}

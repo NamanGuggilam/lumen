@@ -382,3 +382,46 @@ describe('smart folders', () => {
     expect(model.getTab(t.id)!.folderId).toBe(null)
   })
 })
+
+describe('tab groups', () => {
+  it('a group is a folder flagged as temporary: unnamed, coloured, holding the given tabs', () => {
+    const { model, space, ids } = setup()
+    const g = model.createFolder({ tabIds: [ids[1]!, ids[2]!], group: true })
+    expect(g).toMatchObject({ group: true, name: '', collapsed: false })
+    expect(g.color).toMatch(/^#[0-9a-f]{6}$/i)
+    expect(model.openTabs.filter((t) => t.folderId === g.id).map((t) => t.id)).toEqual([ids[1], ids[2]])
+    expect(topSeq(model, space)).toEqual([ids[0], g.id, ids[3], ids[4]])
+    // The next group in the Space takes a different colour.
+    const h = model.createFolder({ tabIds: [ids[3]!], group: true })
+    expect(h.color).not.toBe(g.color)
+    // A plain folder keeps its default name and has no colour unless one is given.
+    const f = model.createFolder({ tabIds: [ids[4]!] })
+    expect(f.group).toBeUndefined()
+    expect(f.color).toBeUndefined()
+    expect(f.name).toBe(DEFAULT_FOLDER_NAME)
+    assertDense(model)
+  })
+
+  it('a group can stay unnamed or be named; a saved folder cannot lose its name', () => {
+    const { model, ids } = setup()
+    const g = model.createFolder({ tabIds: [ids[0]!], group: true })
+    expect(model.renameFolder(g.id, 'Research').name).toBe('Research')
+    expect(model.renameFolder(g.id, '  ').name).toBe('')
+    const f = model.createFolder({ tabIds: [ids[1]!], name: 'Kept' })
+    expect(() => model.renameFolder(f.id, '  ')).toThrow()
+  })
+
+  it('setFolderStyle recolours, saves a group as a folder (naming an unnamed one), and makes a folder temporary', () => {
+    const { model, ids } = setup()
+    const g = model.createFolder({ tabIds: [ids[0]!], group: true })
+    expect(model.setFolderStyle(g.id, { color: '#6b7f99' }).color).toBe('#6b7f99')
+    expect(model.setFolderStyle(g.id, { color: 'red' }).color).toBeUndefined() // not a hex: cleared
+    const saved = model.setFolderStyle(g.id, { group: false })
+    expect(saved.group).toBeUndefined()
+    expect(saved.name).toBe(DEFAULT_FOLDER_NAME)
+    expect(model.setFolderStyle(g.id, { group: true }).group).toBe(true)
+    // Ungrouping (deleting the folder) leaves its tab in place at the top level.
+    model.deleteFolder(g.id)
+    expect(model.getTab(ids[0]!)!.folderId).toBeNull()
+  })
+})

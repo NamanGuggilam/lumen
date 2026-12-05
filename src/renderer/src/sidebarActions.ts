@@ -43,6 +43,7 @@ export function useSidebarActions(): SidebarActions {
       closeSplit: () => api.invoke('split:close', {}),
       dragOverPage: (point) => void api.invoke('drag:page', { point }),
       dropOnPage: (p) => api.invoke('drag:drop', p),
+      setFolderStyle: (folderId, style) => api.invoke('folder:setStyle', { folderId, ...style }),
       createFolder: async (input) => {
         try {
           return (await api.invoke('folder:create', { ...input })).folderId

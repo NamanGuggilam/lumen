@@ -18,7 +18,7 @@
 import { matchSmartFolder, parseRules } from '../../shared/smartFolders'
 import { normalizeSpaceIcon } from '../../shared/spaceIcons'
 import type { Folder, ID, Space, Tab } from '../../shared/model'
-import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES } from '../../shared/model'
+import { DEFAULT_FOLDER_NAME, QUICK_SEARCH_NAME, SEED_SPACES, SPACE_PALETTE } from '../../shared/model'
 import type { Settings } from '../../shared/settings'
 import { ModelError } from './errors'
 
@@ -106,6 +106,8 @@ const isQuick = (s: Space) => s.kind === 'quick'
 const isBuiltIn = (s: Space) => isInbox(s) || isQuick(s)
 /** Normal Spaces first, then the Inbox, then Quick Search. */
 const rank = (s: Space) => (isQuick(s) ? 2 : isInbox(s) ? 1 : 0)
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
 export class BrowserModel {
   private readonly _spaces = new Map<ID, Space>()
@@ -1204,7 +1206,7 @@ export class BrowserModel {
    * (locked tabs and subpages are skipped; a parent's subpages follow it). The folder takes `index`
    * among the top-level items, else the slot of the first tab it swallowed, else the top.
    */
-  createFolder(input: { spaceId?: ID; name?: string; tabIds?: ID[]; index?: number } = {}): Folder {
+  createFolder(input: { spaceId?: ID; name?: string; tabIds?: ID[]; index?: number; group?: boolean; color?: string } = {}): Folder {
     const first = input.tabIds?.map((id) => this._tabs.get(id)).find((t): t is Tab => !!t)
     const spaceId = input.spaceId ?? first?.spaceId ?? this._activeSpaceId
     if (!spaceId) throw new ModelError('no_spaces', 'No Space to create a folder in')
@@ -1220,7 +1222,18 @@ export class BrowserModel {
       const slots = members.map((t) => seq.findIndex((x) => (t.folderId ? x.id === t.folderId : x.id === t.id))).filter((i) => i >= 0)
       at = slots.length ? Math.min(...slots) : 0
     }
-    const f: Folder = { id: this.deps.newId(), spaceId, name: input.name?.trim() || DEFAULT_FOLDER_NAME, collapsed: false, order: 0 }
+    // A tab group may stay unnamed (its chip is then a coloured dot) and takes the first colour not in use in its Space.
+    const used = new Set([...this._folders.values()].filter((x) => x.spaceId === spaceId).map((x) => x.color))
+    const color = input.color && HEX_COLOR.test(input.color) ? input.color : input.group ? (SPACE_PALETTE.find((c) => !used.has(c)) ?? SPACE_PALETTE[0]!) : undefined
+    const f: Folder = {
+      id: this.deps.newId(),
+      spaceId,
+      name: input.name?.trim() || (input.group ? '' : DEFAULT_FOLDER_NAME),
+      collapsed: false,
+      order: 0,
+      ...(input.group ? { group: true } : {}),
+      ...(color ? { color } : {}),
+    }
     const sources = new Set<string>()
     for (const t of members) {
       sources.add(t.folderId ?? '')
@@ -1242,7 +1255,27 @@ export class BrowserModel {
 
   renameFolder(id: ID, name: string): Folder {
     const f = this.needFolder(id)
-    f.name = this.cleanName(name, 'Folder name')
+    // A tab group may be unnamed (a coloured dot); a saved folder needs a name.
+    f.name = f.group && !name.trim() ? '' : this.cleanName(name, 'Folder name')
+    this.markF(f)
+    this.emit()
+    return clone(f)
+  }
+
+  /** Colour a folder or group, or turn a group into a saved folder (and back). An unnamed group saved as a folder gets the default name. */
+  setFolderStyle(id: ID, style: { color?: string | null; group?: boolean }): Folder {
+    const f = this.needFolder(id)
+    if (style.color !== undefined) {
+      if (style.color && HEX_COLOR.test(style.color)) f.color = style.color
+      else delete f.color
+    }
+    if (style.group !== undefined) {
+      if (style.group) f.group = true
+      else {
+        delete f.group
+        if (!f.name) f.name = DEFAULT_FOLDER_NAME
+      }
+    }
     this.markF(f)
     this.emit()
     return clone(f)

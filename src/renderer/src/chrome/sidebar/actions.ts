@@ -96,7 +96,9 @@ export interface SidebarActions {
   listSnoozed(): Promise<SnoozedItem[]>
 
   /** New folder in the active Space (optionally holding `tabIds`); resolves to its id (null if main refused). */
-  createFolder(input?: { name?: string; tabIds?: ID[]; index?: number }): Promise<ID | null>
+  createFolder(input?: { name?: string; tabIds?: ID[]; index?: number; group?: boolean; color?: string }): Promise<ID | null>
+  /** Colour a folder or tab group; `group: false` saves a group as a folder. */
+  setFolderStyle(id: ID, style: { color?: string | null; group?: boolean }): Maybe<void>
   renameFolder(id: ID, name: string): Maybe<void>
   /** Smart folder: the sites whose pages it collects (empty = a plain folder). */
   setFolderRules(id: ID, rules: string[]): Maybe<void>

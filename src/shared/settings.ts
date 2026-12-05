@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 32
+export const SETTINGS_VERSION = 33
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -141,6 +141,11 @@ export const SettingsSchema = z.object({
       closeBehavior: z.enum(['done', 'close']).default('done'),
       /** Where a new tab lands in the list (and in a folder): the end, like SigmaOS (owner's choice). */
       newTabPosition: z.enum(['top', 'bottom']).default('bottom'),
+      /**
+       * Where the open tabs are listed. 'vertical': in the sidebar (the classic Lumen list). 'horizontal': in a tab
+       * bar across the top of the page; the sidebar then keeps what persists (Favorites, locked tabs, folders).
+       */
+      layout: z.enum(['vertical', 'horizontal']).default('vertical'),
       restoreOnLaunch: z.boolean().default(true),
       /** Two-finger swipe on a page goes back / forward (when the page itself can't scroll that way). */
       swipeNavigation: z.boolean().default(true),
@@ -408,6 +413,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   30: (s) => ({ ...s, version: 31 }),
   // v31 → v32: sidebar.suggestFolders (new, defaults fill in).
   31: (s) => ({ ...s, version: 32 }),
+  // v32 → v33: tabs.layout (new, default 'vertical' = unchanged).
+  32: (s) => ({ ...s, version: 33 }),
 }
 
 /**

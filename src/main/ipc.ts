@@ -59,7 +59,8 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
     index: z.number().int().min(0).max(100_000),
   }),
   'tab:duplicate': z.object({ tabId: id }),
-  'folder:create': z.object({ spaceId: id.optional(), name: z.string().max(200).optional(), tabIds: z.array(id).max(500).optional(), index: z.number().int().min(0).max(100_000).optional() }),
+  'folder:create': z.object({ spaceId: id.optional(), name: z.string().max(200).optional(), tabIds: z.array(id).max(500).optional(), index: z.number().int().min(0).max(100_000).optional(), group: z.boolean().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }),
+  'folder:setStyle': z.object({ folderId: id, color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), group: z.boolean().optional() }),
   'folder:rename': z.object({ folderId: id, name: z.string().max(200) }),
   'folder:fromSuggestion': z.object({ spaceId: id, site: z.string().min(1).max(200) }),
   'folder:setRules': z.object({ folderId: id, rules: z.array(z.string().max(200)).max(SMART_FOLDER_MAX_RULES) }),
@@ -252,6 +253,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
     core.model.duplicateTab(p.tabId)
   },
   'folder:create': ({ core }, p) => ({ folderId: core.model.createFolder(p).id }),
+  'folder:setStyle': ({ w, core }, p) => w.tryModel(() => core.model.setFolderStyle(p.folderId, { color: p.color, group: p.group })),
   'folder:fromSuggestion': ({ w, core }, p) => w.tryModel(() => core.acceptFolderSuggestion(p.spaceId, p.site)),
   'folder:setRules': ({ w, core }, p) => w.tryModel(() => core.model.setFolderRules(p.folderId, p.rules)),
   'folder:rename': ({ core }, p) => {

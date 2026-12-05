@@ -127,6 +127,7 @@
 
   /* ── layout ────────────────────────────────────────────────────── */
   --rail-width: 48px; /* Space rail; mirrors SPACE_RAIL_PX in src/shared/layout.ts (unit-tested) */
+  --tabstrip-height: 40px; /* top tab bar; mirrors TAB_STRIP_PX in src/shared/layout.ts (unit-tested) */
   --panel-rail: 52px; /* right panel icon rail; mirrors PANEL_RAIL_WIDTH in src/shared/panels.ts (unit-tested) */
   --panel-grip: 6px; /* right panel resize grip; mirrors PANEL_GRIP_PX in src/shared/panels.ts (unit-tested) */
 

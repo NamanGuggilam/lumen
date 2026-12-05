@@ -64,6 +64,17 @@ describe('round trips', () => {
     db.raw.prepare('UPDATE folders SET rules = ? WHERE id = ?').run('not json', 'f')
     expect(db.folders.all()[0]!.rules).toBeUndefined()
   })
+
+  it('folders round-trip the tab-group flag and colour; a bad stored colour is dropped', () => {
+    const db = openDatabase(':memory:')
+    db.spaces.upsert(space('a'))
+    db.folders.upsert({ ...folder('g', 'a'), group: true, color: '#8a9a7b' })
+    expect(db.folders.all()[0]).toMatchObject({ group: true, color: '#8a9a7b' })
+    db.raw.prepare("UPDATE folders SET color = 'javascript:x', grp = 0 WHERE id = 'g'").run()
+    const back = db.folders.all()[0]!
+    expect(back.group).toBeUndefined()
+    expect(back.color).toBeUndefined()
+  })
   it('tab with every optional field, and with none', () => {
     db.spaces.upsert(space('a'))
     db.folders.upsert(folder('f', 'a'))

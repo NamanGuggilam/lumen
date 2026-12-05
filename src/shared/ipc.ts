@@ -90,7 +90,9 @@ export interface InvokeMap {
   'tab:move': [{ tabId: ID; spaceId?: ID; parentId?: ID | null; folderId?: ID | null; pinned?: boolean; index: number }, void]
   'tab:duplicate': [{ tabId: ID }, void]
   // Sigma-style sidebar (#4): folders in the Tabs section.
-  'folder:create': [{ spaceId?: ID; name?: string; tabIds?: ID[]; index?: number }, { folderId: ID }]
+  'folder:create': [{ spaceId?: ID; name?: string; tabIds?: ID[]; index?: number; group?: boolean; color?: string }, { folderId: ID }]
+  /** Colour a folder or tab group; `group: false` saves a group as a folder, `true` makes a folder a temporary group. */
+  'folder:setStyle': [{ folderId: ID; color?: string | null; group?: boolean }, void]
   'folder:rename': [{ folderId: ID; name: string }, void]
   /** Smart folder: site rules (empty = plain folder). Matching loose tabs in its Space move in. */
   'folder:setRules': [{ folderId: ID; rules: string[] }, void]
@@ -375,6 +377,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'space:reorder',
   'tab:duplicate',
   'folder:create',
+  'folder:setStyle',
   'folder:rename',
   'folder:setRules',
   'folder:fromSuggestion',

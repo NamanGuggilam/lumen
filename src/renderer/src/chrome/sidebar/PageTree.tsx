@@ -1,3 +1,4 @@
+import { savedFolders } from '../../../../shared/tabStrip'
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
 import { IconChevron, IconDone, IconFolder, IconFolderSmart, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
@@ -321,7 +322,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
   )
 }
 
-function FolderRow({ node, index }: { node: FolderNode; index: number }) {
+function FolderRow({ node, index, topBar = false }: { node: FolderNode; index: number; topBar?: boolean }) {
   const { actions, drag, beginFolderDrag, openMenu, editing, setEditing } = useSidebar()
   const { folder } = node
   const open = !folder.collapsed
@@ -344,7 +345,10 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
     { label: 'Rename', onSelect: () => setEditing({ kind: 'folder', id: folder.id }) },
     { label: smart ? 'Smart folder: edit sites…' : 'Make smart folder (collect sites)…', onSelect: () => setEditing({ kind: 'folderRules', id: folder.id }) },
     ...(smart ? [{ label: 'Stop collecting (plain folder)', onSelect: () => void actions.setFolderRules(folder.id, []) }] : []),
-    { label: open ? 'Collapse' : 'Expand', onSelect: toggle },
+    { label: topBar ? (open ? 'Take out of the tab bar' : 'Open in the tab bar') : open ? 'Collapse' : 'Expand', onSelect: toggle },
+    ...(folder.group
+      ? [{ label: 'Save as folder', onSelect: () => void actions.setFolderStyle(folder.id, { group: false }) }]
+      : [{ label: 'Make it a temporary tab group', onSelect: () => void actions.setFolderStyle(folder.id, { group: true }) }]),
     { label: 'Delete folder (keep tabs)', onSelect: () => actions.deleteFolder(folder.id) },
     { label: 'Delete folder and close tabs', danger: true, disabled: node.tabCount === 0, onSelect: () => actions.deleteFolder(folder.id, true) },
   ]
@@ -360,10 +364,12 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
       data-top-index={index}
       data-index={index}
       data-collapsed={!open}
+      data-group={folder.group ? 'true' : undefined}
+      data-in-bar={topBar && open ? 'true' : undefined}
       data-count={node.nodes.length}
       data-parent-id=""
       data-has-children={node.nodes.length > 0}
-      className={['sb-row', 'sb-folder', drag?.tabId === folder.id && 'dragging', edge === 'before' && 'drop-before', edge === 'after' && 'drop-after', into && 'drop-into'].filter(Boolean).join(' ')}
+      className={['sb-row', 'sb-folder', topBar && open && 'in-bar', folder.group && 'is-group', drag?.tabId === folder.id && 'dragging', edge === 'before' && 'drop-before', edge === 'after' && 'drop-after', into && 'drop-into'].filter(Boolean).join(' ')}
       onClick={(e) => {
         if (renaming || editingRules || (e.target as HTMLElement).closest('input,[data-act]')) return
         if (click.current) clearTimeout(click.current)
@@ -416,8 +422,8 @@ function FolderRow({ node, index }: { node: FolderNode; index: number }) {
         />
       ) : (
         <span className="sb-title" data-testid="folder-title" title={smart ? `Smart folder: collects ${folder.rules!.join(', ')}` : undefined}>
-          {folder.name || DEFAULT_FOLDER_NAME}
-          {!open && <span className="sb-folder-count"> ({tabCountLabel(node.tabCount)})</span>}
+          {folder.name || (folder.group ? 'Tab group' : DEFAULT_FOLDER_NAME)}
+          {(!open || topBar) && <span className="sb-folder-count"> ({tabCountLabel(node.tabCount)})</span>}
         </span>
       )}
       <span className="sb-actions">
@@ -449,7 +455,10 @@ function Group({ node, view, index, folder, topId, topIndex, lockedBlock = false
  * loose tabs merged by order, then a muted "+ New Page" with a New Folder button.
  */
 export function PageTree({ view }: { view: SpaceView }) {
-  const { actions, drag, openMenu, newFolder } = useSidebar()
+  const { actions, drag, openMenu, newFolder, snapshot } = useSidebar()
+  // Tabs across the top: the sidebar keeps what persists. Locked tabs and saved folders stay here; loose tabs and
+  // tab groups are in the tab bar. A folder opened here shows its tabs in the bar as a group (not inline).
+  const topBar = snapshot.settings.tabs.layout === 'horizontal'
   const end = drag?.target?.zone === 'tree' && drag.target.edge === 'end'
   const lockDrop = drag?.target?.zone === 'locked' && drag.target.edge === 'end'
 
@@ -483,16 +492,27 @@ export function PageTree({ view }: { view: SpaceView }) {
             Drop here to lock
           </div>
         )}
+        {topBar && savedFolders(view.items).length > 0 && (
+          <div className="sb-section-label caps" data-testid="folders-label">
+            Folders
+          </div>
+        )}
         {view.items.map((it, i) =>
           it.kind === 'tab' ? (
-            <Group key={it.node.tab.id} node={it.node} view={view} index={i} topId={it.node.tab.id} topIndex={i} />
-          ) : (
-            <div key={it.node.folder.id} role="group" className="sb-folder-group">
-              <FolderRow node={it.node} index={i} />
-              {!it.node.folder.collapsed &&
+            topBar ? null : <Group key={it.node.tab.id} node={it.node} view={view} index={i} topId={it.node.tab.id} topIndex={i} />
+          ) : topBar && it.node.folder.group ? null : (
+            <div key={it.node.folder.id} role="group" className={'sb-folder-group' + (topBar ? ' in-bar' : '')} style={it.node.folder.color ? ({ '--chip': it.node.folder.color } as React.CSSProperties) : undefined}>
+              <FolderRow node={it.node} index={i} topBar={topBar} />
+              {!topBar &&
+                !it.node.folder.collapsed &&
                 it.node.nodes.map((n, j) => <Group key={n.tab.id} node={n} view={view} index={j} folder={it.node.folder} topId={it.node.folder.id} topIndex={i} />)}
             </div>
           ),
+        )}
+        {topBar && savedFolders(view.items).length === 0 && (
+          <div className="sb-empty-note" data-testid="folders-empty">
+            No folders yet. Folders you make stay here; click one to open its tabs in the tab bar.
+          </div>
         )}
       </div>
       <div className={'sb-tail' + (end ? ' drop-end' : '')}>

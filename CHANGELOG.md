@@ -1,5 +1,16 @@
 # Changelog
 
+## Tabs across the top, tab groups, folders that open in the tab bar (2026-12-04)
+
+- **A second tab layout** (`tabs.layout`: 'vertical' = as before, 'horizontal' = new; settings v33). With tabs across the top, a tab bar sits above the page card: locked tabs as icons, then the Space's tabs. Switch with the new button in the sidebar's top bar, the first button of the tab bar, View → "Tabs: In the Sidebar / Across the Top" (⌥⌘B), ⌘T, or Settings → Tabs.
+- **The sidebar then keeps what persists**: Favorites tiles, locked tabs, and a scrolling **Folders** list. Loose tabs and tab groups are only in the bar.
+- **Folders open in the bar.** Click a folder in the sidebar and its tabs appear in the tab bar as a group (a chip with the folder's name, then its tabs, underlined in its colour); click it again, or its chip, to take it out of the bar. The tabs stay in the folder either way. With tabs in the sidebar, a folder expands inline as before.
+- **Tab groups that are not folders.** Right-click a tab → "Add to new group" (or "Add to group"). A group is a coloured chip followed by its tabs; click the chip to collapse or expand it. Right-click the chip: Rename, Colour, New tab in group, Ungroup, Close group, **Save as folder** (it then also lives in the sidebar). Groups may stay unnamed (a coloured dot). In the sidebar layout a group shows as a coloured folder.
+- Drag a tab in the bar to reorder it, or onto a group's tabs to put it in that group. Middle-click closes. The blank end of the bar moves the window.
+- How it is built: a group is a `Folder` with `group: true` and a `color` (DB migration 15: `folders.grp`, `folders.color`), so membership, order, collapse, persistence and smart rules are shared with folders. `buildStrip` / `dropMove` / `savedFolders` (`src/shared/tabStrip.ts`) are pure. `TAB_STRIP_PX` (`--tabstrip-height`) is added to main's `contentRect`, so overlays, split view, find and Peek follow. `TabStrip` (`src/renderer/src/chrome/tabstrip/`), IPC `folder:setStyle`, command `tabs.toggleLayout`.
+- Tests: `tabStrip.test.ts`, `folders.test.ts` (groups), `db.test.ts`, `layoutTokens.test.ts`, `tabStrip.spec.ts`. Gallery: the tab bar.
+- Not done yet: dragging a group chip to move the whole group; dragging tabs between the bar and the sidebar.
+
 ## Right panel is an icon rail; now playing lives in it (2026-12-04)
 
 - **Icon rail (Vivaldi-style).** Moving to the window edge now shows only a slim rail of icons (52px): Lumen's tools first (Claude, Notes, Read Later), a divider, your sites, then Add. Click an icon to open that site beside the rail; click it again (or the header's Close) to go back to the rail. When the panel hides, the next hover shows the rail alone again; whatever was playing keeps playing. A site picked by a shortcut or command while hidden opens with the reveal. Pinned: only the rail is docked until a site is open.

@@ -8,6 +8,12 @@
 export const SPACE_RAIL_PX = 48
 
 /**
+ * Height of the top tab bar (settings.tabs.layout = 'horizontal'), between the window's top inset and the page card.
+ * Mirrored by the CSS token `--tabstrip-height` (tests/unit/layoutTokens.test.ts).
+ */
+export const TAB_STRIP_PX = 40
+
+/**
  * The cursor this far past the window's left/right edge (on the desktop beside it) still counts as "at that edge":
  * a quick flick toward the sidebar overshoots a window that doesn't touch the screen edge, often with no pointer
  * sample inside the edge zone on the way out.

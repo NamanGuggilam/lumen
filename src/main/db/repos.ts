@@ -108,6 +108,8 @@ interface FolderRow {
   collapsed: number
   sort_order: number
   rules?: string | null
+  grp?: number | null
+  color?: string | null
 }
 
 export class FoldersRepo {
@@ -127,6 +129,8 @@ export class FoldersRepo {
         collapsed: bool(r.collapsed),
         order: r.sort_order,
         ...(rules.length ? { rules } : {}),
+        ...(r.grp ? { group: true } : {}),
+        ...(typeof r.color === 'string' && /^#[0-9a-f]{6}$/i.test(r.color) ? { color: r.color } : {}),
       }
     })
   }
@@ -134,12 +138,12 @@ export class FoldersRepo {
   upsert(f: Folder): void {
     this.q
       .get(
-        `INSERT INTO folders (id, space_id, name, collapsed, sort_order, rules)
-      VALUES (@id, @spaceId, @name, @collapsed, @order, @rules)
+        `INSERT INTO folders (id, space_id, name, collapsed, sort_order, rules, grp, color)
+      VALUES (@id, @spaceId, @name, @collapsed, @order, @rules, @grp, @color)
       ON CONFLICT(id) DO UPDATE SET space_id=excluded.space_id, name=excluded.name,
-        collapsed=excluded.collapsed, sort_order=excluded.sort_order, rules=excluded.rules`,
+        collapsed=excluded.collapsed, sort_order=excluded.sort_order, rules=excluded.rules, grp=excluded.grp, color=excluded.color`,
       )
-      .run({ id: f.id, spaceId: f.spaceId, name: f.name, collapsed: num(f.collapsed), order: f.order, rules: f.rules?.length ? JSON.stringify(f.rules) : null })
+      .run({ id: f.id, spaceId: f.spaceId, name: f.name, collapsed: num(f.collapsed), order: f.order, rules: f.rules?.length ? JSON.stringify(f.rules) : null, grp: num(!!f.group), color: f.color ?? null })
   }
 
   delete(id: ID): void {

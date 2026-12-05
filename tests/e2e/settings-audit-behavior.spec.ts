@@ -310,7 +310,8 @@ async function checkRightPanel() {
   expect(await get('rightPanel.mode')).toBe('pinned')
   expect(await ev('w => w.edges.view(w.panelSide).mode')).toBe('pinned')
   expect(await ev('w => w.edges.view(w.panelSide).visible')).toBe(true)
-  await ev('w => w.panels.setSize("mini")')
+  // Pinned shows the icon rail alone until a site is picked.
+  await ev('w => { w.panels.select(w.panels.activeId); w.panels.setSize("mini") }')
   // width 1200 is capped by the drag limit 40% of the window
   await expect.poll(frameW).toBe(Math.round(W * 0.4))
   await ev('w => w.panels.setSize("wide")')
@@ -325,7 +326,7 @@ test('rightPanel.mode/width/wideFraction/maxFraction apply live from Settings', 
   await expect.poll(() => ev('w => w.edges.view(w.panelSide).mode')).toBe('pinned')
   await expect.poll(() => ev('w => w.edges.view(w.panelSide).visible')).toBe(true)
   await setSlider('rightPanel.width', 500)
-  await ev('w => w.panels.setSize("mini")')
+  await ev('w => { w.panels.select(w.panels.activeId); w.panels.setSize("mini") }') // open a site beside the rail: the width applies to it
   await expect.poll(frameW).toBe(500)
   expect(await ev('w => w.edges.view(w.panelSide).width')).toBe(500)
   await setSlider('rightPanel.width', 1200)

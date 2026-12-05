@@ -306,6 +306,14 @@ export const MIGRATIONS: Migration[] = [
       `)
     },
   },
+  {
+    // Tab groups: a folder flagged as a temporary group (grp = 1), and a chip colour for groups and folders.
+    version: 15,
+    up: (db) => {
+      db.exec('ALTER TABLE folders ADD COLUMN grp INTEGER NOT NULL DEFAULT 0')
+      db.exec('ALTER TABLE folders ADD COLUMN color TEXT')
+    },
+  },
 ]
 
 interface P2Tab {

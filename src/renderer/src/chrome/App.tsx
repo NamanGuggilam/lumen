@@ -11,6 +11,7 @@ import { Sidebar } from './sidebar'
 import { useExtensions } from '../extensions/store'
 import { SplitFrames } from './split/SplitFrames'
 import { NavSwipeArrow, useNavSwipe } from './navswipe/NavSwipeArrow'
+import { TabStrip } from './tabstrip/TabStrip'
 
 const api = window.browserAPI
 
@@ -71,6 +72,7 @@ export function App() {
   const space = state.spaces.find((s) => s.id === state.activeSpaceId)
   const split = state.splitPanes && state.splitPanes.length > 1 ? state.splitPanes : null
   const hints = state.settings.edges.showHints && !state.focusMode
+  const horizontal = state.settings.tabs.layout === 'horizontal'
   // Same strip as main's contentRect: the tab side's rail is part of its docked width, and a kept rail keeps its strip.
   const reserve = (s: 'left' | 'right') => {
     const e = state.edges[s]
@@ -105,7 +107,9 @@ export function App() {
           <Sidebar snapshot={{ ...state, sidebar: { ...state.sidebar, collapsed: false } }} actions={actions} extensions={extensions} />
         </div>
       )}
-      <main className="content-slot" onTransitionEnd={(e) => e.target === e.currentTarget && setCardMotion(null)}>
+      <main className={`content-slot${horizontal ? ' has-tabstrip' : ''}`} onTransitionEnd={(e) => e.target === e.currentTarget && setCardMotion(null)}>
+        {/* Tabs across the top: the bar takes TAB_STRIP_PX above the card (main's contentRect leaves the same room). */}
+        {horizontal && <TabStrip snapshot={state} actions={actions} />}
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
           <div className="page-card">

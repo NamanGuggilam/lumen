@@ -61,6 +61,16 @@
   min-width: 0;
   padding: var(--page-inset) var(--reserve-right) var(--page-inset) var(--reserve-left);
 }
+/* Tabs across the top: bar, then the card filling the rest (split view: the bar alone keeps its room). */
+.content-slot.has-tabstrip {
+  display: flex;
+  flex-direction: column;
+}
+.content-slot.has-tabstrip .page-card {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
 /* The card frame glides with main's native page animation (same duration + curve). */
 .shell.card-open .content-slot {
   transition: padding var(--dur-open) var(--ease-open);

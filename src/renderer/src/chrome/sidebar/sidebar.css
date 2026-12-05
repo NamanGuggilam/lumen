@@ -1736,3 +1736,37 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   color: var(--text-tertiary);
   font-size: var(--font-size-sm);
 }
+
+/* ── Tabs across the top (tabs.layout = 'horizontal'): the sidebar lists locked tabs and saved folders ── */
+.sb-section-label {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+}
+.sb-empty-note {
+  padding: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+/* A folder whose tabs are open in the tab bar: marked like an active row, with its colour on the leading edge. */
+.sb-folder.in-bar {
+  background: var(--active-row);
+  color: var(--text);
+  box-shadow: var(--shadow-row);
+}
+.sb-folder-group.in-bar .sb-folder.in-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--chip, var(--accent));
+}
+/* A tab group listed in the sidebar (tabs in the sidebar): its colour marks the folder icon and its tabs' edge. */
+.sb-folder.is-group .sb-favicon {
+  color: var(--chip, var(--text-tertiary));
+}
+.sb-folder-group[style*='--chip'] > [role='group'] {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--chip) 70%, transparent);
+}

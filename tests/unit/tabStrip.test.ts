@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { buildStrip, dropMove, savedFolders, type StripSource } from '../../src/shared/tabStrip'
+import type { Folder, TabView } from '../../src/shared/model'
+
+const tab = (id: string, extra: Partial<TabView> = {}) => ({ id, title: id, url: `https://${id}.test/`, pinned: false, ...extra }) as TabView
+const folder = (id: string, extra: Partial<Folder> = {}): Folder => ({ id, spaceId: 's', name: id, collapsed: false, order: 0, ...extra })
+const node = (id: string, children: string[] = [], extra: Partial<TabView> = {}) => ({ tab: tab(id, extra), children: children.map((c) => tab(c)) })
+const fold = (f: Folder, ids: string[]) => ({ kind: 'folder' as const, node: { folder: f, nodes: ids.map((i) => node(i)), tabCount: ids.length } })
+const show = (v: StripSource) => buildStrip(v).map((e) => (e.kind === 'chip' ? `[${e.folder.id}${e.open ? '' : ' closed'} ${e.count}]` : `${e.locked ? '*' : ''}${e.child ? '>' : ''}${e.tab.id}${e.group ? `@${e.group.id}` : ''}`))
+
+describe('buildStrip', () => {
+  it('locked tabs first (icon only), then loose tabs with their subpages', () => {
+    expect(show({ lockedNodes: [node('mail', [], { pinned: true })], items: [{ kind: 'tab', node: node('a', ['a1', 'a2']) }, { kind: 'tab', node: node('b') }] })).toEqual(['*mail', 'a', '>a1', '>a2', 'b'])
+  })
+  it('a collapsed parent hides its subpages', () => {
+    expect(show({ lockedNodes: [], items: [{ kind: 'tab', node: node('a', ['a1'], { collapsed: true }) }] })).toEqual(['a'])
+  })
+  it('a tab group is always in the bar: chip and tabs when expanded, chip alone when collapsed', () => {
+    const g = folder('g', { group: true, color: '#8a9a7b' })
+    expect(show({ lockedNodes: [], items: [{ kind: 'tab', node: node('a') }, fold(g, ['x', 'y'])] })).toEqual(['a', '[g 2]', 'x@g', 'y@g'])
+    expect(show({ lockedNodes: [], items: [fold({ ...g, collapsed: true }, ['x', 'y']), { kind: 'tab', node: node('a') }] })).toEqual(['[g closed 2]', 'a'])
+    const e = buildStrip({ lockedNodes: [], items: [fold(g, ['x'])] })[1]!
+    expect(e.kind === 'tab' && e.group).toEqual({ id: 'g', color: '#8a9a7b' })
+  })
+  it('a saved folder is in the bar only while it is open in the sidebar', () => {
+    expect(show({ lockedNodes: [], items: [fold(folder('f', { collapsed: true }), ['x']), { kind: 'tab', node: node('a') }] })).toEqual(['a'])
+    expect(show({ lockedNodes: [], items: [fold(folder('f'), ['x']), { kind: 'tab', node: node('a') }] })).toEqual(['[f 1]', 'x@f', 'a'])
+  })
+})
+
+describe('savedFolders', () => {
+  it('keeps saved folders, drops loose tabs and tab groups', () => {
+    const items = [{ kind: 'tab' as const, node: node('a') }, fold(folder('f'), []), fold(folder('g', { group: true }), [])]
+    expect(savedFolders(items).map((i) => (i.node as { folder: Folder }).folder.id)).toEqual(['f'])
+  })
+})
+
+describe('dropMove', () => {
+  const g = folder('g', { group: true })
+  const view: StripSource = { lockedNodes: [], items: [{ kind: 'tab', node: node('a') }, fold(g, ['x', 'y']), { kind: 'tab', node: node('b', ['b1']) }, { kind: 'tab', node: node('c') }] }
+  it('at the top level: the index among loose tabs and folders, allowing for the dragged tab leaving', () => {
+    expect(dropMove(view, 'c', { targetId: 'a', edge: 'before' })).toEqual({ folderId: null, index: 0 })
+    expect(dropMove(view, 'a', { targetId: 'c', edge: 'after' })).toEqual({ folderId: null, index: 3 }) // a left slot 0
+    expect(dropMove(view, 'c', { targetId: 'b', edge: 'after' })).toEqual({ folderId: null, index: 3 })
+    expect(dropMove(view, 'a', { targetId: 'b1', edge: 'before' })).toEqual({ folderId: null, index: 1 }) // a subpage stands for its parent
+  })
+  it('onto a grouped tab: into that group at its position', () => {
+    expect(dropMove(view, 'a', { targetId: 'y', edge: 'before' })).toEqual({ folderId: 'g', index: 1 })
+    expect(dropMove(view, 'x', { targetId: 'y', edge: 'after' })).toEqual({ folderId: 'g', index: 1 }) // x left slot 0
+    expect(dropMove(view, 'y', { targetId: 'x', edge: 'before' })).toEqual({ folderId: 'g', index: 0 })
+  })
+  it('null for a target that is not in the bar', () => {
+    expect(dropMove(view, 'a', { targetId: 'nope', edge: 'before' })).toBeNull()
+  })
+})

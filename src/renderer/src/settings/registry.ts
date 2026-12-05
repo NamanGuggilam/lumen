@@ -240,6 +240,7 @@ toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Sligh
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 segmented('tabs.closeBehavior', 'tabs', { label: 'Closing a tab', description: 'Done moves it to the Archive so you can restore it; Close discards it.', keywords: ['done', 'close', 'archive', 'cmd w'] }, { done: 'Done', close: 'Close' })
+segmented('tabs.layout', 'tabs', { label: 'Tabs are shown', description: 'In the sidebar, or in a tab bar across the top. With the top bar, the sidebar keeps your Favorites, locked tabs and folders; clicking a folder opens its tabs in the bar as a group.', keywords: ['horizontal', 'vertical', 'tab bar', 'tab strip', 'top', 'chrome', 'groups', 'layout'] }, { vertical: 'In the sidebar', horizontal: 'Across the top' })
 segmented('tabs.newTabPosition', 'tabs', { label: 'New tabs go', description: 'Where new tabs appear in the list.', keywords: ['top', 'bottom', 'order'] }, { top: 'Top', bottom: 'Bottom' })
 toggle('tabs.restoreOnLaunch', 'tabs', { label: 'Restore tabs on launch', description: 'Reopen your tabs when Lumen starts.', keywords: ['startup', 'session'] })
 toggle('tabs.autoPictureInPicture', 'tabs', { label: 'Pop out videos when you switch tabs', description: 'A playing video keeps going in a small floating window; it goes back when you return to its tab.', keywords: ['picture in picture', 'pip', 'video', 'youtube', 'float', 'mini player'] })
