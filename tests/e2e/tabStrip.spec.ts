@@ -143,10 +143,13 @@ test('a tab and the tabs opened from it are a group in the bar: a chip, one colo
     const colour = await chrome<string>(`document.querySelector('[data-testid="strip-family"]')?.style.getPropertyValue('--chip') ?? ''`)
     await expect.poll(bar).toEqual([home, `chip:${p}:true`, `${p}:${colour}`, `${c1}:${colour}`, `${c2}:${colour}`, loose])
     expect(colour).toMatch(/^#[0-9a-f]{6}$/i)
+    if (process.env.LUMEN_SHOT) await new Promise((r) => setTimeout(r, 600)) // let the tabs finish growing in
     if (process.env.LUMEN_SHOT) require('node:fs').writeFileSync(process.env.LUMEN_SHOT, Buffer.from(await ev<string>(`async (w) => (await w.chrome.webContents.capturePage()).toPNG().toString('base64')`), 'base64'))
 
     // A real click on the chip collapses the family to the chip alone (name and count); again expands it.
     const clickChip = async () => {
+      // The bar moves (tabs grow in and shrink away): click once it is still.
+      await expect.poll(() => chrome<number>(`document.querySelector('[data-testid="tab-strip"]').getAnimations({ subtree: true }).length`)).toBe(0)
       const at = await chrome<{ x: number; y: number }>(`(() => { const r = document.querySelector('[data-testid="strip-family"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
       await ev(`(w, core, a) => { const wc = w.chrome.webContents; wc.sendInputEvent({ type: 'mouseMove', x: a.x, y: a.y }); wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'left', clickCount: 1 }); return 1 }`, at)
     }
@@ -155,6 +158,56 @@ test('a tab and the tabs opened from it are a group in the bar: a chip, one colo
     expect(await chrome<string>(`document.querySelector('[data-testid="strip-family"] .ts-chip-count').textContent.trim()`)).toBe('3') // the tab's name (not loaded yet here), then how many
     await clickChip()
     await expect.poll(bar).toEqual([home, `chip:${p}:true`, `${p}:${colour}`, `${c1}:${colour}`, `${c2}:${colour}`, loose])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the bar moves: a new tab grows in, a closed one shrinks away, the active tab joins the card, a Space switch slides', async () => {
+  const page = (t: string) => `data:text/html,${encodeURIComponent(`<title>${t}</title>${t}`)}`
+  const app = await launchLumen({ userData: freshUserData('lumen-tabmotion-'), startUrl: page('Home') })
+  try {
+    const ev = <T>(src: string, arg?: unknown) =>
+      app.evaluate((_e, x) => {
+        const L = (globalThis as any).__lumen
+        return new Function('w', 'core', 'arg', `return (${x.src})(w, core, arg)`)(L.focused(), L.core, x.arg)
+      }, { src, arg }) as Promise<T>
+    const chrome = <T>(js: string) => ev<T>(`(w, core, js) => w.chrome.webContents.executeJavaScript(js)`, js)
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Home')
+    const home = await ev<string>('(w, core) => core.model.activeTabId')
+    const tabEl = (id: string) => `document.querySelector('[data-tab-id="${id}"]')`
+    // The tab that was there when the bar was first drawn does not animate.
+    await expect.poll(() => chrome<boolean>(`!!${tabEl(home)}`)).toBe(true)
+    expect(await chrome<boolean>(`${tabEl(home)}.classList.contains('enter')`)).toBe(false)
+
+    // The active tab reaches the page card: its foot is on the card's top edge, and it is taller than the others.
+    await new Promise((r) => setTimeout(r, 100))
+    const a = await ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, page('A'))
+    // A tab opened later grows in.
+    await expect.poll(() => chrome<boolean>(`!!${tabEl(a)} && ${tabEl(a)}.classList.contains('enter')`)).toBe(true)
+    await expect.poll(() => chrome<number>(`${tabEl(a)}.getAnimations().length`)).toBe(0)
+    const geo = await chrome<{ foot: number; card: number; tall: number; other: number }>(
+      `(() => { const t = ${tabEl(home)}.getBoundingClientRect(), o = ${tabEl(a)}.getBoundingClientRect(), c = document.querySelector('.page-card').getBoundingClientRect(); return { foot: t.bottom, card: c.top, tall: t.height, other: o.height } })()`,
+    )
+    expect(geo.foot).toBe(geo.card + 1) // over the card's 1px edge
+    expect(geo.tall).toBeGreaterThan(geo.other)
+    expect(await chrome<string>(`getComputedStyle(${tabEl(home)}.querySelector('.ts-flare')).display`)).toBe('block')
+    expect(await chrome<string>(`getComputedStyle(${tabEl(a)}.querySelector('.ts-flare')).display`)).toBe('none')
+
+    // A closed tab stays drawn while it shrinks (not counted as a tab, not clickable), then is gone.
+    await ev(`(w, core, id) => { core.model.closeTab(id); return 1 }`, a)
+    await expect.poll(() => chrome<string | null>(`${tabEl(a)}?.dataset.testid ?? null`)).toBe('strip-ghost')
+    expect(await chrome<string>(`getComputedStyle(${tabEl(a)}).pointerEvents`)).toBe('none')
+    await expect.poll(() => chrome<boolean>(`!!${tabEl(a)}`)).toBe(false)
+    expect(await chrome<number>(`document.querySelectorAll('[data-testid="strip-tab"]').length`)).toBe(1)
+
+    // A Space switch: the Space colour is a transition (the wash), the new Space's tabs slide in from its side, and
+    // none of them grows in one by one.
+    expect(await chrome<string>(`getComputedStyle(document.querySelector('.shell')).transitionProperty`)).toContain('--space-tint')
+    const second = await ev<string>(`(w, core) => { const s = core.model.createSpace({ name: 'Two', color: '#6b7f99' }); core.model.createTab({ spaceId: s.id, url: 'about:blank', activate: false }); core.model.activateSpace(s.id); return s.id }`)
+    await expect.poll(() => ev<string>('(w, core) => core.model.activeSpaceId')).toBe(second)
+    await expect.poll(() => chrome<string | null>(`document.querySelector('.ts-scroll')?.dataset.swap ?? null`)).toBe('1')
+    expect(await chrome<number>(`document.querySelectorAll('.ts-tab.enter').length`)).toBe(0)
   } finally {
     await app.close()
   }

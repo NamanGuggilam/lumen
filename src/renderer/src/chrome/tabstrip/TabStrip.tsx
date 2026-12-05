@@ -14,6 +14,7 @@ import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
 import { clearTabSelection, pickTab, useTabSelection } from '../tabSelection'
+import { useMotionProps, useStripMotion, type Motion } from './motion'
 import './tabstrip.css'
 
 /** Names for the group colours (SPACE_PALETTE order), for the colour submenu. */
@@ -46,8 +47,9 @@ function popup(actions: Actions, items: MenuNode[]): void {
     .catch(() => {})
 }
 
-function Chip({ entry, actions, renaming, onRename }: { entry: StripChip; actions: Actions; renaming: boolean; onRename(on: boolean): void }) {
+function Chip({ entry, actions, renaming, onRename, motion }: { entry: StripChip; actions: Actions; renaming: boolean; onRename(on: boolean): void; motion: Motion }) {
   const { folder, open, count } = entry
+  const m = useMotionProps(`c:${folder.id}`, motion)
   const [name, setName] = useState(folder.name)
   useEffect(() => setName(folder.name), [folder.name, renaming])
   const label = folder.name || (folder.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME)
@@ -71,9 +73,10 @@ function Chip({ entry, actions, renaming, onRename }: { entry: StripChip; action
   ]
   return (
     <div
-      className={`ts-chip${open ? ' open' : ''}${folder.group ? '' : ' saved'}`}
+      {...m.props}
+      className={`ts-chip${open ? ' open' : ''}${folder.group ? '' : ' saved'}${m.cls}`}
       style={{ '--chip': folder.color ?? 'var(--text-tertiary)' } as CSSProperties}
-      data-testid="strip-chip"
+      data-testid={motion.leaving ? 'strip-ghost' : 'strip-chip'}
       data-folder-id={folder.id}
       data-open={open ? 'true' : 'false'}
       data-kind={folder.group ? 'group' : 'folder'}
@@ -133,8 +136,9 @@ function Chip({ entry, actions, renaming, onRename }: { entry: StripChip; action
 }
 
 /** The chip of a family (a tab and the tabs opened from it): click to collapse or expand, like a group's chip. */
-function FamilyChip({ entry, actions, memberIds }: { entry: StripFamily; actions: Actions; memberIds: string[] }) {
+function FamilyChip({ entry, actions, memberIds, motion }: { entry: StripFamily; actions: Actions; memberIds: string[]; motion: Motion }) {
   const { parent, open, count, color } = entry
+  const m = useMotionProps(`f:${parent.id}`, motion)
   const label = displayTitle(parent)
   const toggle = () => void actions.setCollapsed(parent.id, open)
   const menu = (): MenuNode[] => [
@@ -148,9 +152,10 @@ function FamilyChip({ entry, actions, memberIds }: { entry: StripFamily; actions
   ]
   return (
     <div
-      className={`ts-chip family${open ? ' open' : ''}`}
+      {...m.props}
+      className={`ts-chip family${open ? ' open' : ''}${m.cls}`}
       style={{ '--chip': color } as CSSProperties}
-      data-testid="strip-family"
+      data-testid={motion.leaving ? 'strip-ghost' : 'strip-family'}
       data-parent-id={parent.id}
       data-open={open ? 'true' : 'false'}
       role="button"
@@ -196,7 +201,9 @@ function Tab({
   onClearSelection,
   onPointerDown,
   onRenameGroup,
+  motion,
 }: {
+  motion: Motion
   /** Part of the multi-selection (⌘-click). */
   selected: boolean
   /** The selected tabs that can be grouped (empty unless this tab is one of several selected). */
@@ -220,6 +227,7 @@ function Tab({
   const tint = entry.group
   const group = entry.family ? undefined : entry.group
   const sub = entry.child && !entry.family
+  const m = useMotionProps(tab.id, motion)
   const title = displayTitle(tab)
   const many = selected && selection.length > 1
   /** Right-click on one of several selected tabs: act on all of them. */
@@ -286,12 +294,13 @@ function Tab({
       aria-selected={active}
       aria-label={entry.child ? `${title} (opened from the tab before it)` : title}
       title={entry.child ? `${title}\nOpened from the tab before it` : title}
-      data-testid="strip-tab"
+      {...m.props}
+      data-testid={motion.leaving ? 'strip-ghost' : 'strip-tab'}
       data-child={entry.child ? 'true' : undefined}
       data-tab-id={tab.id}
       data-locked={locked ? 'true' : undefined}
       data-group={group?.id}
-      className={['ts-tab', active && 'active', locked && 'locked', sub && 'child', !entry.family && entry.parent && 'parent', !entry.family && entry.lastChild && 'last-child', tint && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
+      className={['ts-tab', active && 'active', locked && 'locked', sub && 'child', !entry.family && entry.parent && 'parent', !entry.family && entry.lastChild && 'last-child', tint && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ') + m.cls}
       style={tint ? ({ '--chip': tint.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
       data-family={entry.family ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
@@ -317,6 +326,9 @@ function Tab({
         popup(actions, many ? selectionMenu() : menu())
       }}
     >
+      {/* The active tab runs into the page card below it: these fill the two outward curves at its foot. */}
+      <span className="ts-flare l" aria-hidden />
+      <span className="ts-flare r" aria-hidden />
       {sub && (
         <span className="ts-sub" aria-hidden>
           <IconSubpage />
@@ -350,6 +362,8 @@ function Tab({
   )
 }
 
+const entryKey = (e: StripEntry): string => (e.kind === 'tab' ? e.tab.id : e.kind === 'chip' ? `c:${e.folder.id}` : `f:${e.parent.id}`)
+
 export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; actions: Actions }) {
   const view = useMemo(() => buildSpaceView(snapshot, snapshot.activeSpaceId), [snapshot.tabs, snapshot.folders, snapshot.activeSpaceId])
   const entries = useMemo<StripEntry[]>(() => buildStrip(view), [view])
@@ -379,6 +393,13 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   useEffect(() => clearPicked(), [snapshot.activeSpaceId])
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  // Motion: tabs grow in and shrink away, and a reorder slides (see motion.ts).
+  const { shown } = useStripMotion(entries, entryKey, snapshot.activeSpaceId, rootRef)
+  // A Space switch: the new Space's tabs come in from the side they are on in the Space order.
+  const spaceIndex = snapshot.spaces.findIndex((sp) => sp.id === snapshot.activeSpaceId)
+  const swap = useRef({ id: snapshot.activeSpaceId, index: spaceIndex, dir: 0 })
+  if (swap.current.id !== snapshot.activeSpaceId) swap.current = { id: snapshot.activeSpaceId, index: spaceIndex, dir: spaceIndex >= swap.current.index ? 1 : -1 }
+  const swapDir = swap.current.dir
   const latest = useRef({ view, actions })
   latest.current = { view, actions }
 
@@ -423,7 +444,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   }
 
   return (
-    <div className="ts-root" ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
+    <div className={`ts-root${snapshot.split ? '' : ' join'}`} ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
       <button
         type="button"
         className={`ts-btn${listed ? ' on' : ''}`}
@@ -436,27 +457,33 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
         <IconPanelLeft />
       </button>
       <div
-        className="ts-scroll"
+        // Keyed by Space: a switch draws a fresh list, which slides in (the colour behind it washes over in step).
+        key={snapshot.activeSpaceId ?? ''}
+        className={`ts-scroll${swapDir ? ' swap' : ''}`}
+        style={{ '--ts-dir': swapDir } as CSSProperties}
+        data-swap={swapDir || undefined}
         ref={scrollRef}
         // A plain (vertical) wheel or two-finger scroll moves the bar sideways.
         onWheel={(e) => {
           if (scrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current.scrollLeft += e.deltaY
         }}
       >
-        {entries.map((e, i) =>
+        {shown.map(({ item: e, key, motion }) =>
           e.kind === 'family' ? (
             <FamilyChip
-              key={`f:${e.parent.id}`}
+              key={key}
               entry={e}
               actions={actions}
-              memberIds={e.open ? entries.slice(i + 1, i + 1 + e.count).flatMap((m) => (m.kind === 'tab' ? [m.tab.id] : [])) : [e.parent.id, ...(view.items.flatMap((it) => (it.kind === 'tab' && it.node.tab.id === e.parent.id ? it.node.children.map((c) => c.id) : [])))]}
+              motion={motion}
+              memberIds={[e.parent.id, ...view.items.flatMap((it) => (it.kind === 'tab' && it.node.tab.id === e.parent.id ? it.node.children.map((c) => c.id) : []))]}
             />
           ) : e.kind === 'chip' ? (
-            <Chip key={`c:${e.folder.id}`} entry={e} actions={actions} renaming={renaming === e.folder.id} onRename={(on) => setRenaming(on ? e.folder.id : null)} />
+            <Chip key={key} entry={e} actions={actions} motion={motion} renaming={renaming === e.folder.id} onRename={(on) => setRenaming(on ? e.folder.id : null)} />
           ) : (
             <Tab
-              key={e.tab.id}
+              key={key}
               entry={e}
+              motion={motion}
               active={e.tab.id === snapshot.activeTabId}
               actions={actions}
               groups={groups}

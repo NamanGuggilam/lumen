@@ -3,6 +3,8 @@
   position: relative;
   display: flex;
   height: 100%;
+  /* Switching Space washes the window's colour over to the new Space's, in step with the sidebar's slide. */
+  transition: --space-tint var(--dur-swipe) var(--ease-swipe);
 }
 /* Blank glass around the page card moves the window: empty leaf strips only (see sidebar.css on why). */
 .drag-strip {

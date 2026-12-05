@@ -1,3 +1,9 @@
+/* The Space colour is a real colour to the browser (not just text), so it can cross-fade when the Space changes. */
+@property --space-tint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8a9a7b;
+}
 /*
  * Lumen design tokens — the single source for every colour, radius, space,
  * shadow, blur, font and motion value. Components use semantic tokens only.

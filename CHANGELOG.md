@@ -1,5 +1,15 @@
 # Changelog
 
+## Look and feel: tabs that move, the active tab joined to the page, Space switch as a colour wash (2026-12-05)
+
+Owner picked these three from a list of look-and-feel ideas.
+
+- **Tabs that move.** A tab (or group chip) that appears grows in from nothing; a closed one stays drawn while it shrinks away; the rest follow because the row is a flex row. Collapsing a group folds its tabs away the same way. Dragging a tab to a new place slides the others to theirs. Nothing animates on the first paint or on a Space switch. `src/renderer/src/chrome/tabstrip/motion.ts` (`useStripMotion`, `useMotionProps`), pure helpers `departed` / `withLeaving` in `src/shared/tabStrip.ts`. A leaving tab is `data-testid="strip-ghost"`, takes no clicks, and is dropped on its `animationend`. Reduced motion: no leaving tabs are kept.
+- **Active tab joined to the page card.** The active tab is taller, square at the foot, sits one pixel over the card's top edge and has an outward curve each side (`.ts-flare`), so tab and page read as one surface. The bar is 1px taller with a -1px margin, so the card and main's `contentRect` do not move. Not in split view (no single card under the bar). A grouped active tab carries its colour line at the top.
+- **Space switch as a colour wash.** `--space-tint` is registered as a colour (`@property` in `tokens.css`) and `.shell` transitions it over `--dur-swipe`, so the Nebula gradient and every tint cross-fade to the new Space's colour. The tab bar's list is keyed by Space and fades in from the side the new Space is on.
+- Tests: `tabStrip.test.ts` (leaving order), `tabStrip.spec.ts` (grow in, ghost, joined geometry, Space switch). Tests that click the bar with real input wait for it to be still.
+- Not verified by eye: the animations themselves in motion (the tests check classes, geometry and that they end); the wash on the owner's real Spaces.
+
 ## Tab bar: a tab and the tabs opened from it are a group (2026-12-04)
 
 - Owner's request: anything indented in the sidebar (a tab's subpages) is shown in the top bar as a group, like Chrome's tab groups. A loose tab with subpages now gets a chip (a coloured dot) followed by the tab and its subpages, all underlined in that colour. Nobody has to make the group; it is not a folder and nothing is stored.

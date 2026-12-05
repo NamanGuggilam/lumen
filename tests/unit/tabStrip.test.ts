@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStrip, dropMove, familyColor, groupable, rangeOfIds, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
+import { buildStrip, departed, dropMove, familyColor, withLeaving, groupable, rangeOfIds, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
 import type { Folder, TabView } from '../../src/shared/model'
 
 const tab = (id: string, extra: Partial<TabView> = {}) => ({ id, title: id, url: `https://${id}.test/`, pinned: false, ...extra }) as TabView
@@ -90,5 +90,26 @@ describe('rangeOfIds (the sidebar list uses the same rule)', () => {
     expect(rangeOfIds(ids, null, 'c')).toEqual(['c'])
     expect(rangeOfIds(ids, 'gone', 'c')).toEqual(['c'])
     expect(rangeOfIds(ids, 'a', 'gone')).toEqual([])
+  })
+})
+
+describe('leaving tabs (kept drawn while they shrink away)', () => {
+  const id = (x: string) => x
+  it('finds what has gone and what was before it, nearest first', () => {
+    expect(departed(['a', 'b', 'c', 'd'], ['a', 'd'], id)).toEqual([
+      { item: 'b', key: 'b', before: ['a'] },
+      { item: 'c', key: 'c', before: ['b', 'a'] },
+    ])
+    expect(departed(['a', 'b'], ['a', 'b', 'c'], id)).toEqual([])
+  })
+  it('puts them back in place, in their old order', () => {
+    const show = (now: string[], gone: ReturnType<typeof departed<string>>) => withLeaving(now, gone, id).map((o) => (o.leaving ? `(${o.key})` : o.key))
+    // A collapsed group: its tabs stay after the chip, in order.
+    expect(show(['a', 'chip', 'z'], departed(['a', 'chip', 'x', 'y', 'z'], ['a', 'chip', 'z'], id))).toEqual(['a', 'chip', '(x)', '(y)', 'z'])
+    // The first tab closed: it stays first. One that came back is not drawn twice.
+    expect(show(['b'], departed(['a', 'b'], ['b'], id))).toEqual(['(a)', 'b'])
+    expect(show(['a', 'b'], [{ item: 'a', key: 'a', before: [] }])).toEqual(['a', 'b'])
+    // Its neighbour went too, earlier: it falls back to the nearest thing still drawn.
+    expect(show(['a', 'd'], [{ item: 'c', key: 'c', before: ['b', 'a'] }])).toEqual(['a', '(c)', 'd'])
   })
 })

@@ -48,6 +48,8 @@ test('make a folder smart from its menu; matching tabs file themselves', async (
 
     // A loose tab that navigates to a matching site follows.
     await ev(`(w, core, id) => { core.model.activateTab(id) }`, other)
+    // The tab loads its own page when first shown: let that finish, or the next load can be thrown out with it.
+    await expect.poll(() => ev<boolean>(`(w, core, id) => core.model.activeTabId === id && w.activeLive()?.wc.getTitle() === 'Other' && !w.activeLive().wc.isLoading()`, other), { timeout: 10_000 }).toBe(true)
     await ev(`(w, core, u) => w.activeLive().wc.loadURL(u)`, `http://${site}/later`)
     await expect.poll(() => ev<string | null>(`(w, core, id) => core.model.getTab(id).folderId`, other), { timeout: 10_000 }).toBe(folderId)
     // It was the tab you're on: the folder opened so it stays in view, with the smart-folder title.

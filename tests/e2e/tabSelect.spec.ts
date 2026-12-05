@@ -20,6 +20,8 @@ test('⌘-click selects a run of tabs; right-click makes a tab group (or a folde
     await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="strip-tab"]').length`)).toBe(5)
     // Real input (not a synthetic DOM event): the mouse goes through Chromium's input pipeline, as a hand does.
     const click = async (id: string, meta: boolean, key: 'meta' | 'shift' = 'meta') => {
+      // The bar moves (tabs grow in and shrink away): click once it is still.
+      await expect.poll(() => chrome<number>(`document.querySelector('[data-testid="tab-strip"]').getAnimations({ subtree: true }).length`)).toBe(0)
       const at = await chrome<{ x: number; y: number }>(`(() => { const r = document.querySelector('${tab(id)}').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
       await ev(`(w, core, a) => { const wc = w.chrome.webContents; const m = a.mods; wc.sendInputEvent({ type: 'mouseMove', x: a.x, y: a.y, modifiers: m }); wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1, modifiers: m }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'left', clickCount: 1, modifiers: m }); return 1 }`, { ...at, mods: meta ? [key] : [] })
     }

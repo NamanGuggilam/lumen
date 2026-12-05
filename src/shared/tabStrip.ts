@@ -157,3 +157,47 @@ export function rangeSelection(entries: readonly StripEntry[], anchorId: string 
 export function groupable(entries: readonly StripEntry[], selected: ReadonlySet<string>): string[] {
   return entries.flatMap((e) => (e.kind === 'tab' && selected.has(e.tab.id) && !e.locked && !e.child ? [e.tab.id] : []))
 }
+
+/** One thing in the bar that has just gone (a closed tab, the tabs of a group that collapsed), kept on screen while it shrinks away. */
+export interface Leaving<T> {
+  item: T
+  key: string
+  /** Keys of what came before it in the bar when it left, nearest first: where to keep drawing it. */
+  before: string[]
+}
+
+/** What was in `before` and is not in `now`, each with the keys that preceded it (nearest first). */
+export function departed<T>(before: readonly T[], now: readonly T[], keyOf: (t: T) => string): Leaving<T>[] {
+  const here = new Set(now.map(keyOf))
+  const out: Leaving<T>[] = []
+  before.forEach((item, i) => {
+    const key = keyOf(item)
+    if (here.has(key)) return
+    out.push({
+      item,
+      key,
+      before: before
+        .slice(0, i)
+        .map(keyOf)
+        .reverse(),
+    })
+  })
+  return out
+}
+
+/**
+ * The bar's list with the leaving things put back where they were: each goes right after the nearest thing that
+ * was before it and is still drawn (another leaving thing counts), or first when there is none.
+ */
+export function withLeaving<T>(now: readonly T[], leaving: readonly Leaving<T>[], keyOf: (t: T) => string): { item: T; key: string; leaving: boolean }[] {
+  const out = now.map((item) => ({ item, key: keyOf(item), leaving: false }))
+  const here = new Set(out.map((o) => o.key))
+  for (const l of leaving) {
+    if (here.has(l.key)) continue
+    const anchor = l.before.find((k) => here.has(k))
+    const at = anchor === undefined ? 0 : out.findIndex((o) => o.key === anchor) + 1
+    out.splice(at, 0, { item: l.item, key: l.key, leaving: true })
+    here.add(l.key)
+  }
+  return out
+}
