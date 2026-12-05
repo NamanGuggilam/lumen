@@ -54,6 +54,11 @@ export interface PageMenuContext {
   platform: string
 }
 
+/** Google Lens results for an image address (the image is fetched by Google, not uploaded by Lumen). */
+export function lensUrl(imageUrl: string): string {
+  return `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(imageUrl)}`
+}
+
 /** Longest selection quoted in "Search … for “…”". */
 export const MENU_QUOTE_MAX = 32
 /** Spelling suggestions offered (Chrome shows up to 3-5). */
@@ -96,6 +101,8 @@ export function buildPageMenu(p: PageMenuParams, ctx: PageMenuContext): PageMenu
   if (p.mediaType === 'image' && p.srcURL) {
     groups.push([
       ...(isWeb(p.srcURL) ? [{ label: 'Open Image in New Tab', action: { kind: 'openTab', url: p.srcURL } } as PageMenuItem] : []),
+      // Google Lens, as in Chrome: Google fetches the image by its address, so only images with a public web address.
+      ...(isWeb(p.srcURL) ? [{ label: 'Search Image with Google Lens', action: { kind: 'openTab', url: lensUrl(p.srcURL) } } as PageMenuItem] : []),
       { label: 'Download Image', action: { kind: 'download', url: p.srcURL } },
       { label: 'Copy Image', action: { kind: 'copyImage' } },
       { label: 'Copy Image Address', action: { kind: 'copyText', text: p.srcURL } },

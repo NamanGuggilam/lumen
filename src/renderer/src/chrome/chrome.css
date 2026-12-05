@@ -211,3 +211,14 @@
     transform: translateY(var(--nudge));
   }
 }
+
+/* ── Window style "Nebula": the Space colour washes down from the top of the translucent frame ── */
+:root[data-style='nebula'] .window-glass {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--space-tint) var(--nebula-wash), transparent), transparent 62%),
+    linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-alpha) * 100%), transparent) 0 0),
+    rgb(var(--bg-rgb) / var(--glass-alpha));
+}
+:root[data-style='nebula'][data-platform='linux'] .window-glass {
+  background: var(--bg); /* no system blur there: stay solid */
+}

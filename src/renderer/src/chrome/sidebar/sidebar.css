@@ -1770,3 +1770,26 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-folder-group[style*='--chip'] > [role='group'] {
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--chip) 70%, transparent);
 }
+
+/* ── Window style "Nebula": glassy tiles and rows, and an open folder reads as one soft panel ── */
+:root[data-style='nebula'] .sb-fav,
+:root[data-style='nebula'] .sb-pill {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+}
+:root[data-style='nebula'] .sb-fav:hover,
+:root[data-style='nebula'] .sb-pill:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-style='nebula'] .sb-folder-group:has(> .sb-folder[aria-expanded='true']):not(.in-bar) {
+  margin: var(--space-1) 0;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--chip, var(--space-tint)) 80%, transparent);
+}
+:root[data-style='nebula'] .sb-folder-group:has(> .sb-folder[aria-expanded='true']):not(.in-bar) > .sb-folder {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+:root[data-style='nebula'] .ts-tab.active {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}

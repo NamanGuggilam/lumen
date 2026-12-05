@@ -15,6 +15,7 @@ export function useTheme(): void {
     if (a.theme === 'system') delete root.dataset.theme
     else root.dataset.theme = a.theme
     root.dataset.density = a.density
+    root.dataset.style = a.style
     root.dataset.card = a.pageInset > 0 ? 'on' : 'off'
     if (a.reduceMotion === 'system') delete root.dataset.reduceMotion
     else root.dataset.reduceMotion = String(a.reduceMotion === 'on')

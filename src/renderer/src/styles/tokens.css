@@ -230,3 +230,29 @@
     --slide: 0;
   }
 }
+
+/* ── Window style "Nebula" (appearance.style): translucent glass. The system blurs the desktop behind the window;
+   Lumen paints less of its own colour over it and more of the Space's. Because what is behind is unknown, the
+   quieter text levels are stepped up (secondary and tertiary sit closer to the main text colour). ── */
+:root[data-style='nebula'] {
+  --glass-alpha: 0.6;
+  --space-tint-alpha: 0.1;
+  --ambient-strength: 30%;
+  --nebula-wash: 26%; /* Space colour at the top of the window frame, fading down */
+  --text-secondary: color-mix(in srgb, var(--text) 84%, transparent);
+  --text-tertiary: color-mix(in srgb, var(--text) 66%, transparent);
+}
+:root[data-style='nebula'][data-theme='dark'] {
+  --glass-alpha: 0.48;
+  --space-tint-alpha: 0.12;
+  --ambient-strength: 36%;
+  --nebula-wash: 30%;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style='nebula']:not([data-theme='light']) {
+    --glass-alpha: 0.48;
+    --space-tint-alpha: 0.12;
+    --ambient-strength: 36%;
+    --nebula-wash: 30%;
+  }
+}

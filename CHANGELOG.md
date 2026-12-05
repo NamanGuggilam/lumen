@@ -1,5 +1,10 @@
 # Changelog
 
+## Nebula window style; Google Lens for images (2026-12-04)
+
+- **Window style: Nebula** (`appearance.style`: 'classic' = unchanged, 'nebula' = new; settings v34; Settings → Appearance → Window style). The window frame and sidebar turn translucent: the desktop shows through, blurred by macOS, with the Space colour washing down from the top. Favorites tiles and the address pill become glassy, an open folder reads as one soft panel with its colour on the edge (as in the Zen "Nebula" theme the owner referenced), and the floating sidebar is glassier too. Secondary and tertiary text are stepped closer to the main text colour, because what is behind the window is unknown. Tokens only (`:root[data-style='nebula']` in `tokens.css`); Linux stays solid (no system blur). Not measurable by the gallery's contrast readout: contrast depends on the wallpaper.
+- **Search Image with Google Lens** in an image's right-click menu (images with a public web address): opens `lens.google.com/uploadbyurl` in a new tab; Google fetches the image itself. `lensUrl` (`src/main/pageMenu.ts`). Not built: Chrome's drag-to-select-a-region Lens (needs a screenshot upload to a private Google endpoint).
+
 ## Tabs across the top, tab groups, folders that open in the tab bar (2026-12-04)
 
 - **A second tab layout** (`tabs.layout`: 'vertical' = as before, 'horizontal' = new; settings v33). With tabs across the top, a tab bar sits above the page card: locked tabs as icons, then the Space's tabs. Switch with the new button in the sidebar's top bar, the first button of the tab bar, View → "Tabs: In the Sidebar / Across the Top" (⌥⌘B), ⌘T, or Settings → Tabs.

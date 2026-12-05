@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 33
+export const SETTINGS_VERSION = 34
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -36,6 +36,11 @@ export const SettingsSchema = z.object({
       /** Gap between the window edge and the floating page card. 0 = edge to edge. */
       pageInset: z.number().min(0).max(24).default(8),
       density: z.enum(['compact', 'comfortable']).default('comfortable'),
+      /**
+       * Window look. 'classic': warm, nearly opaque glass. 'nebula': translucent, the desktop shows through the
+       * sidebar and the window frame (blurred by the system), washed with the Space's colour.
+       */
+      style: z.enum(['classic', 'nebula']).default('classic'),
       glass: z
         .object({
           blur: z.number().min(0).max(40).default(24),
@@ -415,6 +420,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   31: (s) => ({ ...s, version: 32 }),
   // v32 → v33: tabs.layout (new, default 'vertical' = unchanged).
   32: (s) => ({ ...s, version: 33 }),
+  // v33 → v34: appearance.style (new, default 'classic' = unchanged).
+  33: (s) => ({ ...s, version: 34 }),
 }
 
 /**

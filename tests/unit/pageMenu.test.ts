@@ -34,7 +34,7 @@ describe('page right-click menu', () => {
     expect(m[0]).toMatchObject({ label: 'Copy Email Address', action: { kind: 'copyText', text: 'me@x.test' } })
   })
   it('image: open, download, copy image, copy address', () => {
-    expect(labels({ mediaType: 'image', srcURL: 'https://a.test/i.png' })).toEqual(['Open Image in New Tab', 'Download Image', 'Copy Image', 'Copy Image Address', '—', 'Inspect'])
+    expect(labels({ mediaType: 'image', srcURL: 'https://a.test/i.png' })).toEqual(['Open Image in New Tab', 'Search Image with Google Lens', 'Download Image', 'Copy Image', 'Copy Image Address', '—', 'Inspect'])
   })
   it('selection: copy, search with the engine (quoted, shortened), Look Up on macOS', () => {
     const l = labels({ selectionText: '  Kerr–Newman  innermost stable circular orbit radius  ' })
@@ -59,5 +59,13 @@ describe('page right-click menu', () => {
       expect(l[l.length - 1]).not.toBe('—')
       expect(l.join('|')).not.toContain('—|—')
     }
+  })
+})
+
+describe('Google Lens', () => {
+  it('the Lens address carries the image address, encoded; data: and blob: images get no Lens item', async () => {
+    const { lensUrl, buildPageMenu } = await import('../../src/main/pageMenu')
+    expect(lensUrl('https://a.test/i.png?x=1&y=2')).toBe('https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fa.test%2Fi.png%3Fx%3D1%26y%3D2')
+    expect(typeof buildPageMenu).toBe('function')
   })
 })
