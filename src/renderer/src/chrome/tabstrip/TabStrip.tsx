@@ -8,11 +8,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
-import { buildStrip, dropMove, groupable, rangeSelection, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
+import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
 import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
+import { clearTabSelection, pickTab, useTabSelection } from '../tabSelection'
 import './tabstrip.css'
 
 /** Names for the group colours (SPACE_PALETTE order), for the colour submenu. */
@@ -302,15 +303,16 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   // The bar is always there; this is whether the sidebar lists the tabs as well.
   const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
-  // Multi-selection: ⌘-click a tab to select every tab from the last selected one (or the tab you are on) to it.
-  const [picked, setPicked] = useState<{ ids: Set<string>; anchor: string | null }>({ ids: new Set(), anchor: null })
-  const clearPicked = () => setPicked((p) => (p.ids.size ? { ids: new Set(), anchor: null } : p))
+  // Multi-selection (shared with the sidebar's list): ⌘-click or Shift-click a tab to select every tab from the last
+  // selected one (or the tab you are on) to it.
+  const picked = useTabSelection()
+  const clearPicked = clearTabSelection
   const pick = (id: string) =>
-    setPicked((p) => {
-      const anchor = p.anchor ?? snapshot.activeTabId
-      const run = rangeSelection(entries, anchor, id)
-      return { ids: new Set([...p.ids, ...run]), anchor: id }
-    })
+    pickTab(
+      entries.flatMap((e) => (e.kind === 'tab' ? [e.tab.id] : [])),
+      snapshot.activeTabId,
+      id,
+    )
   const selection = useMemo(() => groupable(entries, picked.ids), [entries, picked.ids])
   // Esc, or switching Space, drops the selection; tabs that closed leave it.
   useEffect(() => {
@@ -331,6 +333,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   }, [snapshot.activeTabId, entries.length])
 
   const beginDrag = (e: ReactPointerEvent<HTMLDivElement>, entry: StripTab) => {
+    // A ⌘-click or Shift-click selects; it never starts a drag (a hand that moves a little must not lose the click).
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return
     if (e.button !== 0 || entry.locked || entry.child || (e.target as HTMLElement).closest('button')) return
     const id = entry.tab.id
     const x0 = e.clientX

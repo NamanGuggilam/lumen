@@ -229,6 +229,13 @@ body.sb-dragging * {
 .sb-row.active:hover {
   background: color-mix(in srgb, var(--space-tint) calc(var(--space-tint-strength) + 6%), transparent);
 }
+
+/* Multi-selection (⌘-click or Shift-click), the same as in the tab bar: selected rows wear the accent. */
+.sb-row.selected,
+.sb-row.selected:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
 .sb-row.indent {
   width: calc(100% - var(--space-6));
   margin-left: var(--space-6);

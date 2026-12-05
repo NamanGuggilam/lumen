@@ -1,5 +1,13 @@
 # Changelog
 
+## Tab selection works in the sidebar list too (2026-12-04)
+
+- Owner's report: Shift-clicking tabs to select a run did nothing. The selection existed only in the top tab bar; with the sidebar listing the tabs (`tabs.layout: 'vertical'`, the owner's setting) a Shift-click or ⌘-click on a sidebar row was an ordinary click.
+- The sidebar's rows now select the same way (⌘-click or Shift-click: every row from the last selected one, or the tab you are on, to the clicked one), and the right-click menu on a selected row offers New tab group / New folder with these N tabs, Move to group or folder, Close these N tabs, Clear selection.
+- One selection for both places: `src/renderer/src/chrome/tabSelection.ts` (a small store); a run picked in the sidebar shows in the tab bar and the other way round. `rangeOfIds` in `src/shared/tabStrip.ts`.
+- A ⌘-click or Shift-click never starts a drag (bar and sidebar), so a hand that moves a few pixels does not lose the click.
+- `tabSelect.spec.ts` now drives real mouse input (`sendInputEvent`), not synthetic DOM events, and has a sidebar case. Seen twice and not reproduced in 25 further runs: the bar test's Shift-click after a plain click selected nothing on the first run after a build.
+
 ## Select several tabs in the tab bar and group them (2026-12-04)
 
 - ⌘-click (or Shift-click) a tab in the top bar: every tab from the last selected one (or the tab you are on) to the clicked one is selected, and ⌘-clicking further extends it. Selected tabs wear the accent; Esc or a plain click clears.

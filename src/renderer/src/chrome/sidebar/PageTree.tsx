@@ -5,6 +5,7 @@ import type { Folder, TabView } from '../../../../shared/model'
 import { IconChevron, IconDone, IconFolder, IconFolderSmart, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
+import { clearTabSelection, pickTab, useTabSelection } from '../tabSelection'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
 import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
 import { parseRules } from '../../../../shared/smartFolders'
@@ -43,6 +44,41 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
   const inSplit = !!snapshot.split?.tabIds.includes(tab.id)
   const isParent = !parent && childCount > 0
   const folders = snapshot.folders.filter((f) => f.spaceId === tab.spaceId)
+  // Multi-selection (shared with the tab bar): ⌘-click or Shift-click selects every row from the last selected one
+  // (or the tab you are on) to this one. Locked tabs and subpages cannot go into a group or folder, so they are left out.
+  const picked = useTabSelection()
+  const selected = picked.ids.has(tab.id)
+  const selection = selected ? snapshot.tabs.filter((t) => picked.ids.has(t.id) && t.spaceId === tab.spaceId && !t.pinned && !t.parentId).map((t) => t.id) : []
+  const many = selection.length > 1
+  const pick = () => {
+    const rows = [...(rowRef.current?.closest('[data-dnd-list]') ?? document).querySelectorAll<HTMLElement>('[data-testid="tab-row"]')]
+    pickTab(rows.map((r) => r.dataset.dndRow!), snapshot.activeTabId, tab.id)
+  }
+  const selectionMenu = (): MenuItem[] => [
+    { label: `New tab group with these ${selection.length} tabs`, onSelect: () => (clearTabSelection(), void actions.createFolder({ tabIds: selection, group: true })) },
+    { label: `New folder with these ${selection.length} tabs`, onSelect: () => (clearTabSelection(), newFolder(selection)) },
+    {
+      label: 'Move to group or folder',
+      disabled: folders.length === 0,
+      onSelect: () => {},
+      submenu: folders.map((f) => ({
+        label: `${f.name || (f.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME)}  (${f.group ? 'group' : 'folder'})`,
+        onSelect: () => {
+          for (const id of selection) void actions.moveTab(id, { parentId: null, folderId: f.id, index: Number.MAX_SAFE_INTEGER })
+          clearTabSelection()
+        },
+      })),
+    },
+    {
+      label: `Close these ${selection.length} tabs`,
+      danger: true,
+      onSelect: () => {
+        for (const id of selection) void actions.closeTab(id)
+        clearTabSelection()
+      },
+    },
+    { label: 'Clear selection', onSelect: clearTabSelection },
+  ]
 
   const startRename = () => setEditing({ kind: 'tab', id: tab.id })
   const stopRename = () => setEditing(null)
@@ -136,6 +172,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         'sb-row',
         'title-' + display,
         active && 'active',
+        selected && 'selected',
         parent && 'indent',
         locked && 'locked',
         folderId && 'in-folder',
@@ -148,8 +185,12 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       ]
         .filter(Boolean)
         .join(' ')}
-      onClick={() => {
-        if (!renaming && !doing) void actions.activateTab(tab.id)
+      data-selected={selected ? 'true' : undefined}
+      onClick={(e) => {
+        if (renaming || doing) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return pick()
+        clearTabSelection()
+        void actions.activateTab(tab.id)
       }}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).closest('button,input')) startRename()
@@ -163,9 +204,10 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         }
       }}
       onPointerDown={(e) => {
-        if (!renaming) beginDrag(e, tab)
+        // A ⌘-click or Shift-click selects; it never starts a drag.
+        if (!renaming && !(e.metaKey || e.ctrlKey || e.shiftKey)) beginDrag(e, tab)
       }}
-      onContextMenu={(e) => openMenu(e, menu({ x: e.clientX, y: e.clientY }))}
+      onContextMenu={(e) => openMenu(e, many ? selectionMenu() : menu({ x: e.clientX, y: e.clientY }))}
     >
       {(parent || folderId) && (
         <span className="sb-grip" aria-hidden data-testid="subpage-grip">

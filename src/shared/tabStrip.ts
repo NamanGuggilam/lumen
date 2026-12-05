@@ -107,13 +107,21 @@ export function dropMove(view: StripSource, dragId: string, at: DropAt): { folde
  * to the clicked one, in bar order, both ends included. Chips are skipped. Just the clicked tab when there is no
  * usable anchor.
  */
-export function rangeSelection(entries: readonly StripEntry[], anchorId: string | null, clickedId: string): string[] {
-  const ids = entries.flatMap((e) => (e.kind === 'tab' ? [e.tab.id] : []))
+/** Every id from `anchorId` to `clickedId` in `ids` (either direction); just the clicked one when there is no anchor in the list. */
+export function rangeOfIds(ids: readonly string[], anchorId: string | null, clickedId: string): string[] {
   const to = ids.indexOf(clickedId)
   if (to < 0) return []
   const from = anchorId ? ids.indexOf(anchorId) : -1
   if (from < 0) return [clickedId]
   return ids.slice(Math.min(from, to), Math.max(from, to) + 1)
+}
+
+export function rangeSelection(entries: readonly StripEntry[], anchorId: string | null, clickedId: string): string[] {
+  return rangeOfIds(
+    entries.flatMap((e) => (e.kind === 'tab' ? [e.tab.id] : [])),
+    anchorId,
+    clickedId,
+  )
 }
 
 /** Of a selection, the tabs that can go into a group or folder: not locked, not a subpage (those follow their parent). */

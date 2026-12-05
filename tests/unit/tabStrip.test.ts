@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStrip, dropMove, groupable, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
+import { buildStrip, dropMove, groupable, rangeOfIds, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
 import type { Folder, TabView } from '../../src/shared/model'
 
 const tab = (id: string, extra: Partial<TabView> = {}) => ({ id, title: id, url: `https://${id}.test/`, pinned: false, ...extra }) as TabView
@@ -69,5 +69,16 @@ describe('range selection', () => {
   })
   it('locked tabs and subpages are left out of what gets grouped', () => {
     expect(groupable(entries, new Set(['lock', 'a', 'a1', 'x', 'b']))).toEqual(['a', 'x', 'b'])
+  })
+})
+
+describe('rangeOfIds (the sidebar list uses the same rule)', () => {
+  it('takes the run between the anchor and the clicked id, either way round', () => {
+    const ids = ['a', 'b', 'c', 'd']
+    expect(rangeOfIds(ids, 'b', 'd')).toEqual(['b', 'c', 'd'])
+    expect(rangeOfIds(ids, 'd', 'a')).toEqual(['a', 'b', 'c', 'd'])
+    expect(rangeOfIds(ids, null, 'c')).toEqual(['c'])
+    expect(rangeOfIds(ids, 'gone', 'c')).toEqual(['c'])
+    expect(rangeOfIds(ids, 'a', 'gone')).toEqual([])
   })
 })

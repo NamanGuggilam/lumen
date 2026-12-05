@@ -18,7 +18,11 @@ test('⌘-click selects a run of tabs; right-click makes a tab group (or a folde
     const [a, b, c, d] = [await mk('A'), await mk('B'), await mk('C'), await mk('D')]
     const tab = (id: string) => `[data-testid="strip-tab"][data-tab-id="${id}"]`
     await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="strip-tab"]').length`)).toBe(5)
-    const click = (id: string, meta: boolean) => chrome(`document.querySelector('${tab(id)}').dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: ${meta} })); 1`)
+    // Real input (not a synthetic DOM event): the mouse goes through Chromium's input pipeline, as a hand does.
+    const click = async (id: string, meta: boolean, key: 'meta' | 'shift' = 'meta') => {
+      const at = await chrome<{ x: number; y: number }>(`(() => { const r = document.querySelector('${tab(id)}').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
+      await ev(`(w, core, a) => { const wc = w.chrome.webContents; const m = a.mods; wc.sendInputEvent({ type: 'mouseMove', x: a.x, y: a.y, modifiers: m }); wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1, modifiers: m }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'left', clickCount: 1, modifiers: m }); return 1 }`, { ...at, mods: meta ? [key] : [] })
+    }
     const selected = () => chrome<string[]>(`[...document.querySelectorAll('[data-testid="strip-tab"][data-selected="true"]')].map((e) => e.dataset.tabId)`)
 
     // Go to A, then ⌘-click C: A, B and C are selected (from the tab you are on to the clicked one). Nothing navigates.
@@ -36,9 +40,11 @@ test('⌘-click selects a run of tabs; right-click makes a tab group (or a folde
 
     // Select B..D and right-click one of them: the menu is about the three tabs. Pick "New tab group".
     await click(b, false)
-    await click(d, true)
+    await expect.poll(() => ev<string>('(w, core) => core.model.activeTabId')).toBe(b)
+    await click(d, true, 'shift')
     await expect.poll(selected).toEqual([b, c, d])
-    await chrome(`document.querySelector('${tab(c)}').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); 1`)
+    const mid = await chrome<{ x: number; y: number }>(`(() => { const r = document.querySelector('${tab(c)}').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
+    await ev(`(w, core, a) => { const wc = w.chrome.webContents; wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'right', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'right', clickCount: 1 }); return 1 }`, mid)
     await expect.poll(() => ev<string[] | null>('w => w.testMenu ? w.testMenu.items.map((i) => i.label) : null')).toEqual([
       'New tab group with these 3 tabs',
       'New folder with these 3 tabs',
@@ -55,6 +61,60 @@ test('⌘-click selects a run of tabs; right-click makes a tab group (or a folde
     await chrome(`document.querySelector('${tab(a)}').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); 1`)
     await expect.poll(() => ev<string | null>('w => w.testMenu ? w.testMenu.items[0].label : null')).toBe('New tab group with this tab')
     await ev('w => { w.testMenu.pick(null); return 1 }')
+  } finally {
+    await app.close()
+  }
+})
+
+test('Shift-click in the sidebar list selects a run of tabs too, shared with the bar; right-click groups them', async () => {
+  const page = (t: string) => `data:text/html,${encodeURIComponent(`<title>${t}</title>${t}`)}`
+  const app = await launchLumen({ userData: freshUserData('lumen-tabselect-sb-'), startUrl: page('Home') })
+  try {
+    const ev = <T>(src: string, arg?: unknown) =>
+      app.evaluate((_e, x) => {
+        const L = (globalThis as any).__lumen
+        return new Function('w', 'core', 'arg', `return (${x.src})(w, core, arg)`)(L.focused(), L.core, x.arg)
+      }, { src, arg }) as Promise<T>
+    const chrome = <T>(js: string) => ev<T>(`(w, core, js) => w.chrome.webContents.executeJavaScript(js)`, js)
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Home')
+    // The sidebar lists the tabs (tabs.layout vertical).
+    await ev(`(w, core) => { core.setSettings({ tabs: { layout: 'vertical' } }); return 1 }`)
+    const mk = (t: string) => ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, page(t))
+    const [a, b, c, d] = [await mk('A'), await mk('B'), await mk('C'), await mk('D')]
+    await ev(`(w, core) => { if (w.edgeView('left').mode !== 'pinned') { w.run('sidebar.toggle'); w.run('sidebar.toggle') } return 1 }`)
+    await expect.poll(() => ev<string>(`w => w.edgeView('left').mode`)).toBe('pinned')
+    const row = (id: string) => `.dock [data-testid="tab-row"][data-dnd-row="${id}"]`
+    // Wait for the sidebar to be on screen (it slides in; a neighbouring Space's copy of the list sits off screen).
+    await expect.poll(() => chrome<boolean>(`[...document.querySelectorAll('${row(d)}')].some((e) => { const q = e.getBoundingClientRect(); return q.left >= 0 && q.width > 0 })`)).toBe(true)
+    const centre = (sel: string) => chrome<{ x: number; y: number }>(`(() => { const r = [...document.querySelectorAll('${sel}')].map((e) => e.getBoundingClientRect()).find((q) => q.left >= 0 && q.width > 0); return { x: Math.round(r.left + r.width / 3), y: Math.round(r.top + r.height / 2) } })()`)
+    const click = async (id: string, mods: string[] = [], button = 'left') => {
+      const at = await centre(row(id))
+      await ev(`(w, core, a) => { const wc = w.chrome.webContents; wc.sendInputEvent({ type: 'mouseMove', x: a.x, y: a.y, modifiers: a.mods }); wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: a.button, clickCount: 1, modifiers: a.mods }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: a.button, clickCount: 1, modifiers: a.mods }); return 1 }`, { ...at, mods, button })
+    }
+    const rows = () => chrome<string[]>(`[...new Set([...document.querySelectorAll('.dock [data-testid="tab-row"][data-selected="true"]')].map((e) => e.dataset.dndRow))]`)
+    const bar = () => chrome<string[]>(`[...document.querySelectorAll('[data-testid="strip-tab"][data-selected="true"]')].map((e) => e.dataset.tabId)`)
+
+    await click(a)
+    await expect.poll(() => ev<string>('(w, core) => core.model.activeTabId')).toBe(a)
+    await click(c, ['shift'])
+    await expect.poll(rows).toEqual([a, b, c])
+    // The same tabs are selected in the tab bar, and nothing navigated.
+    expect(await bar()).toEqual([a, b, c])
+    expect(await ev<string>('(w, core) => core.model.activeTabId')).toBe(a)
+    await click(d, ['meta'])
+    await expect.poll(rows).toEqual([a, b, c, d])
+
+    await click(b, [], 'right')
+    await expect.poll(() => ev<string[] | null>('w => w.testMenu ? w.testMenu.items.map((i) => i.label) : null')).toEqual([
+      'New tab group with these 4 tabs',
+      'New folder with these 4 tabs',
+      'Move to group or folder',
+      'Close these 4 tabs',
+      'Clear selection',
+    ])
+    await ev('w => { w.testMenu.pick([0]); return 1 }')
+    await expect.poll(() => ev<{ group: boolean; n: number }[]>(`(w, core) => core.model.folders.map((f) => ({ group: !!f.group, n: core.model.openTabs.filter((t) => t.folderId === f.id).length }))`)).toEqual([{ group: true, n: 4 }])
+    await expect.poll(rows).toEqual([])
   } finally {
     await app.close()
   }
