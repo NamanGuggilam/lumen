@@ -210,9 +210,32 @@ export interface PanelUiState {
   nowPlaying: NowPlaying | null
   /** The Read Later list (drawn when the Read Later panel is active). */
   readLater: ReadLaterItem[]
+  /** The History tool: recent pages, or the matches for `historyQuery`. */
+  history?: PanelHistoryItem[]
+  historyQuery?: string
   /** The Notes panel: the current page's note and the other notes. */
   notes: NotesUiState | null
 }
+
+/** Built-in History tool in the rail. */
+export const HISTORY_PANEL_ID = 'lumen:history'
+export const HISTORY_PANEL_TITLE = 'History'
+export const HISTORY_PANEL_MAX = 80
+export interface PanelHistoryItem {
+  url: string
+  title: string
+  lastVisitAt: number
+}
+
+/** "Today", "Yesterday", or the date: the group a visit is listed under. */
+export function dayLabel(at: number, now: number): string {
+  const day = (t: number) => new Date(t).setHours(0, 0, 0, 0)
+  const d = Math.round((day(now) - day(at)) / 86_400_000)
+  if (d <= 0) return 'Today'
+  if (d === 1) return 'Yesterday'
+  return new Date(at).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
+}
+
 
 export type PillAction = 'toggle' | 'next' | 'previous' | 'reveal'
 
@@ -254,6 +277,9 @@ export interface PanelInvokeMap {
   'panel:nav': [{ action: 'back' | 'forward' | 'home' }, void]
   /** Close the open site (the rail stays). */
   'panel:close': [void, void]
+  /** History tool: filter the list / open a page in a new tab. */
+  'panel:historyQuery': [{ query: string }, void]
+  'panel:historyOpen': [{ url: string }, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -294,6 +320,8 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:reload': z.object({ id }),
   'panel:nav': z.object({ action: z.enum(['back', 'forward', 'home']) }),
   'panel:close': z.undefined(),
+  'panel:historyQuery': z.object({ query: z.string().max(200) }),
+  'panel:historyOpen': z.object({ url: z.string().max(32_768) }),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

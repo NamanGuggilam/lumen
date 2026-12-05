@@ -31,5 +31,7 @@ export const PANEL_INVOKE_CHANNELS = [
   'panel:reload',
   'panel:nav',
   'panel:close',
+  'panel:historyQuery',
+  'panel:historyOpen',
 ] as const
 export const PANEL_EVENT_CHANNELS = ['panel:state'] as const

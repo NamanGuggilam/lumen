@@ -1,5 +1,14 @@
 # Changelog
 
+## Colour wheel for Spaces; Nebula is a colour gradient; History in the rail; rail corners (2026-12-04)
+
+- **Nebula no longer shows the desktop.** The owner tried the see-through version and chose no blur: macOS only offers one strong, fixed blur, so a wallpaper never looked like the reference image. Nebula now colours the window frame and sidebar with the Space's colour as a soft diagonal gradient over the solid background. New setting **Colour strength** (`appearance.colorStrength`, settings v35). Dark mode takes less colour so light text keeps its contrast.
+- **Colour wheel in the Space editor** (as in Arc's theme picker): hue around the wheel, vividness from the centre out, at one lightness so every pick works as a background. Drag the dot or use the arrow keys; on an existing Space the colour applies when you let go. The eight swatches and the hex box stay. `ColorWheel`, `src/shared/colorWheel.ts`.
+- **History in the right rail**: a new built-in tool beside Notes and Read Later. Recent pages grouped by day, a search box (the existing history search), click to open in a new tab. Private Spaces are never recorded. `HISTORY_PANEL_ID`, `HistoryRepo.recent`, IPC `panel:historyQuery` / `panel:historyOpen`.
+- **Rail corners** now use the page card's radius (they used the larger dialog radius, so the rail's curve did not match the page beside it or the native view's own corner).
+- `scripts/demo-round9.mjs` opens a throwaway profile with sample tabs, a group, folders and Nebula (local pages only) to try all of this without touching real data.
+- Tests: `colorWheel.test.ts`, `historyDay.test.ts`, `panelHost.test.ts` (History tool).
+
 ## Nebula window style; Google Lens for images (2026-12-04)
 
 - **Window style: Nebula** (`appearance.style`: 'classic' = unchanged, 'nebula' = new; settings v34; Settings → Appearance → Window style). The window frame and sidebar turn translucent: the desktop shows through, blurred by macOS, with the Space colour washing down from the top. Favorites tiles and the address pill become glassy, an open folder reads as one soft panel with its colour on the edge (as in the Zen "Nebula" theme the owner referenced), and the floating sidebar is glassier too. Secondary and tertiary text are stepped closer to the main text colour, because what is behind the window is unknown. Tokens only (`:root[data-style='nebula']` in `tokens.css`); Linux stays solid (no system blur). Not measurable by the gallery's contrast readout: contrast depends on the wallpaper.

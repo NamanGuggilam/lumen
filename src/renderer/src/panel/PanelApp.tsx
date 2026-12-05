@@ -5,6 +5,7 @@ import { useTheme } from '../theme'
 import { NowPlayingPill } from './Pill'
 import { PanelStrip } from './Strip'
 import { ReadLaterList } from './ReadLater'
+import { HistoryList } from './History'
 import { NotesPanel } from './Notes'
 import { CLAUDE_PANEL_ID } from '../../../shared/notes'
 import { IconBack, IconForward, IconHome, IconMore, IconReload, IconSendPage } from './icons'
@@ -76,7 +77,7 @@ export function PanelApp() {
       onMedia={(action) => void api.invoke('panel:pill', { action })}
       actions={
         <>
-          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && active.kind !== 'history' && (
             <>
               <button className="icon-btn" title="Back" aria-label="Back" data-testid="panel-back" onClick={() => void api.invoke('panel:nav', { action: 'back' })}>
                 <IconBack />
@@ -89,7 +90,7 @@ export function PanelApp() {
               </button>
             </>
           )}
-          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && active.kind !== 'history' && (
             <button
               className="icon-btn"
               title={`Reload ${active.title}  ${api.platform === 'darwin' ? '⌘R' : 'Ctrl+R'}`}
@@ -100,7 +101,7 @@ export function PanelApp() {
               <IconReload />
             </button>
           )}
-          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && active.kind !== 'history' && (
             <button
               className="icon-btn"
               title={`More for ${active.title}`}
@@ -137,6 +138,13 @@ export function PanelApp() {
             onSaveNote={(id, text) => void api.invoke('panel:myNoteSave', { id, text })}
             onDeleteNote={(id) => void api.invoke('panel:myNoteDelete', { id })}
             onQuery={(query) => void api.invoke('panel:myNotesQuery', { query })}
+          />
+        ) : state.panels.find((d) => d.id === state.activeId)?.kind === 'history' ? (
+          <HistoryList
+            items={state.history ?? []}
+            query={state.historyQuery ?? ''}
+            onQuery={(query) => void api.invoke('panel:historyQuery', { query })}
+            onOpen={(url) => void api.invoke('panel:historyOpen', { url })}
           />
         ) : state.panels.find((d) => d.id === state.activeId)?.kind === 'readLater' ? (
           <ReadLaterList

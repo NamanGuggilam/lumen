@@ -168,6 +168,28 @@ describe('PanelHost', () => {
     expect(host.uiState().nowPlaying).toBeNull()
   })
 
+  it('the History tool: listed only when history is provided, read only while it shows, filtered by its search box', () => {
+    const { host } = setup()
+    expect(host.uiState().panels.some((d) => d.kind === 'history')).toBe(false)
+    const asked: string[] = []
+    const opened: string[] = []
+    const o = (host as unknown as { o: { getHistory?: (q: string) => unknown[]; onHistoryOpen?: (u: string) => void } }).o
+    o.getHistory = (q) => {
+      asked.push(q)
+      return [{ url: 'https://a.test/', title: q ? 'match' : 'recent', lastVisitAt: 1 }]
+    }
+    o.onHistoryOpen = (u) => opened.push(u)
+    expect(host.uiState().panels.at(-1)).toMatchObject({ id: 'lumen:history', kind: 'history', title: 'History' })
+    expect(asked).toEqual([]) // not showing: no query
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.handleInvoke('panel:select', { id: 'lumen:history' })
+    expect(host.uiState().history).toEqual([{ url: 'https://a.test/', title: 'recent', lastVisitAt: 1 }])
+    host.handleInvoke('panel:historyQuery', { query: 'kerr' })
+    expect(host.uiState()).toMatchObject({ historyQuery: 'kerr', history: [{ title: 'match' }] })
+    host.handleInvoke('panel:historyOpen', { url: 'https://a.test/' })
+    expect(opened).toEqual(['https://a.test/'])
+  })
+
   it('header navigation: back, forward, and home to the site address', () => {
     const { host, views } = setup()
     host.layout({ frame: rect(), web: rect(), visible: true })

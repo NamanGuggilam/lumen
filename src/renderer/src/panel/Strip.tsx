@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { ID, NowPlaying, PanelDef } from '../../../shared/model'
 import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
-import { IconAdd, IconClose, IconCollapse, IconExpand, IconMusic, IconNext, IconNotes, IconPause, IconPlay, IconPrev, IconReadLater, IconSite } from './icons'
+import { IconHistory, IconAdd, IconClose, IconCollapse, IconExpand, IconMusic, IconNext, IconNotes, IconPause, IconPlay, IconPrev, IconReadLater, IconSite } from './icons'
 import type { ReactNode } from 'react'
 import { badgeText } from '../../../shared/favorites'
 
@@ -69,7 +69,7 @@ function Favicon({ def }: { def: PanelDef }) {
   if (def.faviconUrl && !failed) {
     return <img className="pn-fav" src={def.faviconUrl} alt="" onError={() => setFailed(true)} />
   }
-  return def.kind === 'music' ? <IconMusic /> : def.kind === 'readLater' ? <IconReadLater /> : def.kind === 'notes' ? <IconNotes /> : <IconSite />
+  return def.kind === 'music' ? <IconMusic /> : def.kind === 'readLater' ? <IconReadLater /> : def.kind === 'history' ? <IconHistory /> : def.kind === 'notes' ? <IconNotes /> : <IconSite />
 }
 
 function UrlForm({ onSubmit, onCancel, canAddMusic, onAddMusic }: {
@@ -183,7 +183,7 @@ export function PanelStrip(p: StripProps) {
   const open = p.open ?? true
   const active = p.panels.find((d) => d.id === p.activeId)
   // Lumen's own tools first (Notes, Read Later, Claude), then your sites, as two groups.
-  const isTool = (d: PanelDef) => d.kind === 'notes' || d.kind === 'readLater' || !!d.builtin
+  const isTool = (d: PanelDef) => d.kind === 'notes' || d.kind === 'readLater' || d.kind === 'history' || !!d.builtin
   const tools = p.panels.filter(isTool)
   const sites = p.panels.filter((d) => !isTool(d))
   const playingId = p.nowPlaying?.source.kind === 'panel' && p.nowPlaying.playbackState === 'playing' ? p.nowPlaying.source.id : null

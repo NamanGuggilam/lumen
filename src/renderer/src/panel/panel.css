@@ -7,7 +7,8 @@
   position: relative;
   display: flex;
   height: 100%;
-  border-radius: var(--radius-dialog);
+  /* Same curve as the page card it sits beside (and as the native view's own corner radius, set from the same setting). */
+  border-radius: var(--radius-card);
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--hairline);
   overflow: hidden;
@@ -502,4 +503,32 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 1.5px var(--bg);
+}
+
+/* ── History (built-in tool): search box, then pages grouped by day ── */
+.hs-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-1) var(--space-2);
+  padding: 0 var(--space-3);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text-tertiary);
+}
+.hs-search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.hs-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.hs-item {
+  list-style: none;
 }

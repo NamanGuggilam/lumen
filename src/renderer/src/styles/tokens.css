@@ -231,28 +231,25 @@
   }
 }
 
-/* ── Window style "Nebula" (appearance.style): translucent glass. The system blurs the desktop behind the window;
-   Lumen paints less of its own colour over it and more of the Space's. Because what is behind is unknown, the
-   quieter text levels are stepped up (secondary and tertiary sit closer to the main text colour). ── */
+/* ── Window style "Nebula" (appearance.style): the window frame and sidebar take the Space's colour, as a soft
+   gradient over the solid background (nothing behind the window shows through: no blur). How much colour is
+   appearance.colorStrength. The quieter text levels are stepped up, since the background is no longer neutral. ── */
 :root[data-style='nebula'] {
-  --glass-alpha: 0.6;
-  --space-tint-alpha: 0.1;
-  --ambient-strength: 30%;
-  --nebula-wash: 26%; /* Space colour at the top of the window frame, fading down */
+  --glass-alpha: 1;
+  --nebula-top: calc(var(--user-color-strength, 0.5) * 72%); /* Space colour share at the top corner */
+  --nebula-low: calc(var(--user-color-strength, 0.5) * 36%); /* ...and through the middle */
+  --ambient-strength: 0%; /* the gradient replaces the ambient glow */
   --text-secondary: color-mix(in srgb, var(--text) 84%, transparent);
   --text-tertiary: color-mix(in srgb, var(--text) 66%, transparent);
 }
+/* Dark: less colour, so light text keeps its contrast on vivid picks. */
 :root[data-style='nebula'][data-theme='dark'] {
-  --glass-alpha: 0.48;
-  --space-tint-alpha: 0.12;
-  --ambient-strength: 36%;
-  --nebula-wash: 30%;
+  --nebula-top: calc(var(--user-color-strength, 0.5) * 50%);
+  --nebula-low: calc(var(--user-color-strength, 0.5) * 24%);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-style='nebula']:not([data-theme='light']) {
-    --glass-alpha: 0.48;
-    --space-tint-alpha: 0.12;
-    --ambient-strength: 36%;
-    --nebula-wash: 30%;
+    --nebula-top: calc(var(--user-color-strength, 0.5) * 50%);
+    --nebula-low: calc(var(--user-color-strength, 0.5) * 24%);
   }
 }

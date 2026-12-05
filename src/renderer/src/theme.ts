@@ -25,6 +25,7 @@ export function useTheme(): void {
       '--user-page-inset': `${a.pageInset}px`,
       '--user-blur': `${a.glass.blur}px`,
       '--user-tint': String(a.glass.tintOpacity),
+      '--user-color-strength': String(a.colorStrength),
       '--user-font': a.font.ui,
       '--user-font-serif': a.font.serif,
       '--user-font-size': `${a.font.size}px`,

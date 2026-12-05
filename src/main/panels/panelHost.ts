@@ -17,6 +17,7 @@ import {
   type PanelUiState,
   type PillAction,
 } from '../../shared/panels'
+import { HISTORY_PANEL_ID, HISTORY_PANEL_TITLE, type PanelHistoryItem } from '../../shared/panels'
 import { READ_LATER_PANEL_ID, READ_LATER_PANEL_TITLE, type ReadLaterItem } from '../../shared/readLater'
 import { CLAUDE_PANEL_ID, CLAUDE_PANEL_TITLE, NOTES_PANEL_ID, NOTES_PANEL_TITLE, type NotesUiState } from '../../shared/notes'
 import type { MediaTarget } from '../media/nextTrack'
@@ -128,6 +129,9 @@ export interface PanelHostOptions {
   /** "Camera and microphone" from the panel menu: show the permission card for this panel's site. */
   onSitePermissions?: (id: ID) => void
   /** The Read Later list and its actions (the built-in Read Later panel). */
+  /** History tool: recent pages (empty query) or matches; opening one. Absent = no History icon. */
+  getHistory?: (query: string) => PanelHistoryItem[]
+  onHistoryOpen?: (url: string) => void
   getReadLater?: () => ReadLaterItem[]
   onReadLaterOpen?: (id: ID) => void
   onReadLaterRemove?: (id: ID) => void
@@ -238,7 +242,7 @@ export class PanelHost {
     if (!quiet) this.o.onOpenChange?.(false)
   }
   has(id: ID): boolean {
-    return this.defs.some((d) => d.id === id) || (id === READ_LATER_PANEL_ID && this.hasReadLater) || (id === NOTES_PANEL_ID && !!this.o.getNotes)
+    return this.defs.some((d) => d.id === id) || (id === HISTORY_PANEL_ID && !!this.o.getHistory) || (id === READ_LATER_PANEL_ID && this.hasReadLater) || (id === NOTES_PANEL_ID && !!this.o.getNotes)
   }
   private notesDef(): PanelDef {
     return { id: NOTES_PANEL_ID, title: NOTES_PANEL_TITLE, url: '', order: this.defs.length, kind: 'notes' }
@@ -251,6 +255,10 @@ export class PanelHost {
   private get hasReadLater(): boolean {
     return !!this.o.getReadLater
   }
+  private historyQuery = ''
+  private historyDef(): PanelDef {
+    return { id: HISTORY_PANEL_ID, title: HISTORY_PANEL_TITLE, url: '', order: this.defs.length + 2, kind: 'history' }
+  }
   private readLaterDef(): PanelDef {
     return { id: READ_LATER_PANEL_ID, title: READ_LATER_PANEL_TITLE, url: '', order: this.defs.length, kind: 'readLater' }
   }
@@ -261,7 +269,10 @@ export class PanelHost {
       open: this.open,
       badges: Object.fromEntries(this.badges),
       side: this.o.side?.() ?? 'right',
-      panels: [...this.list(), ...(this.o.getNotes ? [this.notesDef()] : []), ...(this.hasReadLater ? [this.readLaterDef()] : [])],
+      panels: [...this.list(), ...(this.o.getNotes ? [this.notesDef()] : []), ...(this.hasReadLater ? [this.readLaterDef()] : []), ...(this.o.getHistory ? [this.historyDef()] : [])],
+      // Read only while the History tool is showing (it is a database query).
+      history: this.active === HISTORY_PANEL_ID && this.open ? (this.o.getHistory?.(this.historyQuery) ?? []) : [],
+      historyQuery: this.historyQuery,
       activeId: this.active,
       form: this.form,
       canAddMusic: !this.defs.some((d) => d.kind === 'music'), // all music panels removed: offer them back
@@ -625,6 +636,11 @@ export class PanelHost {
         return this.setSize((p as { size: PanelSize }).size)
       case 'panel:reload':
         return void this.reload((p as { id: ID }).id)
+      case 'panel:historyQuery':
+        this.historyQuery = (p as { query: string }).query
+        return this.pushState()
+      case 'panel:historyOpen':
+        return this.o.onHistoryOpen?.((p as { url: string }).url)
       case 'panel:readLaterOpen':
         return this.o.onReadLaterOpen?.((p as { id: ID }).id)
       case 'panel:readLaterRemove':

@@ -212,13 +212,12 @@
   }
 }
 
-/* ── Window style "Nebula": the Space colour washes down from the top of the translucent frame ── */
+/* ── Window style "Nebula": the Space colour as a soft diagonal gradient over the solid background ── */
 :root[data-style='nebula'] .window-glass {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--space-tint) var(--nebula-wash), transparent), transparent 62%),
-    linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-alpha) * 100%), transparent) 0 0),
-    rgb(var(--bg-rgb) / var(--glass-alpha));
-}
-:root[data-style='nebula'][data-platform='linux'] .window-glass {
-  background: var(--bg); /* no system blur there: stay solid */
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--space-tint) var(--nebula-top), rgb(var(--bg-rgb))) 0%,
+    color-mix(in srgb, var(--space-tint) var(--nebula-low), rgb(var(--bg-rgb))) 58%,
+    color-mix(in srgb, var(--space-tint) calc(var(--nebula-top) * 0.75), rgb(var(--bg-rgb))) 100%
+  );
 }

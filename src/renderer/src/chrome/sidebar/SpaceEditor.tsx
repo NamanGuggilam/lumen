@@ -1,3 +1,4 @@
+import { ColorWheel } from './ColorWheel'
 import { useRef, useState, type CSSProperties } from 'react'
 import { SPACE_PALETTE, type Space } from '../../../../shared/model'
 import { lucideIconValue, searchSpaceIcons } from '../../../../shared/spaceIcons'
@@ -120,6 +121,14 @@ export function SpaceEditor({ space, onClose }: { space?: Space; onClose: () => 
           e.stopPropagation()
           if (e.key === 'Enter') void save()
           if (e.key === 'Escape') onClose()
+        }}
+      />
+      {/* Any colour: drag the dot. On an existing Space the colour applies as you let go, so you see it on the window. */}
+      <ColorWheel
+        value={color}
+        onChange={pick}
+        onCommit={(c) => {
+          if (space) void actions.updateSpace(space.id, { color: c })
         }}
       />
       <div className="sb-swatches" role="radiogroup" aria-label="Colour">

@@ -38,7 +38,7 @@ import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, MenuSpec, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type SplitLayout, type Tab, type TabRuntime } from '../shared/model'
 import { recoverOnCrash } from './net/uiRecovery'
-import { PANEL_RAIL_WIDTH, panelFrameRect, railFrameRect, smallerPanelSize, webRectFor as panelWebRect, type PanelSize } from '../shared/panels'
+import { HISTORY_PANEL_MAX, PANEL_RAIL_WIDTH, panelFrameRect, railFrameRect, smallerPanelSize, webRectFor as panelWebRect, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { buildPageMenu, type PageMenuAction, type PageMenuParams } from './pageMenu'
 import { isTranslatedUrl, originalUrl, translatedUrl } from '../shared/translate'
@@ -380,6 +380,12 @@ export class BrowserWindowController {
       },
       // Read Later (built-in panel): open a saved page in a new tab in the current Space (it stays in the list until
       // you remove it).
+      // History tool: recent pages, or a search; a pick opens in a new tab in the current Space.
+      getHistory: (query) =>
+        (query.trim() ? core.db.history.search(query, HISTORY_PANEL_MAX) : core.db.history.recent(HISTORY_PANEL_MAX)).map((h) => ({ url: h.url, title: h.title, lastVisitAt: h.lastVisitAt })),
+      onHistoryOpen: (url) => {
+        if (/^https?:/i.test(url)) core.model.createTab({ url })
+      },
       getReadLater: () => core.readLater,
       onReadLaterOpen: (id) => {
         const item = core.readLater.find((x) => x.id === id)

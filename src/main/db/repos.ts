@@ -437,6 +437,11 @@ export class HistoryRepo {
     ).map(toEntry)
   }
 
+  /** Most recently visited first (the right panel's History list). */
+  recent(limit: number): HistoryEntry[] {
+    return (this.q.get('SELECT * FROM history ORDER BY last_visit_at DESC LIMIT ?').all(limit) as HistoryRow[]).map(toEntry)
+  }
+
   /** Prefix-matches every token against title/url; ranked by frecency. Never throws on odd input. */
   search(query: string, limit: number): HistoryEntry[] {
     const match = toFtsQuery(query)

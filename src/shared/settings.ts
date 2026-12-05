@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 34
+export const SETTINGS_VERSION = 35
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -37,10 +37,12 @@ export const SettingsSchema = z.object({
       pageInset: z.number().min(0).max(24).default(8),
       density: z.enum(['compact', 'comfortable']).default('comfortable'),
       /**
-       * Window look. 'classic': warm, nearly opaque glass. 'nebula': translucent, the desktop shows through the
-       * sidebar and the window frame (blurred by the system), washed with the Space's colour.
+       * Window look. 'classic': warm, neutral glass. 'nebula': the window frame and sidebar take the Space's colour
+       * as a soft gradient (solid: nothing behind the window shows through).
        */
       style: z.enum(['classic', 'nebula']).default('classic'),
+      /** Nebula: how much of the Space's colour the window takes (0 = barely, 1 = strong). */
+      colorStrength: z.number().min(0).max(1).default(0.5),
       glass: z
         .object({
           blur: z.number().min(0).max(40).default(24),
@@ -422,6 +424,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   32: (s) => ({ ...s, version: 33 }),
   // v33 → v34: appearance.style (new, default 'classic' = unchanged).
   33: (s) => ({ ...s, version: 34 }),
+  // v34 → v35: appearance.colorStrength (new, defaults fill in).
+  34: (s) => ({ ...s, version: 35 }),
 }
 
 /**
