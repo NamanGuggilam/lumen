@@ -1,5 +1,11 @@
 # Changelog
 
+## Select several tabs in the tab bar and group them (2026-12-04)
+
+- ⌘-click (or Shift-click) a tab in the top bar: every tab from the last selected one (or the tab you are on) to the clicked one is selected, and ⌘-clicking further extends it. Selected tabs wear the accent; Esc or a plain click clears.
+- Right-click any selected tab: **New tab group with these N tabs**, **New folder with these N tabs**, Move to group or folder, Close these N tabs, Clear selection. Locked tabs and subpages in the range are left out of the grouping (subpages follow their parent).
+- `rangeSelection` / `groupable` (`src/shared/tabStrip.ts`); tests: `tabStrip.test.ts`, `tabSelect.spec.ts`.
+
 ## "Up next" removed (2026-12-04)
 
 - Owner's request: the sidebar's Up next (calendar) section is gone, with everything behind it: the `sidebar.calendar` setting (settings v37; a saved value is ignored), IPC `calendar:next`, the `lumen-calendar` helper and its build step, and the calendar usage strings in Info.plist. Lumen never asks for calendar access. Continue, Now playing and On this page stay.

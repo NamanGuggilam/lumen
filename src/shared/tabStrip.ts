@@ -101,3 +101,22 @@ export function dropMove(view: StripSource, dragId: string, at: DropAt): { folde
   }
   return null
 }
+
+/**
+ * ⌘-click (or Shift-click) in the tab bar: every tab from the last selected one (`anchorId`, else the active tab)
+ * to the clicked one, in bar order, both ends included. Chips are skipped. Just the clicked tab when there is no
+ * usable anchor.
+ */
+export function rangeSelection(entries: readonly StripEntry[], anchorId: string | null, clickedId: string): string[] {
+  const ids = entries.flatMap((e) => (e.kind === 'tab' ? [e.tab.id] : []))
+  const to = ids.indexOf(clickedId)
+  if (to < 0) return []
+  const from = anchorId ? ids.indexOf(anchorId) : -1
+  if (from < 0) return [clickedId]
+  return ids.slice(Math.min(from, to), Math.max(from, to) + 1)
+}
+
+/** Of a selection, the tabs that can go into a group or folder: not locked, not a subpage (those follow their parent). */
+export function groupable(entries: readonly StripEntry[], selected: ReadonlySet<string>): string[] {
+  return entries.flatMap((e) => (e.kind === 'tab' && selected.has(e.tab.id) && !e.locked && !e.child ? [e.tab.id] : []))
+}

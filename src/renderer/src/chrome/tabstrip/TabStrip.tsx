@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
-import { buildStrip, dropMove, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
+import { buildStrip, dropMove, groupable, rangeSelection, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
 import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
@@ -139,9 +139,20 @@ function Tab({
   drop,
   dragging,
   inSplit,
+  selected,
+  selection,
+  onSelect,
+  onClearSelection,
   onPointerDown,
   onRenameGroup,
 }: {
+  /** Part of the multi-selection (⌘-click). */
+  selected: boolean
+  /** The selected tabs that can be grouped (empty unless this tab is one of several selected). */
+  selection: string[]
+  /** ⌘-click or Shift-click: select from the last selected tab to this one. */
+  onSelect(): void
+  onClearSelection(): void
   entry: StripTab
   /** The tab is one of the panes of the split view. */
   inSplit: boolean
@@ -155,6 +166,37 @@ function Tab({
 }) {
   const { tab, locked, group } = entry
   const title = displayTitle(tab)
+  const many = selected && selection.length > 1
+  /** Right-click on one of several selected tabs: act on all of them. */
+  const selectionMenu = (): MenuNode[] => [
+    {
+      label: `New tab group with these ${selection.length} tabs`,
+      run: () => void actions.createFolder({ tabIds: selection, group: true }).then((id) => (onClearSelection(), id && onRenameGroup(id))),
+    },
+    {
+      label: `New folder with these ${selection.length} tabs`,
+      run: () => void actions.createFolder({ tabIds: selection }).then((id) => (onClearSelection(), id && onRenameGroup(id))),
+    },
+    {
+      label: 'Move to group or folder',
+      disabled: groups.length === 0,
+      submenu: groups.map((g) => ({
+        label: `${g.name || (g.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME)}  (${g.group ? 'group' : 'folder'})`,
+        run: () => {
+          for (const id of selection) void actions.moveTab(id, { folderId: g.id, index: Number.MAX_SAFE_INTEGER })
+          onClearSelection()
+        },
+      })),
+    },
+    {
+      label: `Close these ${selection.length} tabs`,
+      run: () => {
+        for (const id of selection) void actions.closeTab(id)
+        onClearSelection()
+      },
+    },
+    { label: 'Clear selection', run: onClearSelection },
+  ]
   const menu = (): MenuNode[] => [
     // Two different things: a tab group is temporary and lives only in this bar; a folder is kept in the sidebar.
     {
@@ -194,10 +236,16 @@ function Tab({
       data-tab-id={tab.id}
       data-locked={locked ? 'true' : undefined}
       data-group={group?.id}
-      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', entry.parent && 'parent', entry.lastChild && 'last-child', group && 'grouped', inSplit && 'in-split', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
+      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', entry.parent && 'parent', entry.lastChild && 'last-child', group && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
       style={group ? ({ '--chip': group.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
+      data-selected={selected ? 'true' : undefined}
       onPointerDown={onPointerDown}
-      onClick={() => void actions.activateTab(tab.id)}
+      onClick={(e) => {
+        // ⌘-click (Ctrl elsewhere) or Shift-click selects a run of tabs; a plain click goes to the tab.
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return onSelect()
+        onClearSelection()
+        void actions.activateTab(tab.id)
+      }}
       onAuxClick={(e) => {
         if (e.button === 1 && !locked) void actions.closeTab(tab.id)
       }}
@@ -210,7 +258,7 @@ function Tab({
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        popup(actions, menu())
+        popup(actions, many ? selectionMenu() : menu())
       }}
     >
       {entry.child && (
@@ -254,6 +302,24 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   // The bar is always there; this is whether the sidebar lists the tabs as well.
   const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
+  // Multi-selection: ⌘-click a tab to select every tab from the last selected one (or the tab you are on) to it.
+  const [picked, setPicked] = useState<{ ids: Set<string>; anchor: string | null }>({ ids: new Set(), anchor: null })
+  const clearPicked = () => setPicked((p) => (p.ids.size ? { ids: new Set(), anchor: null } : p))
+  const pick = (id: string) =>
+    setPicked((p) => {
+      const anchor = p.anchor ?? snapshot.activeTabId
+      const run = rangeSelection(entries, anchor, id)
+      return { ids: new Set([...p.ids, ...run]), anchor: id }
+    })
+  const selection = useMemo(() => groupable(entries, picked.ids), [entries, picked.ids])
+  // Esc, or switching Space, drops the selection; tabs that closed leave it.
+  useEffect(() => {
+    if (!picked.ids.size) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && clearPicked()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picked.ids.size])
+  useEffect(() => clearPicked(), [snapshot.activeSpaceId])
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const latest = useRef({ view, actions })
@@ -330,6 +396,10 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
               groups={groups}
               dragging={drag?.id === e.tab.id}
               inSplit={!!snapshot.split?.tabIds.includes(e.tab.id)}
+              selected={picked.ids.has(e.tab.id)}
+              selection={picked.ids.has(e.tab.id) ? selection : []}
+              onSelect={() => pick(e.tab.id)}
+              onClearSelection={clearPicked}
               drop={drag?.at?.targetId === e.tab.id ? drag.at.edge : null}
               onPointerDown={(ev) => beginDrag(ev, e)}
               onRenameGroup={setRenaming}

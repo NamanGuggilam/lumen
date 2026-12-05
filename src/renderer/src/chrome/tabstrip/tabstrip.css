@@ -268,3 +268,10 @@
   color: var(--text);
   font: inherit;
 }
+
+/* Multi-selection (⌘-click): selected tabs wear the accent. */
+.ts-tab.selected {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStrip, dropMove, savedFolders, type StripSource } from '../../src/shared/tabStrip'
+import { buildStrip, dropMove, groupable, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
 import type { Folder, TabView } from '../../src/shared/model'
 
 const tab = (id: string, extra: Partial<TabView> = {}) => ({ id, title: id, url: `https://${id}.test/`, pinned: false, ...extra }) as TabView
@@ -51,5 +51,23 @@ describe('dropMove', () => {
   })
   it('null for a target that is not in the bar', () => {
     expect(dropMove(view, 'a', { targetId: 'nope', edge: 'before' })).toBeNull()
+  })
+})
+
+describe('range selection', () => {
+  const g = folder('g', { group: true })
+  const entries = buildStrip({ lockedNodes: [node('lock', [], { pinned: true })], items: [{ kind: 'tab', node: node('a', ['a1']) }, fold(g, ['x', 'y']), { kind: 'tab', node: node('b') }] })
+  it('every tab from the anchor to the clicked one, in bar order, either direction, skipping chips', () => {
+    expect(rangeSelection(entries, 'a', 'y')).toEqual(['a', 'a1', 'x', 'y'])
+    expect(rangeSelection(entries, 'b', 'x')).toEqual(['x', 'y', 'b'])
+    expect(rangeSelection(entries, 'a', 'a')).toEqual(['a'])
+  })
+  it('no usable anchor: just the clicked tab; an unknown tab: nothing', () => {
+    expect(rangeSelection(entries, null, 'x')).toEqual(['x'])
+    expect(rangeSelection(entries, 'gone', 'x')).toEqual(['x'])
+    expect(rangeSelection(entries, 'a', 'nope')).toEqual([])
+  })
+  it('locked tabs and subpages are left out of what gets grouped', () => {
+    expect(groupable(entries, new Set(['lock', 'a', 'a1', 'x', 'b']))).toEqual(['a', 'x', 'b'])
   })
 })
