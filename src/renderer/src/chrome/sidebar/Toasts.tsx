@@ -10,11 +10,11 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'restorePanel' | 'importGoogleForTab'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'restorePanel' | 'importGoogleForTab' | 'createSuggestedFolder'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
-    if (paused || toast.kind === 'googleImport') return // the import card waits for an answer
+    if (paused || toast.kind === 'googleImport' || toast.kind === 'folderSuggest') return // these wait for an answer
     const t = setTimeout(() => void actions.dismissToast(toast.id), TOAST_MS)
     return () => clearTimeout(t)
   }, [paused, toast.id, actions])
@@ -96,6 +96,17 @@ export function ToastCard({
         <>
           <button className="link" onClick={() => void actions.importGoogleForTab?.(toast.tabId!, toast.googleImport!.browser, toast.id)}>
             Import from {toast.googleImport.name}
+          </button>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button className="link" onClick={() => void actions.dismissToast(toast.id)}>
+            Not now
+          </button>
+        </>
+      )}
+      {toast.kind === 'folderSuggest' && toast.folderSuggest && actions.createSuggestedFolder && (
+        <>
+          <button className="link" onClick={() => void actions.createSuggestedFolder?.(toast.folderSuggest!.spaceId, toast.folderSuggest!.site)}>
+            Create folder
           </button>
           <span className="toast-sep" aria-hidden="true">·</span>
           <button className="link" onClick={() => void actions.dismissToast(toast.id)}>

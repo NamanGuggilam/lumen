@@ -17,6 +17,7 @@ import {
   type SpaceBackup,
 } from './model'
 import { FavoritesStore } from './model/favorites'
+import { FOLDER_SUGGEST_TOAST_PREFIX, folderSuggestions, folderSuggestionText, isLooseTab, nextFolderSuggestion, siteOf, suggestionKey } from '../shared/smartFolders'
 import { addReadLater, READ_LATER_KEY, removeReadLater, sanitizeReadLater, type ReadLaterItem } from '../shared/readLater'
 import { favoriteAway, homeDomain, type Favorite } from '../shared/favorites'
 import { memoryCipher } from './passwords/cipher'
@@ -38,6 +39,10 @@ export interface CoreOptions {
  * App-wide state shared by all windows: SQLite, the domain model, settings,
  * history, the Archive and toasts. Main-process only; no views here.
  */
+/** kv: Space + site pairs whose folder offer was answered "Not now". */
+const FOLDER_SUGGEST_DECLINED_KEY = 'folder_suggest_declined'
+const FOLDER_SUGGEST_DECLINED_MAX = 500
+
 export class AppCore {
   readonly db: Db
   readonly model: BrowserModel
@@ -105,6 +110,7 @@ export class AppCore {
     this.model.onChange(() => {
       this.syncFavoriteMeta()
       this.persistSoon()
+      this.checkFolderSuggestion()
       this.emit()
     })
   }
@@ -132,6 +138,10 @@ export class AppCore {
     this.onSettings((next, prev) => {
       if (next.archive.keepDays !== prev.archive.keepDays) this.purgeArchive()
     })
+
+    // Tabs that were already open are not a reason to suggest a folder: only growth from here on is.
+    this.suggestPrimed = true
+    for (const s of this.model.spaces) nextFolderSuggestion(s.id, folderSuggestions(this.model.openTabs, this.model.folders, s.id, this.declinedSuggestions()), this.suggestSeen, true)
 
     this.timers.push(
       setInterval(() => this.heartbeat(), HEARTBEAT_MS),
@@ -418,6 +428,53 @@ export class AppCore {
     if (days != null) this.db.archived.purgeOlderThan(Date.now() - days * 86_400_000)
   }
 
+  // ── Smart folder suggestions ──────────────────────────────────────────────
+
+  private suggestPrimed = false
+  /** Loose-tab count per Space + site at the last look (see nextFolderSuggestion). */
+  private readonly suggestSeen = new Map<string, number>()
+  private _declined: Set<string> | null = null
+
+  private declinedSuggestions(): Set<string> {
+    if (!this._declined) {
+      const raw = this.db.kv.getRaw(FOLDER_SUGGEST_DECLINED_KEY)
+      this._declined = new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [])
+    }
+    return this._declined
+  }
+
+  /**
+   * After every model change: offer a smart folder when a site in the current Space has just reached three or more
+   * loose tabs. One offer at a time; an offer whose tabs are gone is withdrawn. Never in a private Space.
+   */
+  private checkFolderSuggestion(): void {
+    if (!this.suggestPrimed) return
+    const spaceId = this.model.activeSpaceId
+    const shown = this.toasts.find((t) => t.kind === 'folderSuggest')
+    const on = !!spaceId && this.settings.sidebar.suggestFolders && !this.privateSpaceIds().has(spaceId)
+    const list = on ? folderSuggestions(this.model.openTabs, this.model.folders, spaceId, this.declinedSuggestions()) : []
+    const next = on ? nextFolderSuggestion(spaceId, list, this.suggestSeen) : null
+    if (shown) {
+      const still = list.find((s) => shown.id === FOLDER_SUGGEST_TOAST_PREFIX + suggestionKey(s.spaceId, s.site))
+      if (!still) this.toasts = this.toasts.filter((t) => t !== shown) // its tabs are gone (or the Space changed)
+      else if (shown.text !== folderSuggestionText(still)) this.toasts = this.toasts.map((t) => (t === shown ? { ...t, text: folderSuggestionText(still) } : t))
+      if (still) return
+    }
+    if (next) {
+      const id = FOLDER_SUGGEST_TOAST_PREFIX + suggestionKey(next.spaceId, next.site)
+      this.toasts = [...this.toasts.filter((t) => t.id !== id), { id, kind: 'folderSuggest', text: folderSuggestionText(next), archivedIds: [], folderSuggest: { spaceId: next.spaceId, site: next.site } }]
+    }
+  }
+
+  /** "Create folder" on the offer: a smart folder named after the site, holding its loose tabs and collecting new ones. */
+  acceptFolderSuggestion(spaceId: ID, site: string): void {
+    const tabIds = this.model.openTabs.filter((t) => t.spaceId === spaceId && isLooseTab(t) && siteOf(t.url) === site).map((t) => t.id)
+    this.toasts = this.toasts.filter((t) => t.id !== FOLDER_SUGGEST_TOAST_PREFIX + suggestionKey(spaceId, site))
+    if (!tabIds.length) return this.emit()
+    const f = this.model.createFolder({ spaceId, name: site, tabIds })
+    this.model.setFolderRules(f.id, [site])
+  }
+
   pushToast(t: Toast): void {
     this.toasts = [...this.toasts.filter((x) => x.id !== t.id), t]
     this.emit()
@@ -426,6 +483,12 @@ export class AppCore {
   dismissToast(id: string): void {
     // The toast going away ends the undo window: the deleted Space is purged for good.
     if (id.startsWith(SPACE_DELETED_TOAST_PREFIX)) this.spaceTrash.purge(id.slice(SPACE_DELETED_TOAST_PREFIX.length))
+    // "Not now" on a folder offer is remembered: that site is not offered again in that Space.
+    if (id.startsWith(FOLDER_SUGGEST_TOAST_PREFIX) && this.toasts.some((t) => t.id === id)) {
+      const d = this.declinedSuggestions()
+      d.add(id.slice(FOLDER_SUGGEST_TOAST_PREFIX.length))
+      this.db.kv.setRaw(FOLDER_SUGGEST_DECLINED_KEY, [...d].slice(-FOLDER_SUGGEST_DECLINED_MAX))
+    }
     this.toasts = this.toasts.filter((t) => t.id !== id)
     this.emit()
   }

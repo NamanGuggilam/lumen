@@ -229,10 +229,10 @@ export interface Toast {
   /**
    * 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId);
    * 'spaceDeleted' → "· Undo" (space:restore {spaceId}); 'panelRemoved' → "· Undo" (panel:restore {panelId});
-   * 'googleImport' → Import / Not now; 'info' → no action.
+   * 'googleImport' → Import / Not now; 'folderSuggest' → Create folder / Not now; 'info' → no action.
    * Dismissing a 'spaceDeleted' toast (toast:dismiss) purges the deleted Space for good.
    */
-  kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'panelRemoved' | 'info' | 'googleImport'
+  kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'panelRemoved' | 'info' | 'googleImport' | 'folderSuggest'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
@@ -244,6 +244,8 @@ export interface Toast {
   panelId?: ID
   /** 'googleImport': offer to import Google sign-in from this browser into the tab's profile (buttons: Import / Not now). */
   googleImport?: { browser: 'vivaldi' | 'chrome'; name: string }
+  /** 'folderSuggest': several loose tabs share this site; "Create folder" makes a smart folder for it. */
+  folderSuggest?: { spaceId: ID; site: string }
 }
 
 /** Everything the renderer needs, pushed on `state:update`. */

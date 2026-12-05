@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 31
+export const SETTINGS_VERSION = 32
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -78,6 +78,8 @@ export const SettingsSchema = z.object({
       subpagesOnCmdClick: z.boolean().default(true),
       /** Hold ⌘ while hovering a Space in the rail to preview its tabs in the column without switching. */
       railPeek: z.boolean().default(true),
+      /** Offer a smart folder when several loose tabs in a Space are on the same site. */
+      suggestFolders: z.boolean().default(true),
     })
     .prefault({}),
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
@@ -404,6 +406,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   29: (s) => ({ ...s, version: 30 }),
   // v30 → v31: palette.searchPageText (new, defaults fill in).
   30: (s) => ({ ...s, version: 31 }),
+  // v31 → v32: sidebar.suggestFolders (new, defaults fill in).
+  31: (s) => ({ ...s, version: 32 }),
 }
 
 /**

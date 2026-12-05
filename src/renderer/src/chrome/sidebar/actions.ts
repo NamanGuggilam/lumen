@@ -140,6 +140,8 @@ export interface SidebarActions {
   dismissToast(id: string): Maybe<void>
   /** Google block-page card: import sign-in from Vivaldi/Chrome into the tab's profile, then load its destination. */
   importGoogleForTab(tabId: ID, browser: 'vivaldi' | 'chrome', toastId: string): Maybe<void>
+  /** "Create folder" on a folder suggestion toast. */
+  createSuggestedFolder(spaceId: ID, site: string): Maybe<void>
 
   back(): Maybe<void>
   forward(): Maybe<void>

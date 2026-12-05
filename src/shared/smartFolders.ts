@@ -4,7 +4,7 @@
  * A rule is a site ("arxiv.org" also matches its subdomains: "export.arxiv.org"), or a site + path prefix
  * ("github.com/NamanGuggilam"), or a wildcard host ("*.edu"). Scheme, "www." and trailing slashes are ignored.
  */
-import type { Folder } from './model'
+import type { Folder, Tab } from './model'
 
 export const SMART_FOLDER_MAX_RULES = 30
 const RULE_MAX = 200
@@ -57,4 +57,87 @@ export function ruleMatches(rule: string, url: string): boolean {
 export function matchSmartFolder(url: string, folders: readonly Pick<Folder, 'id' | 'spaceId' | 'order' | 'rules'>[], spaceId: string): string | null {
   const mine = folders.filter((f) => f.spaceId === spaceId && f.rules?.length).sort((a, b) => a.order - b.order)
   return mine.find((f) => f.rules!.some((r) => ruleMatches(r, url)))?.id ?? null
+}
+
+// ── suggestions ─────────────────────────────────────────────────────────────
+
+/** This many loose tabs on one site make Lumen offer a folder for it. */
+export const FOLDER_SUGGEST_MIN_TABS = 3
+export const FOLDER_SUGGEST_TOAST_PREFIX = 'folder-suggest:'
+
+export interface FolderSuggestion {
+  spaceId: string
+  /** The shared site, as a smart-folder rule ("github.com"). */
+  site: string
+  tabIds: string[]
+}
+
+/** What a declined suggestion is remembered by. */
+export function suggestionKey(spaceId: string, site: string): string {
+  return `${spaceId}|${site}`
+}
+
+/** The site of an http(s) page as a rule ("www.github.com/x" → "github.com"), else null. */
+export function siteOf(url: string): string | null {
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+    return normalizeRule(u.host)
+  } catch {
+    return null
+  }
+}
+
+type LooseTab = Pick<Tab, 'id' | 'spaceId' | 'url' | 'folderId' | 'parentId' | 'pinned' | 'favoriteId' | 'snoozedUntil'>
+
+/** Loose = top level of its Space: not in a folder, not a subpage, not locked, not a favorite, not snoozed. */
+export function isLooseTab(t: LooseTab): boolean {
+  return !t.folderId && !t.parentId && !t.pinned && !t.favoriteId && t.snoozedUntil === undefined
+}
+
+/**
+ * Folders worth offering in this Space, most tabs first: each site with at least FOLDER_SUGGEST_MIN_TABS loose tabs,
+ * unless a smart folder already covers it or the offer was declined before. Ties keep the order the sites were seen.
+ */
+export function folderSuggestions(
+  tabs: readonly LooseTab[],
+  folders: readonly Pick<Folder, 'id' | 'spaceId' | 'order' | 'rules'>[],
+  spaceId: string,
+  declined: ReadonlySet<string>,
+): FolderSuggestion[] {
+  const bySite = new Map<string, string[]>()
+  for (const t of tabs) {
+    if (t.spaceId !== spaceId || !isLooseTab(t)) continue
+    const site = siteOf(t.url)
+    if (!site || declined.has(suggestionKey(spaceId, site)) || matchSmartFolder(t.url, folders, spaceId)) continue
+    bySite.set(site, [...(bySite.get(site) ?? []), t.id])
+  }
+  return [...bySite]
+    .filter(([, ids]) => ids.length >= FOLDER_SUGGEST_MIN_TABS)
+    .map(([site, tabIds]) => ({ spaceId, site, tabIds }))
+    .sort((a, b) => b.tabIds.length - a.tabIds.length)
+}
+
+/**
+ * Which suggestion to raise now. A site is offered only when its count of loose tabs has grown since the last look
+ * (`seen`, updated here), so nothing is offered for tabs that were already there at launch, and a declined or ignored
+ * site is not offered again until another tab joins it. Pass `prime` on the first look to record without offering.
+ */
+export function nextFolderSuggestion(spaceId: string, list: readonly FolderSuggestion[], seen: Map<string, number>, prime = false): FolderSuggestion | null {
+  let pick: FolderSuggestion | null = null
+  const keys = new Set<string>()
+  for (const s of list) {
+    const key = suggestionKey(s.spaceId, s.site)
+    keys.add(key)
+    const before = seen.get(key) ?? (prime ? Infinity : 0)
+    if (!pick && s.tabIds.length > before) pick = s
+    seen.set(key, s.tabIds.length)
+  }
+  // A site that dropped below the bar can be offered again when it comes back.
+  for (const k of [...seen.keys()]) if (k.startsWith(`${spaceId}|`) && !keys.has(k)) seen.delete(k)
+  return pick
+}
+
+export function folderSuggestionText(s: FolderSuggestion): string {
+  return `Group ${s.tabIds.length} ${s.site} tabs into a folder?`
 }

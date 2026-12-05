@@ -1,5 +1,12 @@
 # Changelog
 
+## Smart folder suggestions (2026-12-04)
+
+- When a site reaches three or more loose tabs in the current Space (top-level tabs: not in a folder, not a subpage, not locked, not a Favorite, not snoozed), a toast offers "Group 4 github.com tabs into a folder?" with **Create folder** / **Not now**. Create folder makes a smart folder named after the site (rename it as you like), moves those tabs in, and from then on new tabs from that site file themselves there (the existing smart-folder rule).
+- Calm by design: tabs that were already open at launch are never a reason to ask, only a tab that joins later is; one offer at a time; the offer waits for an answer and is withdrawn if its tabs go away; "Not now" is remembered per Space + site (kv `folder_suggest_declined`); never in a private Space; a site a smart folder already covers is never offered.
+- Setting: **Suggest folders** (`sidebar.suggestFolders`, on by default; settings v32).
+- `folderSuggestions` / `nextFolderSuggestion` (`src/shared/smartFolders.ts`), `AppCore.checkFolderSuggestion` / `acceptFolderSuggestion`, toast kind `folderSuggest`, IPC `folder:fromSuggestion`. Tests: `folderSuggest.test.ts`, `folderSuggest.spec.ts` (local server only). Gallery: the toast.
+
 ## ⌘T finds text inside open pages (2026-12-04)
 
 - Typing three or more characters in ⌘T also searches the visible text of the pages you have open. Matches appear in a new section, **In open pages**, right after Tabs: the tab's title, and a one-line excerpt with the match in bold. Enter switches to that tab and opens the find bar on the text, so it is highlighted on the page.
