@@ -104,12 +104,28 @@ export const PANEL_GRIP_PX = 6
 export const PANEL_WIDTH_MIN = 280
 export const PANEL_WIDTH_MAX = 2400 // hard ceiling; the real cap is settings.rightPanel.maxFraction of the window
 
-/** Where the web view goes inside a panel frame rect (below the strip). Pure helper for the integrator. */
-export function webRectFor(frame: Rect): Rect {
+/**
+ * Width of the icon rail: the column of site icons on the panel's outer edge. Hovering the window edge shows only
+ * the rail; clicking an icon opens that site beside it. (Mirrors --panel-rail in tokens.css.)
+ */
+export const PANEL_RAIL_WIDTH = 52
+
+/**
+ * Where the web view goes inside an open panel's frame rect: under the header, beside the rail (which sits on the
+ * panel's outer edge: the right for a right-side panel). Pure helper for the integrator.
+ */
+export function webRectFor(frame: Rect, side: 'left' | 'right' = 'right'): Rect {
   const h = Math.min(PANEL_STRIP_HEIGHT, frame.height)
-  // The page leaves the grip strip on the panel's inner (left) edge uncovered, so it can be dragged at any height.
+  // The page leaves the grip strip on the panel's inner edge uncovered, so it can be dragged at any height.
   const g = Math.min(PANEL_GRIP_PX, frame.width)
-  return { x: frame.x + g, y: frame.y + h, width: Math.max(0, frame.width - g), height: Math.max(0, frame.height - h) }
+  const rail = Math.min(PANEL_RAIL_WIDTH, Math.max(0, frame.width - g))
+  return { x: frame.x + (side === 'right' ? g : rail), y: frame.y + h, width: Math.max(0, frame.width - g - rail), height: Math.max(0, frame.height - h) }
+}
+
+/** The frame rect while only the rail shows (no site open). */
+export function railFrameRect(i: { side: 'left' | 'right'; window: { width: number; height: number }; inset: number }): Rect {
+  const w = Math.min(PANEL_RAIL_WIDTH, Math.max(0, i.window.width - i.inset * 2))
+  return { x: i.side === 'right' ? i.window.width - w - i.inset : i.inset, y: i.inset, width: w, height: Math.max(0, i.window.height - i.inset * 2) }
 }
 
 /** Drag-resize cap: a fraction of the window (settings.rightPanel.maxFraction, default 60%). */
@@ -179,6 +195,12 @@ export interface PanelUiState {
   mode: 'frame' | 'pill'
   panels: PanelDef[]
   activeId: ID | null
+  /** A site (or the add form) is open beside the rail. False = only the icon rail shows. */
+  open: boolean
+  /** Unread count per site, read from its page title; shown as a badge on its rail icon. */
+  badges?: Record<ID, number>
+  /** Which window edge the panel is on (the rail hugs it). */
+  side: 'left' | 'right'
   /** Open inline form (the web view is hidden meanwhile so the form is visible). */
   form: PanelForm
   /** True when no Music panel exists (the add form then offers "Add Music"). */
@@ -228,6 +250,10 @@ export interface PanelInvokeMap {
   'panel:myNoteDelete': [{ id: string }, void]
   'panel:myNotesQuery': [{ query: string }, void]
   'panel:reload': [{ id: ID }, void]
+  /** Header buttons of the open site: back, forward, or back to the site's own address. */
+  'panel:nav': [{ action: 'back' | 'forward' | 'home' }, void]
+  /** Close the open site (the rail stays). */
+  'panel:close': [void, void]
 }
 export interface PanelEventMap {
   'panel:state': PanelUiState
@@ -266,6 +292,8 @@ export const PANEL_PAYLOAD_SCHEMAS = {
   'panel:myNoteDelete': z.object({ id }),
   'panel:myNotesQuery': z.object({ query: z.string().max(200) }),
   'panel:reload': z.object({ id }),
+  'panel:nav': z.object({ action: z.enum(['back', 'forward', 'home']) }),
+  'panel:close': z.undefined(),
 } as const satisfies Record<PanelInvokeChannel, z.ZodType>
 
 /** Typed view of window.browserAPI for the panel renderer (channels are added to the allowlist by the integrator). */

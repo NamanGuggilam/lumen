@@ -6,7 +6,7 @@ import type { PanelUiState } from '../../../src/shared/panels'
 const rect = (x = 0, y = 0, width = 360, height = 600) => ({ x, y, width, height })
 
 type Svc = 'spotify' | 'youtube-music' | 'apple-music' | 'soundcloud' | 'custom'
-function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[]; custom?: string } = {}) {
+function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[]; custom?: string; railOnly?: boolean } = {}) {
   let stored: PanelDef[] | null = opts.stored ?? null
   const settings: { musicServices: Svc[]; musicCustomUrl: string } = { musicServices: opts.services ?? [opts.preset ?? 'spotify'], musicCustomUrl: opts.custom ?? '' }
   const views: Array<PanelViewHandle & { cb: PanelViewCallbacks; visible: boolean; destroyed: boolean; loaded: string[]; reloads: boolean[] }> = []
@@ -65,6 +65,8 @@ function setup(opts: { stored?: PanelDef[] | null; preset?: Svc; services?: Svc[
     onHold: (reason, on) => holds.push([reason, on]),
   })
   host.attach(parent, 3)
+  // Most tests are about an open site; `railOnly` starts as a hover does, with the icon rail alone.
+  if (!opts.railOnly && host.activeId) host.select(host.activeId)
   return { host, views, frame, parent, settings, states, control, holds, saved: () => stored }
 }
 
@@ -88,6 +90,97 @@ describe('PanelHost', () => {
     const stored: PanelDef[] = [{ id: 'm', title: 'Music', url: 'https://open.spotify.com/', order: 0, kind: 'music', size: 'full' }]
     const { host } = setup({ stored, services: ['youtube-music', 'spotify'] })
     expect(host.list().map((d) => [d.id, d.service, d.size])).toEqual([['m', 'youtube-music', 'full'], [expect.any(String), 'spotify', undefined]])
+  })
+
+  it('the rail: a reveal shows icons only; picking one opens the site, picking it again closes it', () => {
+    const { host, views, frame } = setup({ railOnly: true })
+    const opens: boolean[] = []
+    ;(host as unknown as { o: { onOpenChange: (o: boolean) => void } }).o.onOpenChange = (o) => opens.push(o)
+    const music = host.list()[0]!.id
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    expect(host.isOpen).toBe(false)
+    expect(host.uiState().open).toBe(false)
+    expect(views).toHaveLength(0) // hovering the edge loads nothing
+    expect(frame.setVisible).toHaveBeenLastCalledWith(true)
+    host.handleInvoke('panel:select', { id: music })
+    expect(host.isOpen).toBe(true)
+    expect(views).toHaveLength(1)
+    expect(views[0]!.visible).toBe(true)
+    host.handleInvoke('panel:select', { id: music }) // the same icon again
+    expect(host.isOpen).toBe(false)
+    expect(views[0]!.visible).toBe(false)
+    expect(views[0]!.destroyed).toBe(false) // the page (and its music) keeps running
+    expect(opens).toEqual([true, false])
+    // Another site's icon opens that site; panel:close goes back to the rail.
+    const other = host.add('https://a.test')!.id
+    host.handleInvoke('panel:select', { id: music })
+    host.handleInvoke('panel:select', { id: other })
+    expect(host.isOpen).toBe(true)
+    expect(host.activeId).toBe(other)
+    host.handleInvoke('panel:close', undefined)
+    expect(host.isOpen).toBe(false)
+    // Hidden: closed quietly (no layout callback), so the next reveal is the rail alone.
+    host.handleInvoke('panel:select', { id: music })
+    opens.length = 0
+    host.close(true)
+    expect(opens).toEqual([])
+    expect(host.isOpen).toBe(false)
+  })
+
+  it('the rail: Add opens the form in the panel; cancelling it from the bare rail returns to the rail', () => {
+    const { host } = setup({ railOnly: true })
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    expect(host.isOpen).toBe(true)
+    host.handleInvoke('panel:closeForm', undefined)
+    expect(host.isOpen).toBe(false)
+    // With a site open, cancelling the form goes back to that site.
+    host.handleInvoke('panel:select', { id: host.list()[0]!.id })
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    host.handleInvoke('panel:closeForm', undefined)
+    expect(host.isOpen).toBe(true)
+    // Adding a site from the bare rail opens it.
+    host.close()
+    host.handleInvoke('panel:openForm', { kind: 'add' })
+    host.handleInvoke('panel:add', { url: 'https://new.test' })
+    expect(host.isOpen).toBe(true)
+    expect(host.uiState().form).toBeNull()
+  })
+
+  it('the rail: an unread count in a site title becomes a badge, and goes when the count does', () => {
+    const { host, views } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const music = host.list()[0]!.id
+    views[0]!.cb.onTitle('(3) Inbox')
+    expect(host.uiState().badges).toEqual({ [music]: 3 })
+    views[0]!.cb.onTitle('Inbox')
+    expect(host.uiState().badges).toEqual({})
+  })
+
+  it('a paused panel site stays in the rail as paused until its panel is removed', () => {
+    const { host } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const music = host.list()[0]!.id
+    host.setNowPlaying({ source: { kind: 'panel', id: music }, title: 'Song', playbackState: 'playing' })
+    host.setNowPlaying(null) // the page stopped reporting (paused, no Media Session)
+    expect(host.uiState().nowPlaying).toMatchObject({ title: 'Song', playbackState: 'paused' })
+    host.remove(music)
+    expect(host.uiState().nowPlaying).toBeNull()
+  })
+
+  it('header navigation: back, forward, and home to the site address', () => {
+    const { host, views } = setup()
+    host.layout({ frame: rect(), web: rect(), visible: true })
+    const v = views[0]!
+    const went: string[] = []
+    v.back = () => void went.push('back')
+    v.forward = () => void went.push('forward')
+    host.handleInvoke('panel:nav', { action: 'back' })
+    host.handleInvoke('panel:nav', { action: 'forward' })
+    expect(went).toEqual(['back', 'forward'])
+    const before = v.loaded.length
+    host.handleInvoke('panel:nav', { action: 'home' })
+    expect(v.loaded.slice(before)).toEqual(['https://open.spotify.com/'])
   })
 
   it('creates views lazily on first show, never before', () => {
@@ -371,8 +464,9 @@ describe('PanelHost', () => {
     host.handleInvoke('panel:pill', { action: 'toggle' })
     expect(control).toHaveBeenLastCalledWith('play')
     host.handleInvoke('panel:pill', { action: 'next' })
-    // spotify has a site shortcut, so next goes via keys, not sendControl
-    expect(control).toHaveBeenCalledTimes(2)
+    // Spotify is driven through its own player buttons: next also goes to the page's preload.
+    expect(control).toHaveBeenLastCalledWith('next')
+    expect(control).toHaveBeenCalledTimes(3)
   })
 
   it('maps webContents ids back to panels', () => {

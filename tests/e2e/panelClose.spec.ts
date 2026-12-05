@@ -34,7 +34,7 @@ test('right panel slide-out is stepped over rightPanel.closeMs', async () => {
 test('dragging the panel grip resizes it (Mini width, then the Wide share)', async () => {
   const app = await launchLumen({ userData: freshUserData('lumen-panelgrip-') })
   const ev = <T>(src: string) => app.evaluate((_e, s) => new Function('w', 'core', `return (${s})(w, core)`)((globalThis as any).__lumen.focused(), (globalThis as any).__lumen.core), src) as Promise<T>
-  await ev(`(w, core) => { core.setSettings({ rightPanel: { mode: 'pinned' } }); w.panels.setSize('mini') }`)
+  await ev(`(w, core) => { core.setSettings({ rightPanel: { mode: 'pinned' } }); w.panels.setSize('mini'); w.panels.select(w.panels.activeId) /* open the site beside the rail */ }`)
   await expect.poll(() => ev<boolean>('w => !!w.panels.frame?.view.getVisible()'), { timeout: 5000 }).toBe(true)
   await new Promise((r) => setTimeout(r, 500))
   const drag = async (dx: number) => {

@@ -29,5 +29,7 @@ export const PANEL_INVOKE_CHANNELS = [
   'panel:myNoteDelete',
   'panel:myNotesQuery',
   'panel:reload',
+  'panel:nav',
+  'panel:close',
 ] as const
 export const PANEL_EVENT_CHANNELS = ['panel:state'] as const

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PANEL_RAIL_WIDTH,
+  railFrameRect,
   MUSIC_PRESETS,
   PANEL_PAYLOAD_SCHEMAS,
   PANEL_STRIP_HEIGHT,
@@ -38,14 +40,27 @@ describe('normalizePanelUrl', () => {
 })
 
 describe('geometry + payloads', () => {
-  it('web rect sits below the strip', () => {
-    // The page leaves the resize grip uncovered along the panel's inner edge.
+  it('web rect sits below the header, beside the rail on the panel edge', () => {
+    // The page leaves the resize grip uncovered along the panel's inner edge and the icon rail along its outer edge.
     expect(webRectFor({ x: 10, y: 20, width: 360, height: 500 })).toEqual({
       x: 10 + PANEL_GRIP_PX,
       y: 20 + PANEL_STRIP_HEIGHT,
-      width: 360 - PANEL_GRIP_PX,
+      width: 360 - PANEL_GRIP_PX - PANEL_RAIL_WIDTH,
       height: 500 - PANEL_STRIP_HEIGHT,
     })
+    // A panel on the left edge: rail first, grip last.
+    expect(webRectFor({ x: 10, y: 20, width: 360, height: 500 }, 'left')).toEqual({
+      x: 10 + PANEL_RAIL_WIDTH,
+      y: 20 + PANEL_STRIP_HEIGHT,
+      width: 360 - PANEL_GRIP_PX - PANEL_RAIL_WIDTH,
+      height: 500 - PANEL_STRIP_HEIGHT,
+    })
+  })
+  it('the rail-only frame is one rail wide, against the panel edge', () => {
+    expect(railFrameRect({ side: 'right', window: { width: 1000, height: 700 }, inset: 8 })).toEqual({ x: 1000 - PANEL_RAIL_WIDTH - 8, y: 8, width: PANEL_RAIL_WIDTH, height: 684 })
+    expect(railFrameRect({ side: 'left', window: { width: 1000, height: 700 }, inset: 0 })).toEqual({ x: 0, y: 0, width: PANEL_RAIL_WIDTH, height: 700 })
+  })
+  it('a frame shorter than the header has no room for the page', () => {
     expect(webRectFor({ x: 0, y: 0, width: 360, height: 10 }).height).toBe(0)
   })
   it('clamps widths to 280..60% of the window', () => {

@@ -1,3 +1,4 @@
+import { unreadFromTitle } from '../../shared/favorites'
 import type { View } from 'electron'
 import type { Rect } from '../../shared/ipc'
 import type { ID, MusicPreset, NowPlaying, PanelDef } from '../../shared/model'
@@ -42,6 +43,8 @@ export interface PanelViewHandle {
   loadURL(url: string): void
   /** Reload the page (`hard`: bypass the cache). */
   reload(hard?: boolean): void
+  back?(): void
+  forward?(): void
   getURL(): string
   /** Page title as the view currently reports it. */
   getTitle(): string
@@ -118,6 +121,10 @@ export interface PanelHostOptions {
   onSizeChange?: (id: ID, size: PanelSize) => void
   /** "Open as tab" from the panel menu: open this URL in a new tab in the current Space. */
   onOpenAsTab?: (url: string) => void
+  /** A site was opened beside the rail, or closed back to the rail: the frame needs a new size. */
+  onOpenChange?: (open: boolean) => void
+  /** Which window edge the panel is on (default right). */
+  side?: () => 'left' | 'right'
   /** "Camera and microphone" from the panel menu: show the permission card for this panel's site. */
   onSitePermissions?: (id: ID) => void
   /** The Read Later list and its actions (the built-in Read Later panel). */
@@ -174,6 +181,10 @@ export class PanelHost {
   private parent: { addChildView(v: View, i?: number): void } | null = null
   private insertIndex: number | undefined
   private form: PanelForm = null
+  /** A site (or the add form) is open beside the icon rail. Hover shows the rail alone; picking an icon opens. */
+  private open = false
+  /** The add/rename form is what opened the panel (cancelling it returns to the bare rail). */
+  private formOpenedPanel = false
   private mode: PanelUiState['mode'] = 'frame'
   private visible = false
   private webRect: Rect = FRAME_HIDDEN
@@ -205,6 +216,27 @@ export class PanelHost {
   get activeId(): ID | null {
     return this.active
   }
+  /** True while a site (or the add form) is open beside the rail; false when only the rail shows. */
+  get isOpen(): boolean {
+    return this.open
+  }
+  private setOpen(open: boolean): void {
+    if (open === this.open) return
+    this.open = open
+    this.o.onOpenChange?.(open)
+  }
+  /** Close the open site: back to the rail alone. `quiet` (the panel just hid) skips the layout callback. */
+  close(quiet = false): void {
+    if (this.form) {
+      this.form = null
+      this.o.onHold?.('form', false)
+    }
+    if (!this.open) return
+    this.open = false
+    this.applyVisibility()
+    this.pushState()
+    if (!quiet) this.o.onOpenChange?.(false)
+  }
   has(id: ID): boolean {
     return this.defs.some((d) => d.id === id) || (id === READ_LATER_PANEL_ID && this.hasReadLater) || (id === NOTES_PANEL_ID && !!this.o.getNotes)
   }
@@ -226,6 +258,9 @@ export class PanelHost {
   uiState(): PanelUiState {
     return {
       mode: this.mode,
+      open: this.open,
+      badges: Object.fromEntries(this.badges),
+      side: this.o.side?.() ?? 'right',
       panels: [...this.list(), ...(this.o.getNotes ? [this.notesDef()] : []), ...(this.hasReadLater ? [this.readLaterDef()] : [])],
       activeId: this.active,
       form: this.form,
@@ -354,6 +389,8 @@ export class PanelHost {
       this.o.setMusicServices?.(left)
     }
     this.autoTitle.delete(id)
+    if (this.nowPlaying?.source.kind === 'panel' && this.nowPlaying.source.id === id) this.nowPlaying = null
+    this.badges.delete(id)
     const v = this.views.get(id)
     if (v) {
       v.destroy()
@@ -416,6 +453,8 @@ export class PanelHost {
       this.o.onHold?.('form', false)
     }
     this.active = id
+    this.formOpenedPanel = false
+    this.setOpen(true)
     this.afterChange()
     this.applyVisibility()
   }
@@ -432,7 +471,11 @@ export class PanelHost {
 
   // ── now playing ───────────────────────────────────────────────────────
   setNowPlaying(np: NowPlaying | null): void {
-    this.nowPlaying = np
+    // A panel site that stopped reporting (paused with no Media Session, like a plain player) stays in the rail as
+    // "paused" while its page is alive, so Play is one click away. Something else playing replaces it.
+    const last = this.nowPlaying
+    if (!np && last && last.source.kind === 'panel' && this.views.has(last.source.id)) this.nowPlaying = { ...last, playbackState: 'paused' }
+    else this.nowPlaying = np
     this.pushState()
   }
 
@@ -488,7 +531,7 @@ export class PanelHost {
     this.webRect = web
     this.frame?.setBounds(frame)
     const v = this.active ? this.views.get(this.active) : undefined
-    if (v && this.visible && this.form === null) v.setBounds(web)
+    if (v && this.visible && this.open && this.form === null) v.setBounds(web)
   }
 
   /** Right panel hidden: the frame view shrinks to the pill (or hides). Web views keep running. */
@@ -533,8 +576,23 @@ export class PanelHost {
     switch (channel) {
       case 'panel:state':
         return sender !== undefined && sender === this.pillView?.webContentsId ? { ...this.uiState(), mode: 'pill' } : this.uiState()
-      case 'panel:select':
-        return this.select((p as { id: ID }).id)
+      case 'panel:select': {
+        // The rail: clicking the open site's icon closes it; any other icon opens that site.
+        const sid = (p as { id: ID }).id
+        return sid === this.active && this.open && !this.form ? this.close() : this.select(sid)
+      }
+      case 'panel:close':
+        return this.close()
+      case 'panel:nav': {
+        const v = this.active ? this.views.get(this.active) : undefined
+        const def = this.defs.find((d) => d.id === this.active)
+        const a = (p as { action: 'back' | 'forward' | 'home' }).action
+        if (!v || !def) return
+        if (a === 'back') v.back?.()
+        else if (a === 'forward') v.forward?.()
+        else v.loadURL(def.url)
+        return
+      }
       case 'panel:add': {
         const a = p as { url: string; title?: string }
         if (this.add(a.url, a.title)) this.closeForm()
@@ -637,6 +695,8 @@ export class PanelHost {
 
   private openForm(form: Exclude<PanelForm, null>): void {
     this.form = form
+    this.formOpenedPanel = !this.open
+    this.setOpen(true) // the form needs the panel's width
     this.o.onHold?.('form', true)
     this.applyVisibility()
     this.pushState()
@@ -646,6 +706,9 @@ export class PanelHost {
     if (!this.form) return
     this.form = null
     this.o.onHold?.('form', false)
+    // A form opened from the bare rail and then cancelled: back to the rail (nothing was showing before it).
+    if (this.formOpenedPanel) this.setOpen(false)
+    this.formOpenedPanel = false
     this.applyVisibility()
     this.pushState()
   }
@@ -656,7 +719,7 @@ export class PanelHost {
    */
   shown(): { visible: boolean; frame: FrameHandle | null; page: PanelViewHandle | null; webRect: Rect } {
     const on = this.visible && this.mode === 'frame'
-    const page = on && this.form === null && this.active ? (this.views.get(this.active) ?? null) : null
+    const page = on && this.open && this.form === null && this.active ? (this.views.get(this.active) ?? null) : null
     return { visible: on, frame: on ? this.frame : null, page, webRect: this.webRect }
   }
 
@@ -751,11 +814,11 @@ export class PanelHost {
 
   /** Create lazily on first show; only the active panel is visible, and only in frame mode with no form open. */
   private applyVisibility(): void {
-    const showActive = this.visible && this.mode === 'frame' && this.form === null
+    const showActive = this.visible && this.mode === 'frame' && this.form === null && this.open
     for (const d of this.defs) {
       const isActive = d.id === this.active
       let v = this.views.get(d.id)
-      if (!v && isActive && this.visible && this.mode === 'frame') {
+      if (!v && isActive && this.visible && this.mode === 'frame' && this.open) {
         v = this.o.createView(d, {
           onTitle: (t) => this.onTitle(d.id, t),
           onFavicon: (u) => this.onFavicon(d.id, u),
@@ -775,7 +838,16 @@ export class PanelHost {
     }
   }
 
+  /** Unread counts read from each loaded site's page title ("(3) Inbox"), for the rail's badges. */
+  private readonly badges = new Map<ID, number>()
+
   private onTitle(id: ID, title: string): void {
+    const n = unreadFromTitle(title)
+    if ((this.badges.get(id) ?? null) !== n) {
+      if (n) this.badges.set(id, n)
+      else this.badges.delete(id)
+      this.pushState()
+    }
     const d = this.defs.find((x) => x.id === id)
     if (!d || !title.trim() || !this.autoTitle.has(id)) return
     this.autoTitle.delete(id)

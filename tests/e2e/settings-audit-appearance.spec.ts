@@ -109,11 +109,12 @@ test('launch + change every appearance/startup/panels setting through the Settin
 
   // ── Right panel ──
   await ui(`category('Right panel')`)
-  // Fake a playing track so the Now Playing pill is exercised, and spy on the pill layout.
-  await main(`w => { w.__pill = 0; w.media.current = () => ({ playbackState: 'playing', title: 't', artist: 'a' }); const o = w.panels.layoutPill.bind(w.panels); w.panels.layoutPill = (l) => { if (l.visible) w.__pill++; return o(l) }; w.layout() }`)
-  expect(await main<number>('w => w.__pill')).toBeGreaterThan(0) // pill shows while "playing" (default on)
-  await main('w => { w.__pill = 0 }')
-  await ui(`toggle('Now Playing pill')`)
+  // What plays in the panel shows at the foot of the icon rail (default on); the switch removes it.
+  const railNp = () => main<boolean>(`async (w) => w.panels.frame.view.webContents.executeJavaScript("!!document.querySelector('[data-testid=rail-now-playing]')")`)
+  await main(`w => { w.panels.setNowPlaying({ source: { kind: 'panel', id: w.panels.list()[0].id }, title: 't', artist: 'a', playbackState: 'playing' }) }`)
+  await expect.poll(railNp).toBe(true)
+  await ui(`toggle('Now playing in the rail')`)
+  await expect.poll(railNp).toBe(false)
   await ui(`pick('Music panels', 'YouTube Music')`)
   await ui(`pick('Music panels', 'Custom…')`)
   await ui(`text('Custom music address', ${JSON.stringify(CUSTOM_MUSIC)})`)
@@ -189,9 +190,9 @@ test('appearance settings apply live, without restart', async () => {
   if (process.platform === 'darwin') expect(await main<string[]>('w => w.__vib')).toContain('under-window')
   if (process.platform === 'win32') expect(await main<string[]>('w => w.__mat')).toContain('mica')
 
-  // Now Playing pill: turning it off removed it while "playing" (no further visible pill layouts).
-  await main('w => w.layout()')
-  expect(await main<number>('w => w.__pill')).toBe(0)
+  // Now playing in the rail: switched off, the rail no longer shows it (and no floating pill exists any more).
+  expect(await main<boolean>(`async (w) => w.panels.frame.view.webContents.executeJavaScript("!!document.querySelector('[data-testid=rail-now-playing]')")`)).toBe(false)
+  expect(await main<boolean>('w => !!w.panels.pillView?.view.getVisible()')).toBe(false)
 
   // Music services: panels created for each chosen service, custom URL applied.
   const panels = await main<{ service?: string; url: string; kind: string }[]>('w => w.panels.list()')

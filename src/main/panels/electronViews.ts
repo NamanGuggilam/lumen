@@ -133,6 +133,12 @@ export function createElectronPanelFactories(d: ElectronViewDeps) {
         setBorderRadius: (r) => view.setBorderRadius(r),
         loadURL: (url) => void wc.loadURL(url).catch(() => {}),
         reload: (hard) => (hard ? wc.reloadIgnoringCache() : wc.reload()),
+        back: () => {
+          if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+        },
+        forward: () => {
+          if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+        },
         getURL: () => wc.getURL(),
         getTitle: () => wc.getTitle(),
         target: webContentsTarget(wc),

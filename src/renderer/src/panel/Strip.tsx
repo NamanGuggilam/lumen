@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
-import type { ID, PanelDef } from '../../../shared/model'
+import type { ID, NowPlaying, PanelDef } from '../../../shared/model'
 import { nextPanelSize, PANEL_SIZE_LABELS, PANEL_STRIP_HEIGHT, type PanelForm, type PanelSize } from '../../../shared/panels'
-import { IconAdd, IconClose, IconCollapse, IconExpand, IconMusic, IconNotes, IconReadLater, IconSite } from './icons'
+import { IconAdd, IconClose, IconCollapse, IconExpand, IconMusic, IconNext, IconNotes, IconPause, IconPlay, IconPrev, IconReadLater, IconSite } from './icons'
 import type { ReactNode } from 'react'
+import { badgeText } from '../../../shared/favorites'
 
 export interface StripProps {
   panels: PanelDef[]
@@ -28,6 +29,39 @@ export interface StripProps {
   body?: ReactNode
   /** Extra buttons for the active panel (e.g. Claude's "Ask about this page"), before the Expand button. */
   actions?: ReactNode
+  /** A site (or the add form) is open beside the rail. False draws the icon rail alone. Default true. */
+  open?: boolean
+  /** Window edge the panel is on: the rail hugs it. */
+  side?: 'left' | 'right'
+  /** Close the open site (back to the rail alone). */
+  onClose?(): void
+  /** What the panel's sites are playing: shown at the foot of the rail with its controls. */
+  nowPlaying?: NowPlaying | null
+  /** Unread count per site (from its page title). */
+  badges?: Record<ID, number>
+  onMedia?(action: 'toggle' | 'next' | 'previous' | 'reveal'): void
+}
+
+/** The foot of the rail while something plays in the panel: artwork (click to show it), previous, play / pause, next. */
+export function RailNowPlaying({ np, onMedia }: { np: NowPlaying; onMedia(action: 'toggle' | 'next' | 'previous' | 'reveal'): void }) {
+  const playing = np.playbackState === 'playing'
+  const what = np.artist ? `${np.title || 'Playing'} · ${np.artist}` : np.title || 'Playing'
+  return (
+    <div className="pn-np" data-testid="rail-now-playing" data-playing={playing ? 'true' : 'false'} role="group" aria-label={`Now playing: ${what}`}>
+      <button className="pn-np-art" onClick={() => onMedia('reveal')} title={what} aria-label={`Show ${what}`}>
+        {np.artworkUrl ? <img src={np.artworkUrl} alt="" /> : <IconMusic />}
+      </button>
+      <button className="icon-btn" onClick={() => onMedia('previous')} title="Previous" aria-label="Previous track">
+        <IconPrev />
+      </button>
+      <button className="icon-btn pn-np-toggle" onClick={() => onMedia('toggle')} title={playing ? 'Pause' : 'Play'} aria-label={playing ? 'Pause' : 'Play'}>
+        {playing ? <IconPause /> : <IconPlay />}
+      </button>
+      <button className="icon-btn" onClick={() => onMedia('next')} title="Next" aria-label="Next track">
+        <IconNext />
+      </button>
+    </div>
+  )
 }
 
 function Favicon({ def }: { def: PanelDef }) {
@@ -146,47 +180,72 @@ export function PanelStrip(p: StripProps) {
     window.addEventListener('pointercancel', up, true)
   }
 
+  const open = p.open ?? true
+  const active = p.panels.find((d) => d.id === p.activeId)
+  // Lumen's own tools first (Notes, Read Later, Claude), then your sites, as two groups.
+  const isTool = (d: PanelDef) => d.kind === 'notes' || d.kind === 'readLater' || !!d.builtin
+  const tools = p.panels.filter(isTool)
+  const sites = p.panels.filter((d) => !isTool(d))
+  const playingId = p.nowPlaying?.source.kind === 'panel' && p.nowPlaying.playbackState === 'playing' ? p.nowPlaying.source.id : null
+  const icon = (d: PanelDef) => {
+    const shown = open && !p.form && d.id === p.activeId
+    return (
+      <button
+        key={d.id}
+        className={`pn-tab${shown ? ' active' : ''}${d.id === playingId ? ' playing' : ''}`}
+        title={[d.title, p.badges?.[d.id] ? `${badgeText(p.badges[d.id]!)} unread` : '', d.id === playingId ? 'playing' : ''].filter(Boolean).join(' · ')}
+        aria-label={d.title}
+        aria-pressed={shown}
+        data-panel-id={d.id}
+        onClick={() => p.onSelect(d.id)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          p.onContextMenu(d.id)
+        }}
+      >
+        <Favicon def={d} />
+        {!!p.badges?.[d.id] && (
+          <span className="pn-badge" data-testid="rail-badge" aria-hidden>
+            {badgeText(p.badges[d.id]!)}
+          </span>
+        )}
+      </button>
+    )
+  }
+
   return (
-    <div className="pn-frame">
-      <div className="pn-resize no-drag" onPointerDown={down} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
-      <div className="pn-strip" style={{ height: PANEL_STRIP_HEIGHT }}>
-        {p.panels.map((d) => {
-          const removable = !!p.onRemove && !d.builtin && d.kind !== 'readLater' && d.kind !== 'notes'
-          return (
-            <span key={d.id} className="pn-tab-wrap">
-              <button
-                className={`pn-tab${d.id === p.activeId ? ' active' : ''}`}
-                title={d.title}
-                aria-label={d.title}
-                aria-pressed={d.id === p.activeId}
-                onClick={() => p.onSelect(d.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  p.onContextMenu(d.id)
-                }}
-              >
-                <Favicon def={d} />
-              </button>
-              {removable && (
-                <button className="pn-tab-x" title={`Remove ${d.title}`} aria-label={`Remove ${d.title}`} onClick={() => p.onRemove?.(d.id)}>
-                  <IconClose />
-                </button>
-              )}
+    <div className={`pn-frame${open ? ' open' : ' rail-only'}`} data-side={p.side ?? 'right'} data-open={open ? 'true' : 'false'}>
+      {open && (
+        <div className="pn-main">
+          <div className="pn-resize no-drag" onPointerDown={down} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
+          <div className="pn-strip" style={{ height: PANEL_STRIP_HEIGHT }}>
+            <span className="pn-head-title" data-testid="panel-title">
+              {p.form?.kind === 'add' ? 'Add a site' : (active?.title ?? '')}
             </span>
-          )
-        })}
-        <button className="icon-btn" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
+            <span className="pn-spacer" />
+            {!p.form && p.actions}
+            {!p.form && p.size && p.onSetSize && <ExpandButton size={p.size} onSetSize={p.onSetSize} />}
+            {p.onClose && (
+              <button className="icon-btn" title="Close" aria-label="Close panel" data-testid="panel-close" onClick={p.onClose}>
+                <IconClose />
+              </button>
+            )}
+          </div>
+          {p.form?.kind === 'add' && <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />}
+          {renaming && <RenameForm def={renaming} onSubmit={(t) => p.onRename(renaming.id, t)} onCancel={p.onCloseForm} />}
+          {!p.form && p.body}
+        </div>
+      )}
+      <nav className="pn-rail" aria-label="Panel sites" data-testid="panel-rail">
+        {tools.map(icon)}
+        {tools.length > 0 && sites.length > 0 && <span className="pn-rail-sep" aria-hidden />}
+        {sites.map(icon)}
+        <button className="pn-tab pn-rail-add" title="Add a site" aria-label="Add a site" onClick={p.onOpenAdd}>
           <IconAdd />
         </button>
-        {(p.actions || (p.size && p.onSetSize)) && <span className="pn-spacer" />}
-        {p.actions}
-        {p.size && p.onSetSize && <ExpandButton size={p.size} onSetSize={p.onSetSize} />}
-      </div>
-      {p.form?.kind === 'add' && (
-        <UrlForm onSubmit={p.onAdd} onCancel={p.onCloseForm} canAddMusic={p.canAddMusic} onAddMusic={p.onAddMusic} />
-      )}
-      {renaming && <RenameForm def={renaming} onSubmit={(t) => p.onRename(renaming.id, t)} onCancel={p.onCloseForm} />}
-      {!p.form && p.body}
+        <span className="pn-spacer" />
+        {p.nowPlaying && p.onMedia && <RailNowPlaying np={p.nowPlaying} onMedia={p.onMedia} />}
+      </nav>
     </div>
   )
 }

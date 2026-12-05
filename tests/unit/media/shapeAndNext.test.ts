@@ -62,13 +62,32 @@ describe('next track', () => {
     expect(t.sendKey).not.toHaveBeenCalled()
   })
   it('next uses the site shortcut when known, else the preload fallback', () => {
+    // YouTube Music and Spotify: the preload clicks the site's own Next button.
     const yt = target('https://music.youtube.com/')
     controlMedia(yt, 'next', 'darwin')
-    expect(yt.sendKey).toHaveBeenCalledWith({ keyCode: 'N', modifiers: ['shift'] })
-    expect(yt.sendControl).not.toHaveBeenCalled()
+    expect(yt.sendControl).toHaveBeenCalledWith('next')
+    expect(yt.sendKey).not.toHaveBeenCalled()
+    const am = target('https://music.apple.com/')
+    controlMedia(am, 'next', 'darwin')
+    expect(am.sendKey).toHaveBeenCalledWith({ keyCode: 'Right', modifiers: ['meta'] })
+    expect(am.sendControl).not.toHaveBeenCalled()
     const sc = target('https://soundcloud.com/')
     controlMedia(sc, 'next', 'darwin')
     expect(sc.sendControl).toHaveBeenCalledWith('next')
     expect(sc.sendKey).not.toHaveBeenCalled()
+  })
+})
+
+describe('site player buttons', () => {
+  it('Spotify and YouTube Music are driven through their own buttons; other sites are not', async () => {
+    const { hasSiteButtons, siteButtonSelector } = await import('../../../src/shared/mediaSiteButtons')
+    expect(hasSiteButtons('https://open.spotify.com/collection/tracks')).toBe(true)
+    expect(hasSiteButtons('https://music.youtube.com/')).toBe(true)
+    expect(hasSiteButtons('https://example.com/')).toBe(false)
+    expect(hasSiteButtons('not a url')).toBe(false)
+    // Play and pause share the toggle; next and previous have their own.
+    expect(siteButtonSelector('open.spotify.com', 'play')).toBe(siteButtonSelector('open.spotify.com', 'pause'))
+    expect(new Set(['pause', 'next', 'previous'].map((a) => siteButtonSelector('open.spotify.com', a as 'pause'))).size).toBe(3)
+    expect(siteButtonSelector('example.com', 'pause')).toBeNull()
   })
 })

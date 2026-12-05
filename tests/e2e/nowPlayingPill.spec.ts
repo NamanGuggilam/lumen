@@ -1,7 +1,6 @@
 /**
- * Music in the right panel keeps a Now Playing pill on screen when the panel slides away: its own (never animated)
- * view at the bottom corner, with previous / play-pause / next. (Regression: after the native slide-out the
- * pill reused the panel frame view, which stayed unpainted on macOS.)
+ * Music in the right panel: what plays is shown at the foot of the icon rail with previous / play-pause / next, and
+ * keeps playing when the panel hides. (This replaced the floating Now Playing pill.)
  */
 import { expect, test } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
@@ -19,7 +18,7 @@ function wav(seconds = 30): Buffer {
 let srv: Server
 test.afterAll(() => srv?.close())
 
-test('pill appears after the panel slides out, with previous / play-pause / next that act on the music', async () => {
+test('the rail shows what is playing, with previous / play-pause / next that act on the music, also after the panel hid', async () => {
   test.setTimeout(90_000)
   srv = createServer((q, r) => {
     if (q.url === '/a.wav') {
@@ -41,27 +40,40 @@ test('pill appears after the panel slides out, with previous / play-pause / next
   await expect.poll(() => pageJs(`!!document.getElementById('a')`), { timeout: 15_000 }).toBe(true)
   expect(await pageJs(`document.getElementById('a').play().then(() => 'playing', (e) => 'ERR ' + e.message)`)).toBe('playing')
   await expect.poll(() => ev<string>('w => w.media.current()?.playbackState ?? "none"'), { timeout: 10_000 }).toBe('playing')
-  // Leave: the panel slides out (dismiss an expanded size first, as a page click would).
+  const railJs = (code: string) => ev<string>(`async (w) => w.panels.frame.view.webContents.executeJavaScript(${JSON.stringify(code)})`)
+  const labels = `JSON.stringify([...document.querySelectorAll('[data-testid="rail-now-playing"] button[aria-label]')].map((b) => b.getAttribute('aria-label')))`
+  await expect.poll(() => railJs(labels), { timeout: 10_000 }).toBe(JSON.stringify(['Show Test music', 'Previous track', 'Pause', 'Next track']))
+  // The playing site's icon is marked in the rail.
+  expect(await railJs(`String(document.querySelector('[data-panel-id="${id}"]').classList.contains('playing'))`)).toBe('true')
+  // Leave: the panel slides out (dismiss an expanded size first, as a page click would). The music keeps playing.
   await ev('w => w.onPageMouseDown()')
   await ev(`w => { w.testCursor = { x: 300, y: 300 }; w.edges.tick() }`)
   await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 5000 }).toBe(false)
-  await expect.poll(() => ev<boolean>('w => !!w.panels.pillView?.view.getVisible()'), { timeout: 5000 }).toBe(true)
-  const geo = await ev<{ pill: unknown; rect: unknown; frameVisible: boolean }>('w => ({ pill: w.panels.pillView.view.getBounds(), rect: w.pillRect(), frameVisible: w.panels.frame.view.getVisible() })')
-  expect(geo.pill).toEqual(geo.rect)
-  expect(geo.frameVisible).toBe(false) // the slid-out panel frame never doubles as the pill
-  const pillJs = (code: string) => ev<string>(`async (w) => w.panels.pillView.view.webContents.executeJavaScript(${JSON.stringify(code)})`)
-  await expect.poll(() => pillJs(`JSON.stringify([...document.querySelectorAll('.pn-pill button[aria-label]')].map((b) => b.getAttribute('aria-label')))`)).toBe(JSON.stringify(['Previous track', 'Pause', 'Next track']))
-  // Previous restarts the track (no site shortcut for a plain page).
+  await expect.poll(() => ev<boolean>('w => w.panelShown'), { timeout: 5000 }).toBe(false) // the slide-out finished
+  expect(await pageJs(`String(!document.getElementById('a').paused)`)).toBe('true')
+  expect(await ev<boolean>('w => !!w.panels.pillView?.view.getVisible()')).toBe(false) // no floating pill any more
+  // Hover again: the rail alone (no site open), still with the controls.
+  await ev(`w => { w.testCursor = { x: ${W - 2}, y: 300 }; w.edges.tick() }`)
+  await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 5000 }).toBe(true)
+  await expect.poll(() => ev<boolean>('w => w.panels.isOpen')).toBe(false)
+  await expect.poll(async () => (await ev<{ width: number }>('w => w.panels.frame.view.getBounds()')).width, { timeout: 5000 }).toBe(52)
+  await expect.poll(() => railJs(labels), { timeout: 10_000 }).toBe(JSON.stringify(['Show Test music', 'Previous track', 'Pause', 'Next track']))
+  // Previous restarts the track (no site buttons for a plain page).
   await pageJs(`document.getElementById('a').currentTime = 5; 1`)
-  await pillJs(`document.querySelector('[aria-label="Previous track"]').click(); 1`)
+  await railJs(`document.querySelector('[data-testid="rail-now-playing"] [aria-label="Previous track"]').click(); 1`)
   await expect.poll(async () => Number(await pageJs(`document.getElementById('a').currentTime`)), { timeout: 5000 }).toBeLessThan(2)
-  // Pause from the pill.
-  await pillJs(`document.querySelector('[aria-label="Pause"]').click(); 1`)
-  await expect.poll(() => pageJs(`document.getElementById('a').paused`), { timeout: 5000 }).toBe(true)
+  // Pause from the rail: the hidden page pauses, and the button offers Play.
+  await railJs(`document.querySelector('[data-testid="rail-now-playing"] [aria-label="Pause"]').click(); 1`)
+  await expect.poll(() => pageJs(`String(document.getElementById('a').paused)`), { timeout: 5000 }).toBe('true')
+  await expect.poll(() => railJs(`String(!!document.querySelector('[data-testid="rail-now-playing"] [aria-label="Play"]'))`), { timeout: 5000 }).toBe('true')
+  // The artwork opens the site that is playing.
+  await railJs(`document.querySelector('[data-testid="rail-now-playing"] .pn-np-art').click(); 1`)
+  await expect.poll(() => ev<boolean>('w => w.panels.isOpen')).toBe(true)
+  expect(await ev<string>('w => w.panels.activeId')).toBe(id)
   await app.close()
 })
 
-test('a Spotify-style player (an Audio() element not in the page, no media session state) still gets the pill', async () => {
+test('a Spotify-style player (an Audio() element not in the page, no media session state) still gets the rail controls', async () => {
   test.setTimeout(90_000)
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/detached`
   const app = await launchLumen({ userData: freshUserData('lumen-pill2-') })
@@ -74,13 +86,11 @@ test('a Spotify-style player (an Audio() element not in the page, no media sessi
   expect(await pageJs(`player.play().then(() => 'playing', (e) => 'ERR ' + e.message)`)).toBe('playing')
   // The preload can't see a detached element; Chromium's audible state fills in.
   await expect.poll(() => ev<string>('w => w.media.current()?.playbackState ?? "none"'), { timeout: 10_000 }).toBe('playing')
-  await ev('w => w.onPageMouseDown()')
-  await ev(`w => { w.testCursor = { x: 300, y: 300 }; w.edges.tick() }`)
-  await expect.poll(() => ev<boolean>('w => !!w.panels.pillView?.view.getVisible()'), { timeout: 8000 }).toBe(true)
+  await expect.poll(() => ev<string>(`async (w) => w.panels.frame.view.webContents.executeJavaScript("document.querySelector('[data-testid=rail-now-playing]')?.getAttribute('data-playing') ?? 'none'")`), { timeout: 8000 }).toBe('true')
   await app.close()
 })
 
-test('a TAB playing audio never shows the pill (it is for the right panel only)', async () => {
+test('a TAB playing audio never shows in the rail (it is for the right panel only)', async () => {
   test.setTimeout(60_000)
   const s = createServer((q, r) => {
     if (q.url === '/a.wav') return void r.setHeader('content-type', 'audio/wav').end(wav())
@@ -97,6 +107,12 @@ test('a TAB playing audio never shows the pill (it is for the right panel only)'
     await ev('w => { w.layout(); return 1 }')
     await new Promise((r) => setTimeout(r, 500))
     expect(await ev<boolean>('w => !!w.panels.pillView?.view.getVisible()')).toBe(false)
+    // Nor do the rail's controls: reveal the rail and look.
+    const W = await ev<number>('w => w.win.getContentBounds().width')
+    await ev(`w => { w.testFocused = true; w.testCursor = { x: ${W - 2}, y: 300 }; w.edges.tick() }`)
+    await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 5000 }).toBe(true)
+    await expect.poll(() => ev<number>(`async (w) => w.panels.frame.view.webContents.executeJavaScript("document.querySelectorAll('[data-testid=panel-rail] .pn-tab').length")`), { timeout: 8000 }).toBeGreaterThan(0)
+    expect(await ev<boolean>(`async (w) => w.panels.frame.view.webContents.executeJavaScript("!!document.querySelector('[data-testid=rail-now-playing]')")`)).toBe(false)
   } finally {
     await app.close()
     s.close()

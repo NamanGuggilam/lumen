@@ -100,6 +100,7 @@ describe('PanelHost sizes', () => {
   it('the panel menu has "Open as tab" with the page the panel is on now', () => {
     const { h, opened } = host()
     h.attach({ addChildView: vi.fn() })
+    h.select(h.list()[0]!.id) // open the site beside the rail
     h.layout({ frame: { x: 0, y: 0, width: 360, height: 600 }, web: { x: 0, y: 40, width: 360, height: 560 }, visible: true }) // shows → creates the view
     const item = h.contextMenu(h.list()[0]!.id).find((i) => i.label === 'Open as tab')!
     item.run!()
@@ -135,7 +136,12 @@ describe('previous track', () => {
     const target = (url: string) => ({ url: () => url, sendControl: (a: string) => sent.push(a), sendKey: (k: unknown) => keys.push(k) })
     controlMedia(target('https://example.com/song'), 'previous', 'darwin')
     expect(sent).toEqual(['previous'])
+    // A site with known player buttons: the preload clicks the site's own button (no key press).
     controlMedia(target('https://open.spotify.com/'), 'previous', 'darwin')
+    expect(sent).toEqual(['previous', 'previous'])
+    expect(keys).toHaveLength(0)
+    // A site with only a documented shortcut: the key press.
+    controlMedia(target('https://music.apple.com/'), 'previous', 'darwin')
     expect(keys).toHaveLength(1)
   })
 })

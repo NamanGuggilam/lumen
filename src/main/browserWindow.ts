@@ -38,7 +38,7 @@ import type { CommandId } from '../shared/commands'
 import type { EventChannel, EventMap, MenuSpec, OverlayKind, OverlayShowPayload, Rect, UiState } from '../shared/ipc'
 import { showsCard, type EdgeSide, type EdgeView, type ID, type PanelDef, type SplitLayout, type Tab, type TabRuntime } from '../shared/model'
 import { recoverOnCrash } from './net/uiRecovery'
-import { panelFrameRect, smallerPanelSize, webRectFor, type PanelSize } from '../shared/panels'
+import { PANEL_RAIL_WIDTH, panelFrameRect, railFrameRect, smallerPanelSize, webRectFor as panelWebRect, type PanelSize } from '../shared/panels'
 import { searchTemplate, type Settings } from '../shared/settings'
 import { buildPageMenu, type PageMenuAction, type PageMenuParams } from './pageMenu'
 import { isTranslatedUrl, originalUrl, translatedUrl } from '../shared/translate'
@@ -348,6 +348,9 @@ export class BrowserWindowController {
       },
       // The strip's form or right-click menu is open: a floating panel stays until it closes.
       onHold: (reason, on) => this.edges.hold(this.panelSide, `panel-${reason}`, on),
+      // A site opened beside the rail (or closed back to it): the frame and, when docked, the page card resize.
+      onOpenChange: () => this.layout(),
+      side: () => this.panelSide,
       trace: (e) => this.edgeTrace?.(e),
       onResize: (width) => {
         const { width: W } = this.win.getContentBounds()
@@ -558,7 +561,11 @@ export class BrowserWindowController {
       // Everything the floating card covers counts as "over the sidebar": the Space rail between the edge and the
       // tab column, plus the card's inset on both sides (otherwise its outer strip, where the row hover actions
       // and the resize handle live, reads as "left" and the sidebar hides under the pointer).
-      lead: (side) => (side === this.tabsSide ? SPACE_RAIL_PX : 0) + 2 * core.settings.appearance.pageInset,
+      // The right panel showing only its icon rail is that narrow: its "inside" ends at the rail, not at the
+      // remembered panel width (a negative lead shortens the column).
+      lead: (side) =>
+        (side === this.tabsSide ? SPACE_RAIL_PX : this.panels && !this.panels.isOpen ? PANEL_RAIL_WIDTH - (this.edges?.view(side).width ?? PANEL_RAIL_WIDTH) : 0) +
+        2 * core.settings.appearance.pageInset,
       // The trigger zone covers the whole gutter (window edge → page card), never less than hotZonePx.
       timing: () => {
         const e = core.settings.edges
@@ -1771,6 +1778,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     // The tab sidebar's rail is part of its docked width; a kept rail keeps its strip while the column is hidden.
     const strip = (side: EdgeSide) => {
       const rail = side === this.tabsSide ? SPACE_RAIL_PX : 0
+      // A docked right panel reserves only its icon rail until a site is open beside it.
+      if (side === this.panelSide && this.docked(side) && this.panels && !this.panels.isOpen) return PANEL_RAIL_WIDTH
       return this.docked(side) ? Math.round(this.edges.view(side).width) + rail : side === this.tabsSide && this.railKept ? rail : 0
     }
     const lw = strip('left')
@@ -1850,7 +1859,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   /** Stepped slide of the right panel frame + page (plain setBounds each ~16ms; see layoutPanelInner). */
   private stepPanel(from: Rect, to: Rect, ms: number, curve: 'out' | 'inout'): void {
     this.cancelPanelStep()
-    const webFor = (r: Rect) => webRectFor(r)
+    const webFor = (r: Rect) => panelWebRect(r, this.panelSide)
     if (ms <= 0) {
       this.panels.slideTo(to, webFor(to))
       this.panelPos = to
@@ -1911,12 +1920,15 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   /** Last target frame of the right panel (window coordinates). */
   panelFrame: Rect | null = null
   private lastPanelSize: PanelSize = 'mini'
+  private lastPanelOpen = false
+  private panelJustHid = false
   private panelHeld = false
   private panelDismissed = false
 
   /** Remembered size of the active panel, except Mini while a pinned panel's expansion is dismissed. */
   panelShownSize(): PanelSize {
     if (!this.panels) return 'mini'
+    if (!this.panels.isOpen) return 'mini' // only the rail shows
     const size = this.panels.activeSize()
     if (this.panelDismissed && this.edges.view(this.panelSide).mode === 'pinned') return 'mini'
     return size
@@ -1948,16 +1960,20 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     // Docked Mini: flush with the edge.
     const floating = v.floating || size !== 'mini'
     const inset = floating ? this.core.settings.appearance.pageInset : 0
-    const frame = panelFrameRect({
-      size,
-      side: this.panelSide,
-      window: { width, height },
-      inset,
-      miniWidth: v.width,
-      content: this.contentRect,
-      wideFraction: rp.wideFraction,
-      maxFraction: rp.maxFraction,
-    })
+    const open = this.panels.isOpen
+    const frame = open
+      ? panelFrameRect({
+          size,
+          side: this.panelSide,
+          window: { width, height },
+          inset,
+          miniWidth: v.width,
+          content: this.contentRect,
+          wideFraction: rp.wideFraction,
+          maxFraction: rp.maxFraction,
+        })
+      : railFrameRect({ side: this.panelSide, window: { width, height }, inset })
+    const webRectFor = (r: Rect) => panelWebRect(r, this.panelSide)
     const off = { ...frame, x: this.panelSide === 'right' ? width + inset : -frame.width - inset }
     this.panelFrame = frame
     this.panels.setCornerRadius(floating ? this.core.settings.appearance.radius : 0)
@@ -1968,6 +1984,10 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     this.lastPanelSize = size
     if (v.visible && this.panelShown && prevSize !== size && slide && !pageAnim)
       pageAnim = this.motion(order.indexOf(size) > order.indexOf(prevSize))
+    // Opening a site from the rail (or closing back to it) glides the same way.
+    const wasOpen = this.lastPanelOpen
+    this.lastPanelOpen = open
+    if (v.visible && this.panelShown && wasOpen !== open && slide && !pageAnim) pageAnim = this.motion(open)
     this.syncPanelHold(v.visible && size !== 'mini' && !this.panelDismissed)
 
     // The right panel never uses macOS's native animated setBounds: after one animated move, later plain moves of
@@ -2011,18 +2031,25 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
             clearInterval(this.panelHideTimer)
             this.panelHideTimer = null
             this.panelShown = false
+            this.panelJustHid = true
             this.layoutPanel()
           }
         }
         this.panelHideTimer = setInterval(step, 16)
         step()
       } else if (!this.panelHideTimer) {
+        const justHid = this.panelShown || this.panelJustHid
+        this.panelJustHid = false
         this.panelShown = false
         this.panelDismissed = false // next reveal opens at the remembered size again
-        const np = this.media.current('panel')
-        const showPill = this.core.settings.nowPlaying.pill && np?.playbackState === 'playing'
-        if (showPill) this.panels.layoutPill({ frame: this.pillRect(), visible: true })
-        else if (this.panelPrimed && slide) this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // warm, off-screen
+        // It just hid: the next hover shows the icon rail alone again (what plays keeps playing; its controls are in
+        // the rail). A site picked while hidden (a shortcut, a command) stays picked and opens with the reveal.
+        if (justHid && this.panels.isOpen) {
+          this.panels.close(true)
+          this.lastPanelOpen = false
+          return this.layoutPanelInner()
+        }
+        if (this.panelPrimed && slide) this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // warm, off-screen
         else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
       }
     }

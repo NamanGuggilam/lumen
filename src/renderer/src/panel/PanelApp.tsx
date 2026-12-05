@@ -7,7 +7,7 @@ import { PanelStrip } from './Strip'
 import { ReadLaterList } from './ReadLater'
 import { NotesPanel } from './Notes'
 import { CLAUDE_PANEL_ID } from '../../../shared/notes'
-import { IconMore, IconReload, IconSendPage } from './icons'
+import { IconBack, IconForward, IconHome, IconMore, IconReload, IconSendPage } from './icons'
 
 const bridge = () => window.browserAPI as unknown as PanelBridge
 
@@ -15,6 +15,7 @@ export function PanelApp() {
   useTheme()
   const [state, setState] = useState<PanelUiState | null>(null)
   const width = useUi((s) => s.state?.settings.rightPanel.width)
+  const showNowPlaying = useUi((s) => s.state?.settings.nowPlaying.pill ?? true)
   const pending = useRef<number | null>(null)
 
   useEffect(() => {
@@ -67,8 +68,27 @@ export function PanelApp() {
       onResize={resize}
       size={state.activeSize}
       onSetSize={(size) => void api.invoke('panel:setSize', { size })}
+      open={state.open}
+      side={state.side}
+      badges={state.badges}
+      onClose={() => void api.invoke('panel:close')}
+      nowPlaying={showNowPlaying ? state.nowPlaying : null}
+      onMedia={(action) => void api.invoke('panel:pill', { action })}
       actions={
         <>
+          {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
+            <>
+              <button className="icon-btn" title="Back" aria-label="Back" data-testid="panel-back" onClick={() => void api.invoke('panel:nav', { action: 'back' })}>
+                <IconBack />
+              </button>
+              <button className="icon-btn" title="Forward" aria-label="Forward" data-testid="panel-forward" onClick={() => void api.invoke('panel:nav', { action: 'forward' })}>
+                <IconForward />
+              </button>
+              <button className="icon-btn" title={`Back to ${active.title}'s start page`} aria-label="Home" data-testid="panel-home" onClick={() => void api.invoke('panel:nav', { action: 'home' })}>
+                <IconHome />
+              </button>
+            </>
+          )}
           {active && active.kind !== 'notes' && active.kind !== 'readLater' && (
             <button
               className="icon-btn"

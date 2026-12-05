@@ -1,5 +1,15 @@
 # Changelog
 
+## Right panel is an icon rail; now playing lives in it (2026-12-04)
+
+- **Icon rail (Vivaldi-style).** Moving to the window edge now shows only a slim rail of icons (52px): Lumen's tools first (Claude, Notes, Read Later), a divider, your sites, then Add. Click an icon to open that site beside the rail; click it again (or the header's Close) to go back to the rail. When the panel hides, the next hover shows the rail alone again; whatever was playing keeps playing. A site picked by a shortcut or command while hidden opens with the reveal. Pinned: only the rail is docked until a site is open.
+- **Header for the open site:** title, Back, Forward, Home (the site's own address), Reload, More, Expand, Close. IPC `panel:nav`, `panel:close`.
+- **Now playing in the rail** replaces the floating pill (owner: the pill's buttons did nothing): artwork (click to open the site), previous, play / pause, next at the foot of the rail, and a dot on the playing site's icon. A site that pauses stays there as "paused" so Play is one click away. The setting `nowPlaying.pill` now switches this block ("Now playing in the rail").
+- **Play / pause / next / previous now work on Spotify and YouTube Music.** Their audio is not an element in the page, so "pause the page's media" did nothing; Lumen now clicks the site's own player button from the media preload's isolated world (`src/shared/mediaSiteButtons.ts`). UNVERIFIED against the live sites (tests cannot sign in): the selectors are the sites' current ones.
+- **Unread badges on rail icons**, read from each loaded site's page title, as on Favorites tiles.
+- `PanelHost.isOpen` / `close()`, `PanelUiState.open` / `side` / `badges`, `railFrameRect`, `webRectFor(frame, side)`, `PANEL_RAIL_WIDTH` (`--panel-rail`). The edge machine's "inside" depth follows the rail while no site is open (negative lead).
+- Tests: `panelHost.test.ts` (rail open/close, form from the bare rail, navigation, badges, paused state), `presets.test.ts`, `shapeAndNext.test.ts`, `nowPlayingPill.spec.ts` (rewritten for the rail), panel specs updated to pick a site first.
+
 ## Live Favorites tiles (2026-12-04)
 
 - **Unread count.** A tile shows the count its site puts in the tab title: "(3) Inbox", "[5] Chat", Gmail's "Inbox (12) - …". Over 99 reads "99+". A number in the middle of a title is only taken in the Gmail shape and below 1000, so "Paper (2021) - Journal" is not a count. `unreadFromTitle` (`src/shared/favorites.ts`), `FavoriteView.badge`.

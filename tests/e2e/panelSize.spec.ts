@@ -32,6 +32,7 @@ const visible = () => ev<boolean>('w => w.edges.view(w.panelSide).visible')
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 test('the Music panel opens Wide (about half the window), floating over the page', async () => {
+  await ev('w => w.panels.select(w.panels.activeId)') // pick Music in the rail
   await ev('w => w.edges.toggle(w.panelSide)') // keyboard peek
   await expect.poll(visible).toBe(true)
   const w = await W()

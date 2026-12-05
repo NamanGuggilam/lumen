@@ -1,4 +1,5 @@
 import type { MediaAction } from '../../shared/panels'
+import { hasSiteButtons } from '../../shared/mediaSiteButtons'
 
 /** A key press delivered with webContents.sendInputEvent (trusted input, no script injection). */
 export interface KeyPress {
@@ -61,7 +62,9 @@ export interface MediaTarget {
  * fallback (seek the playing element to its end so the site advances itself).
  */
 export function controlMedia(target: MediaTarget, action: MediaAction, platform: string): void {
-  if (action !== 'next' && action !== 'previous') return target.sendControl(action)
+  // Play / pause, and every action on a site with known player buttons (the preload clicks the site's own button:
+  // it works while the panel is hidden, where a key press may not arrive).
+  if ((action !== 'next' && action !== 'previous') || hasSiteButtons(target.url())) return target.sendControl(action)
   const keys = action === 'next' ? siteNextKeys(target.url(), platform) : sitePrevKeys(target.url(), platform)
   if (keys) for (const k of keys) target.sendKey(k)
   else target.sendControl(action)

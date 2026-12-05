@@ -15,6 +15,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { MEDIA_ACTIONS, MEDIA_CONTROL_CHANNEL, MEDIA_DEBOUNCE_MS, MEDIA_POLL_MS, MEDIA_STATE_CHANNEL } from '../shared/mediaConstants'
 import { EMPTY_STATE, sameMediaState, shapeMediaState, type MediaState } from '../main/media/shape'
+import { siteButtonSelector } from '../shared/mediaSiteButtons'
 import { createNavSwipe, NAV_SWIPE_CHANNEL, type NavDir, type NavSwipeMsg } from '../shared/navSwipe'
 import { SPACE_SWIPE } from '../shared/spaceSwipe'
 import './autofill'
@@ -77,6 +78,16 @@ ipcRenderer.on(MEDIA_CONTROL_CHANNEL, (_e, action: unknown) => {
   if (typeof action !== 'string' || !(MEDIA_ACTIONS as readonly string[]).includes(action)) return
   const all = elements()
   const playing = all.filter(isPlaying)
+  // Sites whose audio is not in the page (Spotify, YouTube Music): press the site's own player button.
+  const selector = siteButtonSelector(location.hostname, action as 'play' | 'pause' | 'next' | 'previous')
+  const button = selector ? document.querySelector<HTMLElement>(selector) : null
+  if (button) {
+    // Play / pause share one toggle: skip it when the page's own elements already say it is in that state.
+    const already = (action === 'pause' && all.length > 0 && playing.length === 0) || (action === 'play' && playing.length > 0)
+    if (!already) button.click()
+    schedule()
+    return
+  }
   if (action === 'pause') {
     for (const el of playing) el.pause()
   } else if (action === 'play') {
