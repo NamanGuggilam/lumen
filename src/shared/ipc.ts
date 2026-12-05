@@ -10,6 +10,7 @@ import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from
 import type { AutofillCard, PasswordImportResult, PasswordsListing } from './passwords'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 import type { PageContentMatch } from './pageSearch'
+import type { CalendarResult, OutlineItem, RecentPage } from './sidebarExtras'
 
 export interface Rect {
   x: number
@@ -118,6 +119,8 @@ export interface InvokeMap {
   'favorites:open': [{ id: ID }, void]
   /** "Back to <domain>": the favorite's tab goes back to its home URL. */
   'favorites:reset': [{ id: ID }, void]
+  /** Put the Favorite's tab in split view beside the current tab. */
+  'favorites:split': [{ id: ID }, void]
   /** The tile's play / pause button: toggle the favorite's tab's media (the tab stays in the background). */
   'favorites:media': [{ id: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
@@ -262,6 +265,16 @@ export interface InvokeMap {
   'palette:history': [{ query: string; seq: number }, { seq: number; entries: PaletteHistoryEntry[] }]
   /** Text inside the pages open in this window (never private Spaces). [] when off or the query is short. */
   'palette:content': [{ query: string; seq: number }, { seq: number; matches: PageContentMatch[] }]
+  // ── sidebar extras (shown while tabs are only in the top bar) ──
+  /** Headings of the active tab's page (h1–h3). [] for Lumen's own pages. */
+  'page:outline': [void, OutlineItem[]]
+  'page:outlineJump': [{ index: number }, void]
+  /** Play / pause, next, previous for whatever is playing (a tab or a right-panel site); 'reveal' shows it. */
+  'media:control': [{ action: 'toggle' | 'next' | 'previous' | 'reveal' }, void]
+  /** Recently visited pages that are not open now ("Continue"). */
+  'history:recent': [void, RecentPage[]]
+  /** The next calendar events ("Up next"); state 'off' until settings.sidebar.calendar is on. */
+  'calendar:next': [void, CalendarResult]
   // ── Phase 4 ──
   /** Snooze until an epoch ms (the UI resolves "Later today", "Tomorrow"… with shared/snooze.ts). */
   'tab:snooze': [{ tabId: ID; until: number }, void]
@@ -364,6 +377,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'favorites:remove',
   'favorites:move',
   'favorites:media',
+  'favorites:split',
   'favorites:open',
   'favorites:reset',
   'tab:unpin',
@@ -456,6 +470,11 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'palette:suggest',
   'palette:history',
   'palette:content',
+  'page:outline',
+  'page:outlineJump',
+  'media:control',
+  'history:recent',
+  'calendar:next',
   'tab:snooze',
   'extensions:list',
   'extensions:installPreview',

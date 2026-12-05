@@ -30,8 +30,9 @@ export function visiblePaneCount(width: number, n: number, gap = DEFAULT_GAP, mi
 }
 
 /**
- * Row membership: one row while every pane fits side by side (and always for 2-3 panes when two rows
- * would be too short); otherwise two rows, the top one holding ceil(n/2). Returns the tab index ranges.
+ * Row membership. Two panes sit side by side. From three panes on they form boxes in two rows, the top one holding
+ * ceil(n/2): three = two on top and the third across the bottom, four = a 2 x 2 grid, five = 3 + 2, and so on.
+ * A window too short for two rows keeps one row. Returns the tab index ranges.
  */
 export function gridRows(
   content: Rect,
@@ -41,9 +42,9 @@ export function gridRows(
   minHeight = DEFAULT_MIN_PANE_HEIGHT,
 ): { start: number; count: number }[] {
   if (n <= 0) return []
-  const oneRow = visiblePaneCount(content.width, n, gap, minPane) >= n
+  void minPane // (width no longer decides the rows: a narrow row shows its first panes, see placePanes)
   const tallEnough = content.height >= 2 * minHeight + gap
-  if (oneRow || n < 3 || !tallEnough) return [{ start: 0, count: n }]
+  if (n < 3 || !tallEnough) return [{ start: 0, count: n }]
   const top = Math.ceil(n / 2)
   return [
     { start: 0, count: top },

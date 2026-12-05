@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { DEFAULT_SHORTCUTS } from '../../../../shared/commands'
 import { PERSONAL_PROFILE_ID, type Profile } from '../../../../shared/profiles'
-import { IconTabsTop, IconBlocks, IconClose, IconLock, IconMax, IconMin, IconPanelLeft, IconQuick, IconSearch, IconSettings, IconShield } from '../../icons'
+import { IconBack, IconForward, IconTabsTop, IconBlocks, IconClose, IconLock, IconMax, IconMin, IconPanelLeft, IconQuick, IconSearch, IconSettings, IconShield } from '../../icons'
 import { PinnedExtensions } from '../../extensions/PinnedExtensions'
 import { headerExtensions } from '../../extensions/store'
 import { formatAcceleratorText } from '../../settings/shortcuts'
@@ -64,6 +64,12 @@ export function TopBar() {
           onClick={() => actions.toggleSidebar()}
         >
           <IconPanelLeft />
+        </button>
+        <button className="icon-btn" title="Back" aria-label="Back" data-testid="top-back" disabled={!tab?.canGoBack} onClick={() => actions.back()}>
+          <IconBack />
+        </button>
+        <button className="icon-btn" title="Forward" aria-label="Forward" data-testid="top-forward" disabled={!tab?.canGoForward} onClick={() => actions.forward()}>
+          <IconForward />
         </button>
       </div>
       <span className="sb-spacer" />

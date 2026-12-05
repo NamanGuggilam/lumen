@@ -23,6 +23,10 @@ const FIND_BAR = { width: 380, height: 64, margin: 8 }
 const LUMEN_READ_WORLD = 1002
 /** Isolated world for ⌘T's "In open pages" text search (1004 = page language, 1005 = panel paint probe). */
 const PAGE_SEARCH_WORLD = 1006
+/** Isolated world for the sidebar's page outline. */
+const PAGE_OUTLINE_WORLD = 1007
+/** History rows scanned for the sidebar's "Continue" list (most are filtered out as open or repeated). */
+const RECENT_SCAN = 40
 /** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
 const PANEL_PAINT_MS = 700
 /** Waiting for claude.ai's message box: tries × interval. */
@@ -61,6 +65,8 @@ import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { WindowPermissions } from './privacy/windowPermissions'
 import { askSiteMedia, getSession } from './sessions'
+import { outlineJumpScript, outlineScript, recentPages, sanitizeOutline, type OutlineItem, type RecentPage } from '../shared/sidebarExtras'
+import type { MediaAction } from '../shared/mediaConstants'
 import { contentSnippet, isRawPageMatch, pageSearchScript, PAGE_SEARCH_MAX_RESULTS, PAGE_SEARCH_MIN_CHARS, PAGE_SEARCH_TIMEOUT_MS, type PageContentMatch } from '../shared/pageSearch'
 import { isGoogleBlockedUrl } from '../shared/googleImport'
 import { offerGoogleImport } from './importers/googleImportService'
@@ -1618,7 +1624,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     const active = m.activeTabId
     if (active && active !== tab.id) return this.openSplit(active, tab.id, 'right')
     const other = m.openTabs
-      .filter((t) => t.spaceId === tab.spaceId && t.id !== tab.id && !t.pinned)
+      .filter((t) => t.spaceId === tab.spaceId && t.id !== tab.id && t.snoozedUntil === undefined) // locked tabs and Favorites can be a pane too
       .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0]
     if (other) this.openSplit(tab.id, other.id, 'right')
   }
@@ -2484,6 +2490,57 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     return found.sort((a, b) => Number(b.tabId === active) - Number(a.tabId === active) || (used.get(b.tabId) ?? 0) - (used.get(a.tabId) ?? 0)).slice(0, PAGE_SEARCH_MAX_RESULTS)
   }
 
+  // ── sidebar extras: page outline, now playing, recent pages ──────────────────
+
+  /** Headings (h1–h3) of the active tab's page, read now in an isolated world. Lumen's own pages have none. */
+  async pageOutline(): Promise<OutlineItem[]> {
+    const lt = this.activeLive()
+    if (!lt || lt.internal || lt.wc.isDestroyed() || lt.runtime.crashed || !/^https?:/i.test(lt.wc.getURL())) return []
+    try {
+      const raw = await Promise.race([
+        lt.wc.executeJavaScriptInIsolatedWorld(PAGE_OUTLINE_WORLD, [{ code: outlineScript() }]) as Promise<unknown>,
+        new Promise<null>((r) => setTimeout(() => r(null), PAGE_SEARCH_TIMEOUT_MS)),
+      ])
+      return sanitizeOutline(raw)
+    } catch {
+      return []
+    }
+  }
+
+  jumpToHeading(index: number): void {
+    const lt = this.activeLive()
+    if (!lt || lt.wc.isDestroyed()) return
+    void lt.wc.executeJavaScriptInIsolatedWorld(PAGE_OUTLINE_WORLD, [{ code: outlineJumpScript(index) }]).catch(() => {})
+    lt.wc.focus()
+  }
+
+  /** The sidebar's Now playing card: act on whatever is playing, in a tab or in a right-panel site. */
+  controlNowPlaying(action: 'toggle' | 'next' | 'previous' | 'reveal'): void {
+    const np = this.media.current()
+    if (!np) return
+    const { source } = np
+    if (action === 'reveal') {
+      if (source.kind === 'tab') {
+        if (this.core.model.getTab(source.id)) this.core.model.activateTab(source.id)
+      } else {
+        this.panels.select(source.id)
+        if (!this.edges.view(this.panelSide).visible) this.edges.toggle(this.panelSide)
+      }
+      return
+    }
+    const media: MediaAction = action === 'toggle' ? (np.playbackState === 'playing' ? 'pause' : 'play') : action
+    if (source.kind === 'panel') return this.panels.control(source.id, media)
+    const lt = this.views.get(source.id)
+    if (lt && !lt.wc.isDestroyed()) controlMedia(webContentsTarget(lt.wc), media, process.platform)
+  }
+
+  /** "Continue": the latest pages from history that are not open now. Empty in a private Space. */
+  recentPages(): RecentPage[] {
+    const space = this.core.model.activeSpaceId
+    if (!space || this.core.privateSpaceIds().has(space)) return []
+    return recentPages(this.core.db.history.recent(RECENT_SCAN), this.core.model.openTabs.map((t) => t.url))
+  }
+
   /** Push a fresh palette index to this window's overlay (it ranks locally). */
   pushPaletteIndex(index: import('../shared/palette').PaletteIndex): void {
     this.send(this.overlay, 'palette:index', index)
@@ -2599,6 +2656,15 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       })
     }
     return fav
+  }
+
+  /** A Favorite's menu, "Open in split view": the Favorite's tab becomes a pane beside the tab you are on. */
+  splitFavorite(id: string): void {
+    const before = this.core.model.activeTabId
+    const r = this.core.openFavorite(id) // wakes it (and brings its tab into this Space) if needed
+    if (!r) return
+    if (before && before !== r.tabId && this.core.model.getTab(before)) this.openSplit(before, r.tabId, 'right')
+    else this.openInSplit(r.tabId)
   }
 
   openFavorite(id: string): void {

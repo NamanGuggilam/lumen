@@ -1,5 +1,19 @@
 # Changelog
 
+## Sidebar extras, split view as boxes, Back in the sidebar, subpages in the tab bar (2026-12-04)
+
+- **Sidebar sections** (when the sidebar is not listing tabs), each collapsible:
+  - **Up next**: your next calendar events with when they start ("in 25 min"). Off until you click Turn on (`sidebar.calendar`, settings v36); macOS then asks for calendar access. Read on this Mac by a small helper (`native/lumen-calendar.swift`, EventKit, so it sees whatever Calendar syncs, Google included), built by `scripts/build-native.mjs` into `Resources/bin`. UNVERIFIED on the owner's Mac: the helper compiles, but it has never been run (running it raises the permission prompt). Tests never run it.
+  - **Continue**: the three most recent pages that are not open now.
+  - **Now playing**: whatever is playing, in a tab or a right-panel site: artwork, title, previous / play-pause / next; clicking it goes to the source. IPC `media:control`.
+  - **On this page**: the page's visible h1–h3 headings; click one to scroll there. Read on demand in an isolated world (1007); nothing stored.
+- **Split view makes boxes.** Two panes sit side by side; a third goes across the bottom; four make a 2 x 2 grid; five = 3 + 2, and so on (before, panes stayed in one row until they no longer fit). `gridRows` (`src/main/split/layout.ts`).
+- **Locked tabs and Favorites in split view.** A Favorite's menu has "Open in split view"; tabs in the top bar have it too (locked ones included); `openInSplit` may pick a locked tab as the partner.
+- **Back and Forward** in the sidebar's top bar, after the sidebar toggle.
+- **Subpages in the tab bar.** A tab opened from a link in another is drawn joined to it: a hook arrow, slightly shorter, square where they meet, the last one rounding the run off. A dot marks tabs that are panes of the split view.
+- **Tab groups and folders are separate choices** in the menus: "New tab group with this tab" and "New folder with this tab" (tab bar and sidebar), and "Move to group or folder" labels each as group or folder. The Folders header and its hint always show in the sidebar's folder mode.
+- Tests: `sidebarExtras.test.ts`, `sidebarExtras.spec.ts`, `layout.test.ts` (rows), updated `favorites.spec.ts` / `sidebar-ui.spec.ts`. Gallery: the four sections.
+
 ## The tab bar is always there; the button only adds tabs to the sidebar (2026-12-04)
 
 - Owner's correction: the bar across the top exists all the time. `tabs.layout` no longer shows or hides it; it decides what the sidebar shows beside it: **Tabs too** ('vertical': the full list, folders expanding in place) or **Favorites and folders** ('horizontal': a folder clicked there opens in the bar). The buttons (sidebar top bar, first button of the tab bar, ⌥⌘B) now read "List tabs in the sidebar too" and show as pressed when they are listed. `tabBarHeight` is always `TAB_STRIP_PX`.

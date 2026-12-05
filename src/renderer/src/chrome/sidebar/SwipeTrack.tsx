@@ -308,7 +308,7 @@ export function SpacePane({
         {(current || sameProfile) && <FavoritesGrid />}
         <div className={current ? 'sb-body no-drag' : 'sb-body'} {...(current ? bodyProps : {})}>
           <div className="sb-pane" data-dir={current ? dir : undefined}>
-            <PageTree view={current && view ? view : own} />
+            <PageTree view={current && view ? view : own} extras={current} />
           </div>
         </div>
       </SidebarCtx.Provider>

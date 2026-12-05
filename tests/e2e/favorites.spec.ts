@@ -214,7 +214,7 @@ test('navigate away: "Back to <domain>" on the tile and in its menu restores the
   await expect.poll(() => chrome<boolean>(`!!document.querySelector('${tileFor(gamma.id)} [data-testid="fav-back"]')`)).toBe(true)
   // The tile's menu offers "Back to 127.0.0.1" (enabled while away).
   await contextMenuOn(tileFor(gamma.id))
-  expect(await menuLabels()).toEqual(['Back to 127.0.0.1', 'Unpin'])
+  expect(await menuLabels()).toEqual(['Back to 127.0.0.1', 'Open in split view', 'Unpin'])
   expect(await ev<boolean>(`w => !!w.testMenu.items[0].disabled`)).toBe(false)
   await ev('w => { w.testMenu.pick(null); return 1 }')
   await chrome(`document.querySelector('${tileFor(gamma.id)} [data-testid="fav-back"]').click()`)

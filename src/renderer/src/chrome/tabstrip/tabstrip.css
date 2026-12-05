@@ -109,9 +109,47 @@
   padding: 0;
   justify-content: center;
 }
-/* A subpage sits a little closer to its parent. */
+/* Subpages (tabs opened from a link in the tab before them): the parent and its subpages are one joined run.
+   The parent keeps its rounded start and squares its end; each subpage is a little shorter, starts with a hook
+   arrow, and is square where it meets its neighbour; the last one rounds the run off. */
+.ts-tab.parent {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-right: calc(var(--space-1) * -1 + 1px); /* closes the gap to its subpage, leaving a hairline */
+}
 .ts-tab.child {
   flex-basis: calc(var(--space-16) * 2.25);
+  height: calc(var(--tabstrip-height) - var(--space-4));
+  align-self: flex-end;
+  margin-bottom: calc(var(--space-1) / 2);
+  border-radius: 0;
+  margin-right: calc(var(--space-1) * -1 + 1px);
+  padding-left: var(--space-1);
+}
+.ts-tab.child.last-child {
+  border-top-right-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+  margin-right: 0;
+}
+.ts-sub {
+  flex: none;
+  display: grid;
+  color: var(--text-tertiary);
+}
+.ts-sub svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+/* A pane of the split view: a small accent mark in the corner. */
+.ts-tab.in-split::before {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--accent-text);
 }
 /* A tab of a group or open folder: underlined in the group's colour. */
 .ts-tab.grouped::after {

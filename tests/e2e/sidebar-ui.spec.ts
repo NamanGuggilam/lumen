@@ -122,18 +122,23 @@ test('rail width is the --rail-width token', async () => {
   expect(w.token).toBe(48)
 })
 
-test('top bar: sidebar toggle after the lights; site info, extensions, Quick Search, Search on the right; no back / forward / reload', async () => {
+test('top bar: sidebar toggle after the lights, then Back and Forward; Quick Search, Search on the right; no reload / stop', async () => {
   const h = await chrome<Record<string, unknown>>(`(() => {
     const q = (s) => document.querySelector(s)
     const left = (s) => q(s).getBoundingClientRect().left
     const head = q('[data-testid="tab-header"]')
     return {
-      back: !!head.querySelector('[aria-label="Back"], [aria-label="Forward"], [aria-label="Reload"], [aria-label="Stop"]'),
+      back: !!head.querySelector('[aria-label="Reload"], [aria-label="Stop"]'),
+      nav: [left('[data-testid="top-back"]'), left('[data-testid="top-forward"]')],
       toggle: left('[data-testid="sidebar-toggle"]'), quick: left('[data-testid="top-quick"]'), search: left('[data-testid="top-search"]'),
       quickTip: q('[data-testid="top-quick"]').title,
     }
   })()`)
   expect(h.back).toBe(false)
+  // Back and Forward (owner's request) sit right after the sidebar toggle.
+  expect(h.toggle as number).toBeLessThan((h.nav as number[])[0]!)
+  expect((h.nav as number[])[0]!).toBeLessThan((h.nav as number[])[1]!)
+  expect((h.nav as number[])[1]!).toBeLessThan(h.quick as number)
   expect(h.toggle as number).toBeLessThan(h.quick as number)
   expect(h.quick as number).toBeLessThan(h.search as number)
   expect(String(h.quickTip)).toMatch(/^Quick Search\s+.*K$/)
@@ -388,7 +393,7 @@ test('footer: Archive, Downloads, Site info, Extensions, Help (opens Settings â†
   const ids = await chrome<string[]>(`[...document.querySelectorAll('.sb-cur ~ * [data-testid="sidebar-footer"] button, [data-testid="sidebar-footer"] button')].map((b) => b.dataset.testid || b.getAttribute('aria-label'))`)
   expect([...new Set(ids)]).toEqual(['footer-archive', 'footer-downloads', 'Site info', 'ext-header-btn', 'footer-help', 'footer-settings'])
   const top = await chrome<string[]>(`[...document.querySelector('.sb-top').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))`)
-  expect(top).toEqual(['Toggle sidebar', 'List tabs in the sidebar too', 'Quick Search', 'Search'])
+  expect(top).toEqual(['Toggle sidebar', 'Back', 'Forward', 'List tabs in the sidebar too', 'Quick Search', 'Search'])
   await chrome(`document.querySelector('[data-testid="footer-help"]').click()`)
   await expect.poll(() => ev<string>('w => w.activeTab().url')).toContain('lumen://settings#shortcuts')
   await ev(`(w, core) => { const t = core.model.tabs.find((t) => !t.url.startsWith('lumen://')); core.model.activateTab(t.id) }`)

@@ -1,3 +1,4 @@
+import { SidebarExtras } from './Extras'
 import { savedFolders } from '../../../../shared/tabStrip'
 import { useEffect, useRef, useState } from 'react'
 import type { Folder, TabView } from '../../../../shared/model'
@@ -99,7 +100,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     parent
       ? { label: 'Move out of subpage', onSelect: () => actions.outdentTab(tab.id) }
       : { label: 'Make subpage', disabled: !canIndent(view, tab.id), onSelect: () => actions.indentTab(tab.id) },
-    ...(parent ? [] : [moveToFolderItem(folders, tab, actions, view), { label: 'New Folder with this tab', onSelect: () => newFolder([tab.id]) }]),
+    ...(parent ? [] : [moveToFolderItem(folders, tab, actions, view), { label: 'New Folder with this tab', onSelect: () => newFolder([tab.id]) }, { label: 'New tab group with this tab', onSelect: () => void actions.createFolder({ tabIds: [tab.id], group: true }) }]),
     moveToSpaceItem(snapshot, tab, actions),
     snoozeItem(tab, actions, openSnoozePicker, at),
     { label: tab.muted ? 'Unmute' : 'Mute', disabled: !tab.audible && !tab.muted, onSelect: () => actions.toggleMute(tab.id) },
@@ -454,7 +455,8 @@ function Group({ node, view, index, folder, topId, topIndex, lockedBlock = false
  * The one list (SigmaOS layout): locked rows first (lock at the right edge, optional subpages), then folders and
  * loose tabs merged by order, then a muted "+ New Page" with a New Folder button.
  */
-export function PageTree({ view }: { view: SpaceView }) {
+/** `extras`: this is the Space on screen (not a neighbour kept ready, nor a peek): it also shows the extra sections. */
+export function PageTree({ view, extras = false }: { view: SpaceView; extras?: boolean }) {
   const { actions, drag, openMenu, newFolder, snapshot } = useSidebar()
   // Tabs across the top: the sidebar keeps what persists. Locked tabs and saved folders stay here; loose tabs and
   // tab groups are in the tab bar. A folder opened here shows its tabs in the bar as a group (not inline).
@@ -492,7 +494,7 @@ export function PageTree({ view }: { view: SpaceView }) {
             Drop here to lock
           </div>
         )}
-        {topBar && savedFolders(view.items).length > 0 && (
+        {topBar && (
           <div className="sb-section-label caps" data-testid="folders-label">
             Folders
           </div>
@@ -511,10 +513,11 @@ export function PageTree({ view }: { view: SpaceView }) {
         )}
         {topBar && savedFolders(view.items).length === 0 && (
           <div className="sb-empty-note" data-testid="folders-empty">
-            No folders yet. Folders you make stay here; click one to open its tabs in the tab bar.
+            No folders yet. Make one with the folder button below, or right-click a tab in the bar. Folders stay here; tab groups live only in the tab bar.
           </div>
         )}
       </div>
+      {topBar && extras && <SidebarExtras />}
       <div className={'sb-tail' + (end ? ' drop-end' : '')}>
         <button className="sb-row sb-newtab" data-testid="new-tab-row" onClick={() => actions.newTab()}>
           <span className="sb-favicon">

@@ -23,7 +23,8 @@ const mk = (ids: string[], sizes?: number[]): SplitLayout => ({
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
 
 describe('paneRects', () => {
-  it.each([2, 3, 4])('tiles %i panes exactly with 8px gaps', (n) => {
+  // (Three and four panes form two rows now; one row is what a window too short for two rows still gives.)
+  it.each([2])('tiles %i panes exactly with 8px gaps', (n) => {
     const rects = paneRects(content, mk(Array.from({ length: n }, (_, i) => `t${i}`)))
     expect(rects).toHaveLength(n)
     expect(rects[0]!.x).toBe(content.x)
@@ -165,16 +166,31 @@ describe('grid (5-8 panes)', () => {
   const wide = { x: 0, y: 0, width: 1400, height: 800 }
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
 
-  it('keeps one row while every pane fits, wraps into two rows otherwise', () => {
-    expect(gridRows(wide, 4)).toEqual([{ start: 0, count: 4 }])
-    // 5*280 + 4*8 = 1432 > 1400, so five panes wrap 3 + 2.
+  it('two panes side by side; three = two over one; four = 2 x 2; five = 3 + 2', () => {
+    expect(gridRows(wide, 2)).toEqual([{ start: 0, count: 2 }])
+    expect(gridRows(wide, 3)).toEqual([
+      { start: 0, count: 2 },
+      { start: 2, count: 1 },
+    ])
+    expect(gridRows(wide, 4)).toEqual([
+      { start: 0, count: 2 },
+      { start: 2, count: 2 },
+    ])
     expect(gridRows(wide, 5)).toEqual([
       { start: 0, count: 3 },
       { start: 3, count: 2 },
     ])
   })
 
-  it.each([5, 6, 7, 8])('places %i panes in two rows that tile the area', (n) => {
+  it('the third pane takes the whole bottom row', () => {
+    const placed = placePanes(wide, mk(ids(3)))
+    expect(placed.map((p) => p.row)).toEqual([0, 0, 1])
+    expect(placed[2]!.rect).toMatchObject({ x: 0, width: 1400 })
+    expect(placed[0]!.rect.width + 8 + placed[1]!.rect.width).toBe(1400)
+    expect(placed[2]!.rect.y).toBe(placed[0]!.rect.height + 8)
+  })
+
+  it.each([3, 4, 5, 6, 7, 8])('places %i panes in two rows that tile the area', (n) => {
     const placed = placePanes({ ...wide, width: 1200 }, mk(ids(n)))
     expect(placed).toHaveLength(n)
     const top = placed.filter((p) => p.row === 0)

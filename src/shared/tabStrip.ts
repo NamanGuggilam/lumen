@@ -20,6 +20,10 @@ export interface StripTab {
   group?: { id: string; color?: string }
   /** A subpage of the tab before it. */
   child: boolean
+  /** This tab has subpages showing after it (it and they are drawn as one joined run). */
+  parent?: boolean
+  /** The last subpage of its parent's run. */
+  lastChild?: boolean
 }
 export interface StripChip {
   kind: 'chip'
@@ -39,17 +43,17 @@ export interface StripSource {
   items: ({ kind: 'tab'; node: Node } | { kind: 'folder'; node: { folder: Folder; nodes: Node[]; tabCount: number } })[]
 }
 
-const tabsOf = (n: Node, group?: StripTab['group']): StripTab[] => [
-  { kind: 'tab', tab: n.tab, locked: false, group, child: false },
-  ...(n.tab.collapsed ? [] : n.children.map((c): StripTab => ({ kind: 'tab', tab: c, locked: false, group, child: true }))),
-]
+const tabsOf = (n: Node, group?: StripTab['group'], locked = false): StripTab[] => {
+  const kids = n.tab.collapsed ? [] : n.children
+  return [
+    { kind: 'tab', tab: n.tab, locked, group, child: false, ...(kids.length ? { parent: true } : {}) },
+    ...kids.map((c, i): StripTab => ({ kind: 'tab', tab: c, locked: false, group, child: true, ...(i === kids.length - 1 ? { lastChild: true } : {}) })),
+  ]
+}
 
 export function buildStrip(view: StripSource): StripEntry[] {
   const out: StripEntry[] = []
-  for (const n of view.lockedNodes) {
-    out.push({ kind: 'tab', tab: n.tab, locked: true, child: false })
-    if (!n.tab.collapsed) for (const c of n.children) out.push({ kind: 'tab', tab: c, locked: false, child: true })
-  }
+  for (const n of view.lockedNodes) out.push(...tabsOf(n, undefined, true))
   for (const it of view.items) {
     if (it.kind === 'tab') {
       out.push(...tabsOf(it.node))

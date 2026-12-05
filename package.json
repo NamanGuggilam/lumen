@@ -16,7 +16,7 @@
     "postinstall": "node node_modules/electron/install.js && electron-rebuild -f -w better-sqlite3",
     "vmp:sign-dev": "bash scripts/vmp-sign-dev.sh",
     "test:perf": "ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run .perf.test --no-file-parallelism",
-    "dist:mac": "npm run build && electron-builder --mac --publish never && node scripts/clean-dist.mjs",
+    "dist:mac": "npm run build && node scripts/build-native.mjs && electron-builder --mac --publish never && node scripts/clean-dist.mjs",
     "build:mac": "npm run dist:mac",
     "test:packaged": "playwright test --config playwright.packaged.config.ts"
   },

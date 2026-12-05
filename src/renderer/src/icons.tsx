@@ -2,7 +2,7 @@
  * Icon set: Lucide, 16px, 1.5px stroke, coloured by `currentColor`
  * (text-secondary/tertiary via the parent). No filled or multicolour icons.
  */
-import { PanelTop, AlarmClock, Archive, Pause, Play, BookmarkPlus, Ellipsis, FileCode, Languages, Link, MessageCircle, Printer, Save, SquareCode, Store, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, FolderSearch, Globe, GripVertical, History, Inbox, Eye, EyeOff, KeyRound, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Tornado, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
+import { PanelTop, SkipBack, SkipForward, CornerDownRight, AlarmClock, Archive, Pause, Play, BookmarkPlus, Ellipsis, FileCode, Languages, Link, MessageCircle, Printer, Save, SquareCode, Store, ArrowLeft, ArrowRight, Blocks, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Columns2, Command, Copy, CornerDownLeft, CornerUpLeft, Download, EllipsisVertical, ExternalLink, Folder, FolderPlus, FolderSearch, Globe, GripVertical, History, Inbox, Eye, EyeOff, KeyRound, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, PanelLeft, Pin, PinOff, Plus, RotateCcw, RotateCw, Search, Settings, Shield, ShieldOff, Tornado, Trash2, TriangleAlert, Undo2, Volume2, VolumeX, X, Zap, type LucideIcon } from 'lucide-react'
 
 const make = (Icon: LucideIcon) => {
   const C = () => <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -26,8 +26,11 @@ export const IconChevron = make(ChevronRight)
 export const IconVolume = make(Volume2)
 export const IconPlay = make(Play)
 export const IconPause = make(Pause)
+export const IconNext = make(SkipForward)
+export const IconPrev = make(SkipBack)
 export const IconVolumeOff = make(VolumeX)
 export const IconReturn = make(CornerUpLeft)
+export const IconSubpage = make(CornerDownRight) // a tab opened from the tab before it
 export const IconFolder = make(Folder)
 export const IconFolderPlus = make(FolderPlus)
 export const IconDone = make(Check)

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
 import { buildStrip, dropMove, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
-import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconVolume } from '../../icons'
+import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
@@ -138,10 +138,13 @@ function Tab({
   groups,
   drop,
   dragging,
+  inSplit,
   onPointerDown,
   onRenameGroup,
 }: {
   entry: StripTab
+  /** The tab is one of the panes of the split view. */
+  inSplit: boolean
   active: boolean
   actions: Actions
   groups: Folder[]
@@ -153,17 +156,26 @@ function Tab({
   const { tab, locked, group } = entry
   const title = displayTitle(tab)
   const menu = (): MenuNode[] => [
+    // Two different things: a tab group is temporary and lives only in this bar; a folder is kept in the sidebar.
     {
-      label: 'Add to new group',
+      label: 'New tab group with this tab',
       disabled: locked || entry.child,
       run: () => void actions.createFolder({ tabIds: [tab.id], group: true }).then((id) => id && onRenameGroup(id)),
     },
     {
-      label: 'Add to group',
-      disabled: locked || entry.child || groups.filter((g) => g.id !== group?.id).length === 0,
-      submenu: groups.filter((g) => g.id !== group?.id).map((g) => ({ label: g.name || (g.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME), run: () => void actions.moveTab(tab.id, { folderId: g.id, index: Number.MAX_SAFE_INTEGER }) })),
+      label: 'New folder with this tab',
+      disabled: locked || entry.child,
+      run: () => void actions.createFolder({ tabIds: [tab.id] }).then((id) => id && onRenameGroup(id)),
     },
-    { label: 'Remove from group', disabled: !group || entry.child, run: () => void actions.moveTab(tab.id, { folderId: null, index: Number.MAX_SAFE_INTEGER }) },
+    {
+      label: 'Move to group or folder',
+      disabled: locked || entry.child || groups.filter((g) => g.id !== group?.id).length === 0,
+      submenu: groups.filter((g) => g.id !== group?.id).map((g) => ({ label: `${g.name || (g.group ? 'Unnamed group' : DEFAULT_FOLDER_NAME)}  (${g.group ? 'group' : 'folder'})`, run: () => void actions.moveTab(tab.id, { folderId: g.id, index: Number.MAX_SAFE_INTEGER }) })),
+    },
+    { label: 'Remove from its group or folder', disabled: !group || entry.child, run: () => void actions.moveTab(tab.id, { folderId: null, index: Number.MAX_SAFE_INTEGER }) },
+    inSplit
+      ? { label: 'Close split view', run: () => void actions.closeSplit() }
+      : { label: 'Open in split view', run: () => void actions.openInSplit(tab.id) },
     { label: 'Duplicate', run: () => void actions.duplicateTab(tab.id) },
     { label: tab.muted ? 'Unmute' : 'Mute', run: () => void actions.toggleMute(tab.id) },
     locked ? { label: 'Unlock', run: () => void actions.unlockTab(tab.id) } : { label: 'Lock (keep it as an icon)', disabled: entry.child, run: () => void actions.lockTab(tab.id) },
@@ -175,13 +187,14 @@ function Tab({
       role="tab"
       tabIndex={0}
       aria-selected={active}
-      aria-label={title}
-      title={title}
+      aria-label={entry.child ? `${title} (opened from the tab before it)` : title}
+      title={entry.child ? `${title}\nOpened from the tab before it` : title}
       data-testid="strip-tab"
+      data-child={entry.child ? 'true' : undefined}
       data-tab-id={tab.id}
       data-locked={locked ? 'true' : undefined}
       data-group={group?.id}
-      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', group && 'grouped', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
+      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', entry.parent && 'parent', entry.lastChild && 'last-child', group && 'grouped', inSplit && 'in-split', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
       style={group ? ({ '--chip': group.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
       onPointerDown={onPointerDown}
       onClick={() => void actions.activateTab(tab.id)}
@@ -200,6 +213,11 @@ function Tab({
         popup(actions, menu())
       }}
     >
+      {entry.child && (
+        <span className="ts-sub" aria-hidden>
+          <IconSubpage />
+        </span>
+      )}
       <Favicon url={faviconFor(tab)} />
       {!locked && <span className="ts-title">{title}</span>}
       {tab.audible && !tab.muted && (
@@ -303,6 +321,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
               actions={actions}
               groups={groups}
               dragging={drag?.id === e.tab.id}
+              inSplit={!!snapshot.split?.tabIds.includes(e.tab.id)}
               drop={drag?.at?.targetId === e.tab.id ? drag.at.edge : null}
               onPointerDown={(ev) => beginDrag(ev, e)}
               onRenameGroup={setRenaming}

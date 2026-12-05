@@ -180,6 +180,7 @@ export function FavoritesGrid() {
 
   const menu = (f: FavoriteView): MenuItem[] => [
     { label: `Back to ${homeDomain(f.url)}`, disabled: !f.away, onSelect: () => actions.resetFavorite(f.id) },
+    { label: 'Open in split view', onSelect: () => actions.splitFavorite(f.id) },
     { label: 'Unpin', danger: true, onSelect: () => actions.removeFavorite(f.id) },
   ]
 

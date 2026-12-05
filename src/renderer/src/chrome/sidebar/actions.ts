@@ -1,3 +1,4 @@
+import type { CalendarResult, OutlineItem, RecentPage } from '../../../../shared/sidebarExtras'
 import type { CommandId } from '../../../../shared/commands'
 import type { MenuSpec } from '../../../../shared/ipc'
 import type { ArchivedTab, ID, Space } from '../../../../shared/model'
@@ -66,6 +67,17 @@ export interface SidebarActions {
   resetFavorite(id: ID): Maybe<void>
   /** Play / pause what a favorite's tab is playing. */
   toggleFavoriteMedia(id: ID): Maybe<void>
+  // Sidebar extras (optional: absent in the design gallery's mocks).
+  pageOutline?(): Promise<OutlineItem[]>
+  jumpToHeading?(index: number): Maybe<void>
+  controlNowPlaying?(action: 'toggle' | 'next' | 'previous' | 'reveal'): Maybe<void>
+  recentPages?(): Promise<RecentPage[]>
+  nextEvents?(): Promise<CalendarResult>
+  /** Switch "Show my next event" on (macOS then asks for calendar access). */
+  enableCalendar?(): Maybe<void>
+  openUrl?(url: string): Maybe<void>
+  /** Put a Favorite's tab in split view beside the current tab. */
+  splitFavorite(id: ID): Maybe<void>
   /** URL pill: open the ⌘L address bar for the current tab. */
   openUrlBar(): Maybe<void>
   /** Any menu command (the address pill's Translate button). */
