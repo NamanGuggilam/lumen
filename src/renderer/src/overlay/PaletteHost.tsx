@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OverlayShowPayload } from '../../../shared/ipc'
 import type { PaletteHistoryEntry, PaletteIndex, PaletteItem, PaletteResults } from '../../../shared/palette'
+import { PAGE_SEARCH_MIN_CHARS, type PageContentMatch } from '../../../shared/pageSearch'
 import { mergeSuggestions, prepareIndex, rankPalette, type PreparedIndex } from '../../../shared/paletteRank'
 import { displayUrl } from '../../../shared/url'
 import { useUi } from '../stores/ui'
@@ -44,6 +45,36 @@ function mergeDeepHistory(results: PaletteResults, rows: PaletteHistoryEntry[], 
 }
 
 /**
+ * "In open pages": tabs whose page text contains the query, each with its excerpt. A tab already listed under Tabs
+ * (its title or address matched) is not repeated. Placed right after Tabs.
+ */
+export function mergePageContent(results: PaletteResults, matches: PageContentMatch[], query: string, spaces: PaletteIndex['spaces'], max: number): PaletteResults {
+  const listed = new Set(results.sections.flatMap((s) => s.items.map((i) => (i.action.kind === 'switchTab' ? i.action.tabId : ''))))
+  const items: PaletteItem[] = matches
+    .filter((m) => !listed.has(m.tabId))
+    .slice(0, max)
+    .map((m) => {
+      const sp = spaces.find((s) => s.id === m.spaceId)
+      return {
+        key: `content:${m.tabId}`,
+        section: 'content',
+        title: m.title,
+        subtitle: m.snippet,
+        subtitleMatch: m.match,
+        faviconUrl: m.faviconUrl,
+        space: sp ? { id: sp.id, name: sp.name, color: sp.color, icon: sp.icon } : undefined,
+        score: 0,
+        action: { kind: 'findInTab', tabId: m.tabId, text: query.trim() },
+      }
+    })
+  if (!items.length) return results
+  const sections = results.sections.filter((s) => s.section !== 'content')
+  const at = sections.findIndex((s) => s.section === 'tabs')
+  sections.splice(at + 1, 0, { section: 'content', items })
+  return { ...results, sections }
+}
+
+/**
  * ⌘T palette host: ranks locally on every keystroke (never waits on IPC), then merges web
  * suggestions and deep history as they arrive — stale replies (older seq / different query) are dropped.
  */
@@ -53,6 +84,7 @@ export function PaletteHost({ payload, glass, onClose }: { payload: OverlayShowP
   const [, bump] = useState(0)
   const [suggestions, setSuggestions] = useState<{ query: string; items: string[] }>({ query: '', items: [] })
   const [deep, setDeep] = useState<{ query: string; rows: PaletteHistoryEntry[] }>({ query: '', rows: [] })
+  const [content, setContent] = useState<{ query: string; matches: PageContentMatch[] }>({ query: '', matches: [] })
   const [loading, setLoading] = useState(false)
   const seq = useRef(0)
 
@@ -80,6 +112,7 @@ export function PaletteHost({ payload, glass, onClose }: { payload: OverlayShowP
       return
     }
     const wantSuggest = settings?.search.suggestions ?? true
+    const wantContent = settings?.palette.searchPageText ?? true
     setLoading(wantSuggest)
     const t = setTimeout(() => {
       if (wantSuggest)
@@ -92,12 +125,17 @@ export function PaletteHost({ payload, glass, onClose }: { payload: OverlayShowP
         void api.invoke('palette:history', { query: q, seq: mySeq }).then((r) => {
           if (r.seq === seq.current) setDeep({ query, rows: r.entries })
         })
+      if (wantContent && q.length >= PAGE_SEARCH_MIN_CHARS)
+        void api.invoke('palette:content', { query: q, seq: mySeq }).then((r) => {
+          if (r.seq === seq.current) setContent({ query, matches: r.matches })
+        })
     }, SUGGEST_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [query, settings?.search.suggestions])
+  }, [query, settings?.search.suggestions, settings?.palette.searchPageText])
 
   let results = local
   if (deep.query === query) results = mergeDeepHistory(results, deep.rows, max)
+  if (content.query === query && prepared) results = mergePageContent(results, content.matches, query, prepared.index.spaces, max)
   if (suggestions.query === query) results = mergeSuggestions(results, suggestions.items, query)
 
   return (

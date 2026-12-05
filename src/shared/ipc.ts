@@ -9,6 +9,7 @@ import type { BrowserId, ChromeImportResult, DefaultBrowserResult, OnboardingInf
 import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from './googleImport'
 import type { AutofillCard, PasswordImportResult, PasswordsListing } from './passwords'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
+import type { PageContentMatch } from './pageSearch'
 
 export interface Rect {
   x: number
@@ -253,6 +254,8 @@ export interface InvokeMap {
   'palette:suggest': [{ query: string; seq: number }, { seq: number; suggestions: string[] }]
   /** Deep history (FTS) beyond the pushed top-N index. */
   'palette:history': [{ query: string; seq: number }, { seq: number; entries: PaletteHistoryEntry[] }]
+  /** Text inside the pages open in this window (never private Spaces). [] when off or the query is short. */
+  'palette:content': [{ query: string; seq: number }, { seq: number; matches: PageContentMatch[] }]
   // ── Phase 4 ──
   /** Snooze until an epoch ms (the UI resolves "Later today", "Tomorrow"… with shared/snooze.ts). */
   'tab:snooze': [{ tabId: ID; until: number }, void]
@@ -443,6 +446,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'palette:execute',
   'palette:suggest',
   'palette:history',
+  'palette:content',
   'tab:snooze',
   'extensions:list',
   'extensions:installPreview',

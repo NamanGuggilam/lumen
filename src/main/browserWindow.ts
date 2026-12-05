@@ -21,6 +21,8 @@ async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
 const FIND_BAR = { width: 380, height: 64, margin: 8 }
 /** Isolated world Lumen uses to read a page's text (never the page's own world). */
 const LUMEN_READ_WORLD = 1002
+/** Isolated world for ⌘T's "In open pages" text search (1004 = page language, 1005 = panel paint probe). */
+const PAGE_SEARCH_WORLD = 1006
 /** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
 const PANEL_PAINT_MS = 700
 /** Waiting for claude.ai's message box: tries × interval. */
@@ -59,6 +61,7 @@ import { PanelHost } from './panels/panelHost'
 import { OverlayHost } from './overlayHost'
 import { WindowPermissions } from './privacy/windowPermissions'
 import { askSiteMedia, getSession } from './sessions'
+import { contentSnippet, isRawPageMatch, pageSearchScript, PAGE_SEARCH_MAX_RESULTS, PAGE_SEARCH_MIN_CHARS, PAGE_SEARCH_TIMEOUT_MS, type PageContentMatch } from '../shared/pageSearch'
 import { isGoogleBlockedUrl } from '../shared/googleImport'
 import { offerGoogleImport } from './importers/googleImportService'
 import type { ShortcutDispatcher } from './shortcuts'
@@ -2377,6 +2380,12 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       case 'switchTab':
         if (m.getTab(action.tabId)) m.activateTab(action.tabId)
         return
+      case 'findInTab':
+        if (!m.getTab(action.tabId)) return
+        m.activateTab(action.tabId)
+        // The find bar opens on the match, so the text is highlighted where it is on the page.
+        this.find.text = action.text
+        return this.openFind()
       case 'open':
       case 'go':
         return openNew(action.url)
@@ -2401,6 +2410,38 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         this.core.setSettings({ appearance: { theme: action.theme } })
         return
     }
+  }
+
+  /**
+   * ⌘T "In open pages": which loaded tabs contain this text, with a short excerpt. Nothing is kept: each page is asked
+   * now, in an isolated world. Private Spaces, Lumen's own pages and crashed or unloaded tabs are skipped.
+   */
+  async searchPageText(query: string): Promise<PageContentMatch[]> {
+    const q = query.trim()
+    if (!this.core.settings.palette.searchPageText || q.length < PAGE_SEARCH_MIN_CHARS) return []
+    const priv = this.core.privateSpaceIds()
+    const code = pageSearchScript(q)
+    const asked = this.core.model.openTabs
+      .filter((t) => !priv.has(t.spaceId) && /^https?:/i.test(t.url))
+      .map(async (t): Promise<PageContentMatch | null> => {
+        const lt = this.views.get(t.id)
+        if (!lt || lt.wc.isDestroyed() || lt.runtime.crashed) return null
+        try {
+          const raw = await Promise.race([
+            lt.wc.executeJavaScriptInIsolatedWorld(PAGE_SEARCH_WORLD, [{ code }]) as Promise<unknown>,
+            new Promise<null>((r) => setTimeout(() => r(null), PAGE_SEARCH_TIMEOUT_MS)),
+          ])
+          if (!isRawPageMatch(raw)) return null
+          return { tabId: t.id, spaceId: t.spaceId, title: t.customTitle || t.title || t.url, url: t.url, faviconUrl: t.faviconUrl, ...contentSnippet(raw) }
+        } catch {
+          return null // the page went away mid-question
+        }
+      })
+    const found = (await Promise.all(asked)).filter((m): m is PageContentMatch => m !== null)
+    // The tab in front first, then the most recently used.
+    const active = this.core.model.activeTabId
+    const used = new Map(this.core.model.openTabs.map((t) => [t.id, t.lastFocusedAt ?? 0]))
+    return found.sort((a, b) => Number(b.tabId === active) - Number(a.tabId === active) || (used.get(b.tabId) ?? 0) - (used.get(a.tabId) ?? 0)).slice(0, PAGE_SEARCH_MAX_RESULTS)
   }
 
   /** Push a fresh palette index to this window's overlay (it ranks locally). */

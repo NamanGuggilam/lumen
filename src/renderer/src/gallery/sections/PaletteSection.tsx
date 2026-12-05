@@ -64,6 +64,17 @@ const typed: PaletteResults = {
       ],
     },
     {
+      section: 'content',
+      items: [
+        item('c1', 'content', 'Lecture 7: geodesics', {
+          subtitle: '…the innermost stable Kerr orbit shrinks as the spin grows, down to…',
+          subtitleMatch: [22, 26],
+          space: research,
+          action: { kind: 'findInTab', tabId: 't9', text: 'kerr' },
+        }),
+      ],
+    },
+    {
       section: 'bookmarks',
       items: [
         item('b1', 'bookmarks', 'Kerr metric (Wikipedia)', {

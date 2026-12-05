@@ -34,6 +34,7 @@ export interface PaletteCardProps {
 
 const SECTION_LABEL: Record<PaletteSection, string> = {
   tabs: 'Tabs',
+  content: 'In open pages',
   bookmarks: 'Bookmarks',
   history: 'History',
   archived: 'Archived',
@@ -300,7 +301,14 @@ const PaletteRow = memo(function PaletteRow({ row, domId, selected }: { row: Nav
         <span className={`pal-title ${matched ? 'has-matches' : ''}`}>
           {segs.map((s, i) => (s.match ? <b key={i}>{s.text}</b> : <span key={i}>{s.text}</span>))}
         </span>
-        {item.subtitle && <span className="pal-sub">{item.subtitle}</span>}
+        {item.subtitle &&
+          (item.subtitleMatch ? (
+            <span className="pal-sub has-matches">
+              {highlightSegments(item.subtitle, [item.subtitleMatch]).map((s, i) => (s.match ? <b key={i}>{s.text}</b> : <span key={i}>{s.text}</span>))}
+            </span>
+          ) : (
+            <span className="pal-sub">{item.subtitle}</span>
+          ))}
       </span>
       <span className="pal-aside">
         {item.space && (

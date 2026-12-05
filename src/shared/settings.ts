@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 30
+export const SETTINGS_VERSION = 31
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -179,6 +179,8 @@ export const SettingsSchema = z.object({
       maxPerSection: z.number().int().min(1).max(20).default(5),
       /** Include archived tabs in ⌘T results. */
       includeArchived: z.boolean().default(true),
+      /** ⌘T also finds text inside the pages you have open ("In open pages"). Private Spaces are never searched. */
+      searchPageText: z.boolean().default(true),
     })
     .prefault({}),
   /** Built-in password manager (encrypted with the macOS Keychain; no extension needed). */
@@ -400,6 +402,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   // slow drifts (under 1 px/ms) 20-32px from the edge while working near the page's left. edges.approachFlickPxPerMs
   // (new, default 1.5) is the speed needed to reveal from the approach zone; real reaches measured 2.5-33 px/ms.
   29: (s) => ({ ...s, version: 30 }),
+  // v30 → v31: palette.searchPageText (new, defaults fill in).
+  30: (s) => ({ ...s, version: 31 }),
 }
 
 /**

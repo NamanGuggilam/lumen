@@ -10,12 +10,13 @@
 import type { CommandId } from './commands'
 import type { ID } from './model'
 
-export type PaletteSection = 'tabs' | 'bookmarks' | 'history' | 'archived' | 'actions' | 'suggestions'
+export type PaletteSection = 'tabs' | 'content' | 'bookmarks' | 'history' | 'archived' | 'actions' | 'suggestions'
 /** Display order (empty sections are hidden). */
-export const PALETTE_SECTIONS: readonly PaletteSection[] = ['tabs', 'bookmarks', 'history', 'archived', 'actions', 'suggestions']
+export const PALETTE_SECTIONS: readonly PaletteSection[] = ['tabs', 'content', 'bookmarks', 'history', 'archived', 'actions', 'suggestions']
 
 export type PaletteAction =
   | { kind: 'switchTab'; tabId: ID } // existing tab: switch to it (any Space) instead of duplicating
+  | { kind: 'findInTab'; tabId: ID; text: string } // "In open pages": switch to the tab and find the text in it
   | { kind: 'open'; url: string } // open in a new tab in the current Space
   | { kind: 'go'; url: string } // top row for URL-like input
   | { kind: 'search'; query: string } // top row / suggestion: search the configured engine
@@ -32,6 +33,8 @@ export interface PaletteItem {
   title: string
   /** Secondary line: URL (display form), shortcut, or Space name. */
   subtitle?: string
+  /** Matched range in `subtitle` [start, endExclusive), for "In open pages" excerpts. */
+  subtitleMatch?: [number, number]
   faviconUrl?: string
   /** For tab results: which Space it lives in (shown as a small chip). */
   space?: { id: ID; name: string; color: string; icon?: string }

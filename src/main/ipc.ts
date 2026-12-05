@@ -169,6 +169,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'palette:execute': z.object({
     action: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('switchTab'), tabId: id }),
+      z.object({ kind: z.literal('findInTab'), tabId: id, text: z.string().min(1).max(500) }),
       z.object({ kind: z.literal('open'), url: z.string().max(32_768) }),
       z.object({ kind: z.literal('go'), url: z.string().max(32_768) }),
       z.object({ kind: z.literal('search'), query: z.string().max(2000) }),
@@ -181,6 +182,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   }),
   'palette:suggest': z.object({ query: z.string().max(500), seq: z.number().int() }),
   'palette:history': z.object({ query: z.string().max(500), seq: z.number().int() }),
+  'palette:content': z.object({ query: z.string().max(500), seq: z.number().int() }),
   'tab:snooze': z.object({ tabId: id, until: z.number().int().positive() }),
   'tab:unsnooze': z.object({ tabId: id }),
   'snoozed:list': z.undefined(),
@@ -419,6 +421,7 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
       visitCount: h.visitCount,
     })),
   }),
+  'palette:content': async ({ w }, p) => ({ seq: p.seq, matches: await w.searchPageText(p.query) }),
   'tab:snooze': ({ w }, p) => w.snoozeTab(p.tabId, p.until),
   'tab:unsnooze': ({ core }, p) => core.unsnoozeTab(p.tabId, true),
   'snoozed:list': ({ core }) => core.listSnoozed(),

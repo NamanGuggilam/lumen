@@ -55,7 +55,8 @@ describe('palette ranking with bookmarks', () => {
     { id: '2', title: 'Recipes', url: 'https://food.example/', addedAt: Date.now() },
   ]
   it('shows a Bookmarks section between Tabs and History', () => {
-    expect(PALETTE_SECTIONS.indexOf('bookmarks')).toBe(PALETTE_SECTIONS.indexOf('tabs') + 1)
+    // ("In open pages" sits right after Tabs; it is filled asynchronously and absent from local ranking.)
+    expect(PALETTE_SECTIONS.slice(0, 4)).toEqual(['tabs', 'content', 'bookmarks', 'history'])
     const prep = prepareIndex(
       index({
         bookmarks: entries,

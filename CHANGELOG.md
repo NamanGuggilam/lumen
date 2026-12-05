@@ -1,5 +1,13 @@
 # Changelog
 
+## ⌘T finds text inside open pages (2026-12-04)
+
+- Typing three or more characters in ⌘T also searches the visible text of the pages you have open. Matches appear in a new section, **In open pages**, right after Tabs: the tab's title, and a one-line excerpt with the match in bold. Enter switches to that tab and opens the find bar on the text, so it is highlighted on the page.
+- Nothing is stored or indexed: each loaded tab is asked at that moment, in its own isolated world (`PAGE_SEARCH_WORLD` 1006), and returns only ~130 characters around the first match. Private Spaces, Lumen's own pages, and tabs that are not loaded are never asked; a page that takes over 300 ms is skipped. Local results still rank in the renderer first, so typing stays as fast as before (the request is debounced with suggestions and dropped when stale).
+- A tab already listed under Tabs (title or address matched) is not repeated. Up to 8 rows, front tab first, then most recently used.
+- Setting: **Search inside open pages** (`palette.searchPageText`, on by default; settings v31).
+- `src/shared/pageSearch.ts`, `BrowserWindowController.searchPageText`, IPC `palette:content`, palette action `findInTab`, `mergePageContent` (`PaletteHost.tsx`). Tests: `pageSearch.test.ts`, `palettePageText.spec.ts` (local server only). Gallery: palette "In open pages" row.
+
 ## Right panel: camera and microphone prompts, a More button, self-repair (2026-12-04)
 
 - **Camera and microphone for right-panel sites.** A site in the right panel (Claude, Spotify, a site you added) that asked for the camera, microphone, notifications or location was refused silently. It now gets the same Allow / Block card as a tab, drawn over the panel, and a floating panel stays open until you answer. Remembered choices work as for tabs.

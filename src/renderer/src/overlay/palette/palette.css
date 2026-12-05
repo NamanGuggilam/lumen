@@ -255,3 +255,8 @@
     opacity: 0.6;
   }
 }
+/* "In open pages": the matched words inside the excerpt. */
+.pal-sub b {
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
