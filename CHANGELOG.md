@@ -1,5 +1,10 @@
 # Changelog
 
+## Tab bar: readable tabs that scroll; linked tabs redrawn (2026-12-04)
+
+- Owner did not like the first drawing of linked tabs (squashed, square, sitting lower, titles cut to one letter). A linked tab is now an ordinary rounded tab that starts with a hook arrow and is tied to the tab before it by a short line across the gap.
+- Tabs no longer shrink below a readable width: with many tabs the bar scrolls sideways (trackpad or wheel; the active tab is kept in view). New tab (+) sits outside the scrolling part so it is always reachable. A split-view pane is marked with an accent edge.
+
 ## Sidebar extras, split view as boxes, Back in the sidebar, subpages in the tab bar (2026-12-04)
 
 - **Sidebar sections** (when the sidebar is not listing tabs), each collapsible:

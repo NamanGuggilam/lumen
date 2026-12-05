@@ -255,6 +255,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const latest = useRef({ view, actions })
   latest.current = { view, actions }
 
@@ -309,7 +310,14 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       >
         <IconPanelLeft />
       </button>
-      <div className="ts-scroll">
+      <div
+        className="ts-scroll"
+        ref={scrollRef}
+        // A plain (vertical) wheel or two-finger scroll moves the bar sideways.
+        onWheel={(e) => {
+          if (scrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current.scrollLeft += e.deltaY
+        }}
+      >
         {entries.map((e) =>
           e.kind === 'chip' ? (
             <Chip key={`c:${e.folder.id}`} entry={e} actions={actions} renaming={renaming === e.folder.id} onRename={(on) => setRenaming(on ? e.folder.id : null)} />
@@ -328,10 +336,11 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
             />
           ),
         )}
-        <button type="button" className="ts-btn ts-new" title="New tab" aria-label="New tab" data-testid="strip-new" onClick={() => void actions.newTab()}>
-          <IconPlus />
-        </button>
       </div>
+      {/* Outside the scrolling part, so it is always in reach however many tabs there are. */}
+      <button type="button" className="ts-btn ts-new" title="New tab" aria-label="New tab" data-testid="strip-new" onClick={() => void actions.newTab()}>
+        <IconPlus />
+      </button>
       {/* Empty space at the end moves the window (an empty leaf: see dragRegions.spec). */}
       <div className="ts-drag" aria-hidden />
     </div>

@@ -55,11 +55,12 @@
 /* A tab: favicon, title, close on hover. Tabs share the room and shrink to their icon when there are many. */
 .ts-tab {
   position: relative;
-  flex: 1 1 calc(var(--space-16) * 2.75);
+  flex: 1 0 calc(var(--space-16) * 2.25);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: var(--space-8);
+  /* Never narrower than a readable title: with many tabs the bar scrolls sideways instead of squashing them. */
+  min-width: calc(var(--space-16) * 2.25);
   max-width: calc(var(--space-16) * 3.5);
   height: calc(var(--tabstrip-height) - var(--space-3));
   padding: 0 var(--space-2);
@@ -109,27 +110,16 @@
   padding: 0;
   justify-content: center;
 }
-/* Subpages (tabs opened from a link in the tab before them): the parent and its subpages are one joined run.
-   The parent keeps its rounded start and squares its end; each subpage is a little shorter, starts with a hook
-   arrow, and is square where it meets its neighbour; the last one rounds the run off. */
-.ts-tab.parent {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  margin-right: calc(var(--space-1) * -1 + 1px); /* closes the gap to its subpage, leaving a hairline */
-}
-.ts-tab.child {
-  flex-basis: calc(var(--space-16) * 2.25);
-  height: calc(var(--tabstrip-height) - var(--space-4));
-  align-self: flex-end;
-  margin-bottom: calc(var(--space-1) / 2);
-  border-radius: 0;
-  margin-right: calc(var(--space-1) * -1 + 1px);
-  padding-left: var(--space-1);
-}
-.ts-tab.child.last-child {
-  border-top-right-radius: var(--radius-card);
-  border-bottom-right-radius: var(--radius-card);
-  margin-right: 0;
+/* Subpages (tabs opened from a link in the tab before them): the same rounded tab as any other, starting with a
+   hook arrow, and tied to the tab before it by a short line across the gap. */
+.ts-tab.child::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--space-1) * -1);
+  top: 50%;
+  width: var(--space-1);
+  height: 1px;
+  background: var(--text-tertiary);
 }
 .ts-sub {
   flex: none;
@@ -140,16 +130,9 @@
   width: var(--space-3);
   height: var(--space-3);
 }
-/* A pane of the split view: a small accent mark in the corner. */
-.ts-tab.in-split::before {
-  content: '';
-  position: absolute;
-  top: var(--space-1);
-  left: var(--space-1);
-  width: var(--space-1);
-  height: var(--space-1);
-  border-radius: 50%;
-  background: var(--accent-text);
+/* A pane of the split view: an accent edge. */
+.ts-tab.in-split {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 55%, transparent);
 }
 /* A tab of a group or open folder: underlined in the group's colour. */
 .ts-tab.grouped::after {
@@ -175,6 +158,7 @@
   top: var(--space-1);
   bottom: var(--space-1);
   width: 2px;
+  height: auto;
   border-radius: 1px;
   background: var(--accent);
 }
