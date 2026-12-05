@@ -189,6 +189,15 @@ const mkFav = (id: string, title: string, hue: number, extra: Partial<Parameters
 })
 const FAVS = [mkFav('f1', 'Mail', 20, { tabId: 't1' }), mkFav('f2', 'Calendar', 210), mkFav('f3', 'Notes', 90, { tabId: 't3', away: true }), mkFav('f4', 'Figures', 330), mkFav('f5', 'Music', 270, { tabId: 't5', audible: true }), mkFav('f6', 'News', 150)]
 const noopBack = () => {}
+/** Live tiles: unread count from the title, loading, playing (speaker; pause on hover), paused. */
+const LIVE_FAVS = [
+  mkFav('l1', 'Mail', 20, { tabId: 't1', badge: 3 }),
+  mkFav('l2', 'Chat', 210, { tabId: 't2', badge: 128 }),
+  mkFav('l3', 'Docs', 90, { tabId: 't3', loading: true }),
+  mkFav('l4', 'Music', 270, { tabId: 't4', audible: true, media: { title: 'Clair de Lune', artist: 'Debussy', playing: true } }),
+  mkFav('l5', 'Radio', 330, { tabId: 't5', audible: true, media: { title: 'Evening show', playing: true } }),
+  mkFav('l6', 'Video', 150, { tabId: 't6', media: { title: 'Lecture 7', playing: false } }),
+]
 const deleted: Toast = { id: 'u', kind: 'spaceDeleted', text: 'Space “Apps” deleted', archivedIds: [], spaceId: 'space-2' }
 
 /** Mid-swipe: the current Space 40% of the way out, the next one sliding in beside it, the rail square between the two. */
@@ -288,6 +297,17 @@ export function SidebarSection() {
 
       <Group title="Favorites: one row · two rows (active ring · away shows Back to <domain> · audio) · hover tooltip · drop target · empty drop zone">
         <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div style={wide} className="sb-root g-sb-static g-fav" data-side="left">
+            <div className="sb-col">
+              <div className="sb-favs-wrap">
+                <div className="sb-favs" aria-label="Favorites (live: unread 3 · 99+ · loading · playing · pause on hover · paused)">
+                  {LIVE_FAVS.map((f, i) => (
+                    <FavoriteTile key={f.id} fav={f} onMedia={noopBack} className={i === 4 ? 'g-fav-media-hover' : ''} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
           <div style={wide} className="sb-root g-sb-static g-fav" data-side="left">
             <div className="sb-col">
               <div className="sb-favs-wrap">

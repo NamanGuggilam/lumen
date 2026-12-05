@@ -180,6 +180,90 @@
   width: var(--space-3);
   height: var(--space-3);
 }
+/* The play / pause button: the same corner mark, clickable. It shows the state at rest and the action on hover. */
+.sb-fav-media {
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  right: 0;
+  bottom: 0;
+  border-radius: var(--radius-pill);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.sb-fav-media > span {
+  grid-area: 1 / 1;
+  display: grid;
+  transition: opacity var(--dur) var(--ease);
+}
+.sb-fav-media-act {
+  opacity: 0;
+}
+.sb-fav-media:hover,
+.sb-fav-media:focus-visible,
+.sb-fav-media.force-hover,
+.g-fav-media-hover .sb-fav-media {
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.sb-fav-media:hover .sb-fav-media-rest,
+.sb-fav-media:focus-visible .sb-fav-media-rest,
+.sb-fav-media.force-hover .sb-fav-media-rest,
+.g-fav-media-hover .sb-fav-media-rest {
+  opacity: 0;
+}
+.sb-fav-media:hover .sb-fav-media-act,
+.sb-fav-media:focus-visible .sb-fav-media-act,
+.sb-fav-media.force-hover .sb-fav-media-act,
+.g-fav-media-hover .sb-fav-media-act {
+  opacity: 1;
+}
+.sb-fav-media:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Unread count from the tab's title. */
+.sb-fav-badge {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-1);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent-text);
+  color: var(--on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* Loading: the favicon breathes (a fade, no spinner) until the page is in. */
+.sb-fav.loading .sb-favicon {
+  animation: sb-fav-loading calc(var(--dur) * 6) var(--ease) infinite alternate;
+}
+:root[data-reduce-motion='true'] .sb-fav.loading .sb-favicon {
+  animation: none;
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion='false']) .sb-fav.loading .sb-favicon {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+@keyframes sb-fav-loading {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
 /* "Back to <domain>": a small corner button while the favorite's tab is away from its home URL. */
 .sb-fav-back {
   position: absolute;

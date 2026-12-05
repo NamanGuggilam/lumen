@@ -21,6 +21,7 @@ export function useSidebarActions(): SidebarActions {
       moveFavorite: (id, index) => api.invoke('favorites:move', { id, index }),
       openFavorite: (id) => api.invoke('favorites:open', { id }),
       resetFavorite: (id) => api.invoke('favorites:reset', { id }),
+      toggleFavoriteMedia: (id) => api.invoke('favorites:media', { id }),
       openUrlBar: () => api.invoke('command:run', { id: 'urlBar.open' }),
       runCommand: (id) => api.invoke('command:run', { id }),
       openPageTools: (anchor) => api.invoke('pagetools:open', { anchor }),

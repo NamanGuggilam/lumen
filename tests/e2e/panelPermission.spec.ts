@@ -17,7 +17,7 @@ test('a right-panel site gets the permission prompt, held open until answered; B
     const id = await ev<string>(`w => { const d = w.panels.add(${JSON.stringify(base + '/site')}, 'Site'); w.panels.select(d.id); w.testFocused = true; return d.id }`)
     const W = await ev<number>('w => w.win.getContentBounds().width')
     await ev(`w => { w.testCursor = { x: ${W - 2}, y: 300 }; w.edges.tick() }`)
-    const page = `w.panels.views.get(${JSON.stringify(id)}).view.webContents`
+    const page = `w.panels.views.get(${JSON.stringify(id)})?.view.webContents`
     await expect.poll(() => ev<string>(`w => ${page}?.getTitle() ?? ''`), { timeout: 15_000 }).toBe('Site')
     const inPanel = <T>(js: string) => ev<T>(`w => ${page}.executeJavaScript(${JSON.stringify(js)}, true)`)
     const inOverlay = <T>(js: string) => ev<T>(`w => w.overlay.webContents.executeJavaScript(${JSON.stringify(js)})`)

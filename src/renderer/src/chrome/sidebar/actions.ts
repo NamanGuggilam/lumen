@@ -64,6 +64,8 @@ export interface SidebarActions {
   openFavorite(id: ID): Maybe<void>
   /** "Back to <domain>". */
   resetFavorite(id: ID): Maybe<void>
+  /** Play / pause what a favorite's tab is playing. */
+  toggleFavoriteMedia(id: ID): Maybe<void>
   /** URL pill: open the ⌘L address bar for the current tab. */
   openUrlBar(): Maybe<void>
   /** Any menu command (the address pill's Translate button). */

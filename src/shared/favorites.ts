@@ -23,6 +23,40 @@ export interface FavoriteView extends Favorite {
   away: boolean
   audible: boolean
   loading: boolean
+  /** Unread count read from the tab's title ("(3) Inbox"); absent when there is none. */
+  badge?: number
+  /** What its tab is playing (Media Session), for the tooltip and the play / pause button on the tile. */
+  media?: { title: string; artist?: string; playing: boolean }
+}
+
+/** Largest count shown on a tile; more reads "99+". */
+export const FAVORITE_BADGE_MAX = 99
+
+/**
+ * The unread count a site puts in its title, or null. Recognised: a count at the very start, "(3) Inbox" or
+ * "[3] Chat" (WhatsApp, Slack, YouTube, GitHub, X…), and Gmail's "Inbox (12) - you@example.com". A number in the middle
+ * is taken only in that Gmail shape and only below 1000, so "Paper (2021) - Journal" is not a count.
+ */
+export function unreadFromTitle(title: string | undefined | null): number | null {
+  if (!title) return null
+  const t = title.trim()
+  const lead = /^[([](\d{1,5})\+?[)\]]\s/.exec(t)
+  if (lead) return Number(lead[1]) > 0 ? Number(lead[1]) : null
+  const mid = /^[^()[\]]{1,24}\s\((\d{1,3})\)\s[-–—|]\s/.exec(t)
+  if (mid) return Number(mid[1]) > 0 ? Number(mid[1]) : null
+  return null
+}
+
+export function badgeText(n: number): string {
+  return n > FAVORITE_BADGE_MAX ? `${FAVORITE_BADGE_MAX}+` : String(n)
+}
+
+/** Tooltip / accessible name of a tile: title, where it wandered, unread count, what is playing. */
+export function favoriteLabel(fav: Pick<FavoriteView, 'title' | 'url' | 'away' | 'badge' | 'media'>): string {
+  const parts = [fav.away ? `${fav.title} (away from ${homeDomain(fav.url)})` : fav.title]
+  if (fav.badge) parts.push(`${badgeText(fav.badge)} unread`)
+  if (fav.media?.title) parts.push(`${fav.media.playing ? 'Playing' : 'Paused'}: ${fav.media.artist ? `${fav.media.title} · ${fav.media.artist}` : fav.media.title}`)
+  return parts.join(' · ')
 }
 
 /** Max Favorites per profile (a sanity bound for the grid and for IPC payloads). */

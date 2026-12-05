@@ -75,7 +75,7 @@ import { createPeekViewFactory } from './peek/peekView'
 import { shouldPeek } from './peek/triggers'
 import { availablePresets, SNOOZE_LABELS, snoozeUntil } from '../shared/snooze'
 import { SPACE_RAIL_PX, edgeCursor } from '../shared/layout'
-import { favoriteAway, type Favorite, type FavoriteView } from '../shared/favorites'
+import { favoriteAway, unreadFromTitle, type Favorite, type FavoriteView } from '../shared/favorites'
 import { LOCKED_CLOSE_TOAST_TEXT, undoableSpaceId } from '../shared/spaceUndo'
 import { profileRegistry } from './profiles/registry'
 import { buildArchiveToast } from './model'
@@ -2532,7 +2532,16 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     return this.core.favorites.list(profileId).map((f) => {
       const tab = m.favoriteTab(f.id)
       const rt = tab ? this.runtime.get(tab.id) : undefined
-      return { ...f, tabId: tab?.id ?? null, away: !!tab && favoriteAway(f.url, tab.url), audible: rt?.audible ?? false, loading: rt?.loading ?? false }
+      const np = tab ? this.media.of({ kind: 'tab', id: tab.id }) : null
+      return {
+        ...f,
+        tabId: tab?.id ?? null,
+        away: !!tab && favoriteAway(f.url, tab.url),
+        audible: rt?.audible ?? false,
+        loading: rt?.loading ?? false,
+        badge: (tab && unreadFromTitle(tab.title)) || undefined,
+        media: np && np.playbackState !== 'none' ? { title: np.title, artist: np.artist || undefined, playing: np.playbackState === 'playing' } : undefined,
+      }
     })
   }
 
@@ -2558,6 +2567,15 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   }
 
   /** "Back to <domain>": load the favorite's home URL in its tab. */
+  /** The play / pause button on a favorite's tile: toggle its tab's media without switching to it. */
+  toggleFavoriteMedia(id: string): void {
+    const tab = this.core.model.favoriteTab(id)
+    const lt = tab ? this.views.get(tab.id) : undefined
+    if (!tab || !lt || lt.wc.isDestroyed()) return
+    const playing = this.media.of({ kind: 'tab', id: tab.id })?.playbackState === 'playing'
+    controlMedia(webContentsTarget(lt.wc), playing ? 'pause' : 'play', process.platform)
+  }
+
   resetFavorite(id: string): void {
     const r = this.core.resetFavorite(id)
     if (!r) return

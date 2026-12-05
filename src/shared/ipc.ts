@@ -116,6 +116,8 @@ export interface InvokeMap {
   'favorites:open': [{ id: ID }, void]
   /** "Back to <domain>": the favorite's tab goes back to its home URL. */
   'favorites:reset': [{ id: ID }, void]
+  /** The tile's play / pause button: toggle the favorite's tab's media (the tab stays in the background). */
+  'favorites:media': [{ id: ID }, void]
   'tab:unpin': [{ tabId: ID }, void]
   'tab:returnHome': [{ tabId: ID }, void]
   'tab:mute': [{ tabId: ID; muted: boolean }, void]
@@ -359,6 +361,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'favorites:add',
   'favorites:remove',
   'favorites:move',
+  'favorites:media',
   'favorites:open',
   'favorites:reset',
   'tab:unpin',

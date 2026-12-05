@@ -151,6 +151,11 @@ export class NowPlayingHub {
     return best?.np ?? null
   }
 
+  /** What one view is playing or has paused (null when it reported nothing). */
+  of(source: MediaSource): NowPlaying | null {
+    return this.entries.get(keyOf(source))?.np ?? null
+  }
+
   has(id: ID, kind: MediaSource['kind']): boolean {
     return this.entries.has(keyOf({ kind, id }))
   }

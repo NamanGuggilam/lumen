@@ -1,5 +1,12 @@
 # Changelog
 
+## Live Favorites tiles (2026-12-04)
+
+- **Unread count.** A tile shows the count its site puts in the tab title: "(3) Inbox", "[5] Chat", Gmail's "Inbox (12) - …". Over 99 reads "99+". A number in the middle of a title is only taken in the Gmail shape and below 1000, so "Paper (2021) - Journal" is not a count. `unreadFromTitle` (`src/shared/favorites.ts`), `FavoriteView.badge`.
+- **Loading.** The tile's icon fades in and out while its page loads (`loading` was already sent and never drawn). Still under reduced motion.
+- **Play / pause.** When a favorite's tab is playing or paused (Media Session, or simply audible), the corner mark is a button: it shows the state at rest (speaker / paused) and the action on hover; clicking toggles the tab's media without switching to it. The tooltip adds the track ("Music · Playing: Clair de Lune · Debussy"). `FavoriteView.media`, `NowPlayingHub.of`, IPC `favorites:media`, `toggleFavoriteMedia`.
+- Tests: `favoriteLive.test.ts`, `favoritesLive.spec.ts` (local server only). Gallery: a row of live tiles (light + dark).
+
 ## Smart folder suggestions (2026-12-04)
 
 - When a site reaches three or more loose tabs in the current Space (top-level tabs: not in a folder, not a subpage, not locked, not a Favorite, not snoozed), a toast offers "Group 4 github.com tabs into a folder?" with **Create folder** / **Not now**. Create folder makes a smart folder named after the site (rename it as you like), moves those tabs in, and from then on new tabs from that site file themselves there (the existing smart-folder rule).

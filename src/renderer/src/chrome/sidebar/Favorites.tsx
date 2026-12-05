@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { homeDomain, type FavoriteView } from '../../../../shared/favorites'
-import { IconPlus, IconUndo, IconVolume } from '../../icons'
+import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../../../shared/favorites'
+import { IconPause, IconPlay, IconPlus, IconUndo, IconVolume } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { DRAG_THRESHOLD, inRect, type Rect } from './dnd'
 import { favoriteSlot, finalIndex } from './favoritesDnd'
@@ -19,16 +19,20 @@ export function FavoriteTile({
   active,
   className = '',
   onBack,
+  onMedia,
   children,
   ...rest
 }: {
-  fav: Pick<FavoriteView, 'id' | 'title' | 'url' | 'faviconUrl' | 'away' | 'audible' | 'tabId'>
+  fav: Pick<FavoriteView, 'id' | 'title' | 'url' | 'faviconUrl' | 'away' | 'audible' | 'tabId'> & Partial<Pick<FavoriteView, 'loading' | 'badge' | 'media'>>
   active?: boolean
   className?: string
   onBack?: () => void
+  /** Play / pause what the tile's tab is playing (the corner button; without it the corner shows a plain speaker). */
+  onMedia?: () => void
   children?: ReactNode
 } & React.HTMLAttributes<HTMLDivElement>) {
-  const label = fav.away ? `${fav.title} (away from ${homeDomain(fav.url)})` : fav.title
+  const label = favoriteLabel(fav)
+  const playing = fav.media ? fav.media.playing : fav.audible
   return (
     <div
       role="button"
@@ -41,15 +45,40 @@ export function FavoriteTile({
       data-testid="fav-tile"
       data-away={fav.away ? 'true' : undefined}
       data-awake={fav.tabId ? 'true' : undefined}
-      className={'sb-fav' + (active ? ' active' : '') + (fav.tabId ? ' awake' : '') + (className ? ' ' + className : '')}
+      data-loading={fav.loading ? 'true' : undefined}
+      className={'sb-fav' + (active ? ' active' : '') + (fav.tabId ? ' awake' : '') + (fav.loading ? ' loading' : '') + (className ? ' ' + className : '')}
       {...rest}
     >
       <Favicon url={faviconFor(fav)} />
-      {fav.audible && (
-        <span className="sb-fav-audio" aria-hidden>
-          <IconVolume />
+      {!!fav.badge && (
+        <span className="sb-fav-badge" data-testid="fav-badge" aria-hidden>
+          {badgeText(fav.badge)}
         </span>
       )}
+      {(fav.media || fav.audible) &&
+        (onMedia ? (
+          <button
+            type="button"
+            className="sb-fav-audio sb-fav-media"
+            aria-label={`${playing ? 'Pause' : 'Play'} ${fav.title}`}
+            title={playing ? 'Pause' : 'Play'}
+            data-testid="fav-media"
+            data-playing={playing ? 'true' : 'false'}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onMedia()
+            }}
+          >
+            {/* At rest: what it is doing (speaker / paused). On hover: what a click does. */}
+            <span className="sb-fav-media-rest">{playing ? <IconVolume /> : <IconPause />}</span>
+            <span className="sb-fav-media-act">{playing ? <IconPause /> : <IconPlay />}</span>
+          </button>
+        ) : (
+          <span className="sb-fav-audio" aria-hidden>
+            <IconVolume />
+          </span>
+        ))}
       {fav.away && onBack && (
         <button
           type="button"
@@ -192,6 +221,7 @@ export function FavoritesGrid() {
               onPointerDown={(e) => onPointerDown(e, f.id)}
               onContextMenu={(e) => openMenu(e, menu(f))}
               onBack={() => void actions.resetFavorite(f.id)}
+              onMedia={() => void actions.toggleFavoriteMedia(f.id)}
             />
           ))}
         </div>
