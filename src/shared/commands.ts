@@ -22,6 +22,7 @@ export const COMMANDS = {
   'sidebar.toggle': { label: 'Left Sidebar: Auto-hide / Pinned', menu: 'View', accelerator: 'CmdOrCtrl+S' },
   'rightPanel.toggle': { label: 'Right Panel: Auto-hide / Pinned', menu: 'View', accelerator: 'Alt+CmdOrCtrl+S' },
   'tabs.toggleLayout': { label: 'Tabs: In the Sidebar / Across the Top', menu: 'View', accelerator: 'Alt+CmdOrCtrl+B' },
+  'appearance.toggleStyle': { label: 'Window Style: Classic / Nebula', menu: 'View', accelerator: 'Alt+Shift+CmdOrCtrl+B' },
   'focus.toggle': { label: 'Focus Mode', menu: 'View', accelerator: 'Shift+CmdOrCtrl+F' },
   'split.open': { label: 'Open in Split View', menu: 'View', accelerator: 'Shift+CmdOrCtrl+=' },
   'split.close': { label: 'Close Split View', menu: 'View', accelerator: 'Shift+CmdOrCtrl+-' },

@@ -61,6 +61,7 @@ const EXTRA_KEYWORDS: Partial<Record<CommandId, string[]>> = {
   'nav.hardReload': ['refresh', 'cache'],
   'page.devtools': ['inspect', 'console', 'devtools'],
   'focus.toggle': ['zen', 'distraction'],
+  'appearance.toggleStyle': ['nebula', 'classic', 'colour', 'color', 'theme', 'gradient', 'background'],
   'tabs.toggleLayout': ['horizontal tabs', 'vertical tabs', 'tab bar', 'tab strip', 'top bar', 'layout'],
   'sidebar.toggle': ['sidebar', 'hide', 'pin'],
   'rightPanel.toggle': ['panel', 'hide', 'pin'],

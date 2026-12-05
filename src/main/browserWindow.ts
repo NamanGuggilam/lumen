@@ -2722,6 +2722,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.edges.toggle(this.tabsSide)
       case 'rightPanel.toggle':
         return this.edges.toggle(this.panelSide)
+      case 'appearance.toggleStyle':
+        return void this.core.setSettings({ appearance: { style: this.core.settings.appearance.style === 'nebula' ? 'classic' : 'nebula' } })
       case 'tabs.toggleLayout':
         return void this.core.setSettings({ tabs: { layout: this.core.settings.tabs.layout === 'horizontal' ? 'vertical' : 'horizontal' } })
       case 'focus.toggle':
