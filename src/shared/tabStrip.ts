@@ -6,10 +6,13 @@
  *   folders that are open.
  * - A tab group is always in the bar as a coloured chip; its tabs follow while it is expanded (click the chip to
  *   collapse it, like Chrome).
+ * - A loose tab with subpages (tabs opened from it, indented under it in the sidebar) is a group too, without anyone
+ *   making one: a chip in a colour of its own, then the tab and its subpages underlined in that colour. Collapsing
+ *   it is collapsing the subpages (`tab.collapsed`); the bar then shows the chip alone, like any collapsed group.
  * - A saved folder lives in the sidebar. Opening it there puts it in the bar as a group (chip + its tabs); closing it
  *   takes it out of the bar again. Its tabs stay in the folder either way.
  */
-import type { Folder, TabView } from './model'
+import { SPACE_PALETTE, type Folder, type TabView } from './model'
 
 export interface StripTab {
   kind: 'tab'
@@ -24,6 +27,17 @@ export interface StripTab {
   parent?: boolean
   /** The last subpage of its parent's run. */
   lastChild?: boolean
+  /** Part of a family (a tab and its subpages shown as a group): `group` is then the family's, not a real folder. */
+  family?: boolean
+}
+/** The chip of a family: a loose tab and its subpages, shown as a group. */
+export interface StripFamily {
+  kind: 'family'
+  parent: TabView
+  /** The tab and its subpages. */
+  count: number
+  open: boolean
+  color: string
 }
 export interface StripChip {
   kind: 'chip'
@@ -32,7 +46,7 @@ export interface StripChip {
   count: number
   open: boolean
 }
-export type StripEntry = StripTab | StripChip
+export type StripEntry = StripTab | StripChip | StripFamily
 
 interface Node {
   tab: TabView
@@ -51,12 +65,27 @@ const tabsOf = (n: Node, group?: StripTab['group'], locked = false): StripTab[] 
   ]
 }
 
+/** A family's colour: one of the group colours, always the same for the same tab. */
+export function familyColor(tabId: string): string {
+  let h = 0
+  for (let i = 0; i < tabId.length; i++) h = (h * 31 + tabId.charCodeAt(i)) >>> 0
+  return SPACE_PALETTE[h % SPACE_PALETTE.length]!
+}
+
 export function buildStrip(view: StripSource): StripEntry[] {
   const out: StripEntry[] = []
   for (const n of view.lockedNodes) out.push(...tabsOf(n, undefined, true))
   for (const it of view.items) {
     if (it.kind === 'tab') {
-      out.push(...tabsOf(it.node))
+      const { tab, children } = it.node
+      if (!children.length) {
+        out.push(...tabsOf(it.node))
+        continue
+      }
+      const color = familyColor(tab.id)
+      const open = !tab.collapsed
+      out.push({ kind: 'family', parent: tab, count: children.length + 1, open, color })
+      if (open) out.push(...tabsOf(it.node, { id: `family:${tab.id}`, color }).map((e) => ({ ...e, family: true })))
       continue
     }
     const { folder, nodes, tabCount } = it.node

@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { buildStrip, dropMove, groupable, rangeOfIds, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
+import { buildStrip, dropMove, familyColor, groupable, rangeOfIds, rangeSelection, savedFolders, type StripSource } from '../../src/shared/tabStrip'
 import type { Folder, TabView } from '../../src/shared/model'
 
 const tab = (id: string, extra: Partial<TabView> = {}) => ({ id, title: id, url: `https://${id}.test/`, pinned: false, ...extra }) as TabView
 const folder = (id: string, extra: Partial<Folder> = {}): Folder => ({ id, spaceId: 's', name: id, collapsed: false, order: 0, ...extra })
 const node = (id: string, children: string[] = [], extra: Partial<TabView> = {}) => ({ tab: tab(id, extra), children: children.map((c) => tab(c)) })
 const fold = (f: Folder, ids: string[]) => ({ kind: 'folder' as const, node: { folder: f, nodes: ids.map((i) => node(i)), tabCount: ids.length } })
-const show = (v: StripSource) => buildStrip(v).map((e) => (e.kind === 'chip' ? `[${e.folder.id}${e.open ? '' : ' closed'} ${e.count}]` : `${e.locked ? '*' : ''}${e.child ? '>' : ''}${e.tab.id}${e.group ? `@${e.group.id}` : ''}`))
+const show = (v: StripSource) => buildStrip(v).map((e) => (e.kind === 'family' ? `{${e.parent.id}${e.open ? '' : ' closed'} ${e.count}}` : e.kind === 'chip' ? `[${e.folder.id}${e.open ? '' : ' closed'} ${e.count}]` : `${e.locked ? '*' : ''}${e.child ? '>' : ''}${e.tab.id}${e.group ? `@${e.group.id}` : ''}`))
 
 describe('buildStrip', () => {
   it('locked tabs first (icon only), then loose tabs with their subpages', () => {
-    expect(show({ lockedNodes: [node('mail', [], { pinned: true })], items: [{ kind: 'tab', node: node('a', ['a1', 'a2']) }, { kind: 'tab', node: node('b') }] })).toEqual(['*mail', 'a', '>a1', '>a2', 'b'])
+    expect(show({ lockedNodes: [node('mail', [], { pinned: true })], items: [{ kind: 'tab', node: node('a', ['a1', 'a2']) }, { kind: 'tab', node: node('b') }] })).toEqual(['*mail', '{a 3}', 'a@family:a', '>a1@family:a', '>a2@family:a', 'b'])
   })
-  it('a collapsed parent hides its subpages', () => {
-    expect(show({ lockedNodes: [], items: [{ kind: 'tab', node: node('a', ['a1'], { collapsed: true }) }] })).toEqual(['a'])
+  it('a tab with subpages is a group of its own; collapsed, only its chip is in the bar', () => {
+    expect(show({ lockedNodes: [], items: [{ kind: 'tab', node: node('a', ['a1'], { collapsed: true }) }] })).toEqual(['{a closed 2}'])
+    const fam = buildStrip({ lockedNodes: [], items: [{ kind: 'tab', node: node('a', ['a1']) }] })
+    const chip = fam[0]!
+    const parent = fam[1]!
+    const child = fam[2]!
+    expect(chip.kind === 'family' && chip.color).toBe(familyColor('a'))
+    expect(parent.kind === 'tab' && [parent.family, parent.child, parent.group?.color]).toEqual([true, false, familyColor('a')])
+    expect(child.kind === 'tab' && [child.family, child.child]).toEqual([true, true])
+    // Inside a real group or a locked tab, subpages stay subpages (no group inside a group).
+    const g = folder('g', { group: true })
+    expect(show({ lockedNodes: [node('m', ['m1'], { pinned: true })], items: [{ kind: 'folder', node: { folder: g, nodes: [node('x', ['x1'])], tabCount: 2 } }] })).toEqual(['*m', '>m1', '[g 2]', 'x@g', '>x1@g'])
   })
   it('a tab group is always in the bar: chip and tabs when expanded, chip alone when collapsed', () => {
     const g = folder('g', { group: true, color: '#8a9a7b' })

@@ -1,5 +1,13 @@
 # Changelog
 
+## Tab bar: a tab and the tabs opened from it are a group (2026-12-04)
+
+- Owner's request: anything indented in the sidebar (a tab's subpages) is shown in the top bar as a group, like Chrome's tab groups. A loose tab with subpages now gets a chip (a coloured dot) followed by the tab and its subpages, all underlined in that colour. Nobody has to make the group; it is not a folder and nothing is stored.
+- Click the chip to collapse it: the bar then shows the chip alone with the tab's name and the count. That is the same state as collapsing the subpages in the sidebar (`tab.collapsed`). Right-click the chip: Collapse / Expand, Close these N tabs.
+- The colour is one of the group colours, picked from the tab's id so it stays the same (`familyColor`).
+- Inside a real tab group or folder, and under a locked tab, subpages keep the earlier drawing (hook arrow): no group inside a group.
+- `StripFamily` entry and `family` flag in `src/shared/tabStrip.ts`; `FamilyChip` in `TabStrip.tsx`. Tests: `tabStrip.test.ts`, `tabStrip.spec.ts` (real click on the chip), `sidebarExtras.spec.ts` updated.
+
 ## Tab selection works in the sidebar list too (2026-12-04)
 
 - Owner's report: Shift-clicking tabs to select a run did nothing. The selection existed only in the top tab bar; with the sidebar listing the tabs (`tabs.layout: 'vertical'`, the owner's setting) a Shift-click or ⌘-click on a sidebar row was an ordinary click.

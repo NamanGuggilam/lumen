@@ -67,11 +67,12 @@ test('sidebar extras, back button, subpage marker, and split boxes', async () =>
     await chrome(`document.querySelector('.dock [data-testid="top-back"]').click(); 1`)
     await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 10_000 }).toBe('Doc')
 
-    // 6. A tab opened from another is marked as its subpage in the tab bar, joined to it.
+    // 6. A tab opened from another is marked as its subpage in the tab bar, grouped with it.
     const child = await ev<string>(`(w, core, a) => core.model.createTab({ url: a.u, parentId: a.p, activate: false }).id`, { u: `${base}/child`, p: doc })
     await expect.poll(() => chrome<string | null>(`document.querySelector('[data-testid="strip-tab"][data-tab-id="${child}"]')?.getAttribute('data-child') ?? null`)).toBe('true')
-    expect(await chrome<boolean>(`document.querySelector('[data-testid="strip-tab"][data-tab-id="${doc}"]').classList.contains('parent')`)).toBe(true)
-    expect(await chrome<boolean>(`!!document.querySelector('[data-testid="strip-tab"][data-tab-id="${child}"] .ts-sub')`)).toBe(true)
+    // The tab and its subpage are a group of their own: a chip, and both carry its colour (see tabStrip.spec).
+    expect(await chrome<boolean>(`!!document.querySelector('[data-testid="strip-family"][data-parent-id="${doc}"]')`)).toBe(true)
+    expect(await chrome<string[]>(`['${doc}', '${child}'].map((id) => document.querySelector('[data-testid="strip-tab"][data-tab-id="' + id + '"]').dataset.family)`)).toEqual(['true', 'true'])
 
     // 7. Split view: two side by side, the third across the bottom, the fourth makes a 2 x 2. A locked tab can be a pane.
     const mk = (t: string) => ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, `${base}/${t}`)

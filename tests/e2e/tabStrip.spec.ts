@@ -115,3 +115,47 @@ test('top tab bar: always there; tabs, groups, folders from the sidebar, and the
     srv.close()
   }
 })
+
+test('a tab and the tabs opened from it are a group in the bar: a chip, one colour, and it collapses', async () => {
+  const page = (t: string) => `data:text/html,${encodeURIComponent(`<title>${t}</title>${t}`)}`
+  const app = await launchLumen({ userData: freshUserData('lumen-tabfamily-'), startUrl: page('Home') })
+  try {
+    const ev = <T>(src: string, arg?: unknown) =>
+      app.evaluate((_e, x) => {
+        const L = (globalThis as any).__lumen
+        return new Function('w', 'core', 'arg', `return (${x.src})(w, core, arg)`)(L.focused(), L.core, x.arg)
+      }, { src, arg }) as Promise<T>
+    const chrome = <T>(js: string) => ev<T>(`(w, core, js) => w.chrome.webContents.executeJavaScript(js)`, js)
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Home')
+    const home = await ev<string>('(w, core) => core.model.activeTabId')
+    const p = await ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, page('Paper'))
+    const mkChild = (t: string) => ev<string>(`(w, core, a) => core.model.createTab({ url: a.u, parentId: a.p, activate: false, intoFolder: false }).id`, { u: page(t), p })
+    await mkChild('Ref 1')
+    await mkChild('Ref 2')
+    // The subpages in the model's own order.
+    const [c1, c2] = await ev<string[]>(`(w, core, p) => core.model.openTabs.filter((t) => t.parentId === p).sort((x, y) => x.order - y.order).map((t) => t.id)`, p)
+    const loose = await ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, page('Other'))
+    // The bar in order: f = the family's chip, then tab ids; a family member carries the chip's colour.
+    const bar = () =>
+      chrome<string[]>(
+        `[...document.querySelectorAll('[data-testid="tab-strip"] [data-testid="strip-tab"], [data-testid="tab-strip"] [data-testid="strip-family"]')].map((e) => e.dataset.testid === 'strip-family' ? 'chip:' + e.dataset.parentId + ':' + e.dataset.open : e.dataset.tabId + (e.dataset.family ? ':' + e.style.getPropertyValue('--chip') : ''))`,
+      )
+    const colour = await chrome<string>(`document.querySelector('[data-testid="strip-family"]')?.style.getPropertyValue('--chip') ?? ''`)
+    await expect.poll(bar).toEqual([home, `chip:${p}:true`, `${p}:${colour}`, `${c1}:${colour}`, `${c2}:${colour}`, loose])
+    expect(colour).toMatch(/^#[0-9a-f]{6}$/i)
+    if (process.env.LUMEN_SHOT) require('node:fs').writeFileSync(process.env.LUMEN_SHOT, Buffer.from(await ev<string>(`async (w) => (await w.chrome.webContents.capturePage()).toPNG().toString('base64')`), 'base64'))
+
+    // A real click on the chip collapses the family to the chip alone (name and count); again expands it.
+    const clickChip = async () => {
+      const at = await chrome<{ x: number; y: number }>(`(() => { const r = document.querySelector('[data-testid="strip-family"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
+      await ev(`(w, core, a) => { const wc = w.chrome.webContents; wc.sendInputEvent({ type: 'mouseMove', x: a.x, y: a.y }); wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'left', clickCount: 1 }); return 1 }`, at)
+    }
+    await clickChip()
+    await expect.poll(bar).toEqual([home, `chip:${p}:false`, loose])
+    expect(await chrome<string>(`document.querySelector('[data-testid="strip-family"] .ts-chip-count').textContent.trim()`)).toBe('3') // the tab's name (not loaded yet here), then how many
+    await clickChip()
+    await expect.poll(bar).toEqual([home, `chip:${p}:true`, `${p}:${colour}`, `${c1}:${colour}`, `${c2}:${colour}`, loose])
+  } finally {
+    await app.close()
+  }
+})

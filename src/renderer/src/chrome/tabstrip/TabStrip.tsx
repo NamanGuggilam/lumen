@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
-import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripTab } from '../../../../shared/tabStrip'
+import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
 import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
@@ -132,6 +132,56 @@ function Chip({ entry, actions, renaming, onRename }: { entry: StripChip; action
   )
 }
 
+/** The chip of a family (a tab and the tabs opened from it): click to collapse or expand, like a group's chip. */
+function FamilyChip({ entry, actions, memberIds }: { entry: StripFamily; actions: Actions; memberIds: string[] }) {
+  const { parent, open, count, color } = entry
+  const label = displayTitle(parent)
+  const toggle = () => void actions.setCollapsed(parent.id, open)
+  const menu = (): MenuNode[] => [
+    { label: open ? 'Collapse' : 'Expand', run: toggle },
+    {
+      label: `Close these ${count} tabs`,
+      run: () => {
+        for (const id of [...memberIds].reverse()) void actions.closeTab(id)
+      },
+    },
+  ]
+  return (
+    <div
+      className={`ts-chip family${open ? ' open' : ''}`}
+      style={{ '--chip': color } as CSSProperties}
+      data-testid="strip-family"
+      data-parent-id={parent.id}
+      data-open={open ? 'true' : 'false'}
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      aria-label={`${label} and the tabs opened from it, ${count} tabs, ${open ? 'expanded' : 'collapsed'}`}
+      title={`${label} and the tabs opened from it: click to ${open ? 'collapse' : 'expand'}`}
+      onClick={toggle}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          toggle()
+        }
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        popup(actions, menu())
+      }}
+    >
+      <span className="ts-chip-dot" aria-hidden />
+      {!open && (
+        <span className="ts-chip-name">
+          {label}
+          <span className="ts-chip-count">{` ${count}`}</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
 function Tab({
   entry,
   active,
@@ -165,7 +215,11 @@ function Tab({
   onPointerDown(e: ReactPointerEvent<HTMLDivElement>): void
   onRenameGroup(id: string): void
 }) {
-  const { tab, locked, group } = entry
+  const { tab, locked } = entry
+  // A family (a tab and its subpages) is drawn as a group, but it is not a folder: the menus treat its tabs as loose.
+  const tint = entry.group
+  const group = entry.family ? undefined : entry.group
+  const sub = entry.child && !entry.family
   const title = displayTitle(tab)
   const many = selected && selection.length > 1
   /** Right-click on one of several selected tabs: act on all of them. */
@@ -237,8 +291,9 @@ function Tab({
       data-tab-id={tab.id}
       data-locked={locked ? 'true' : undefined}
       data-group={group?.id}
-      className={['ts-tab', active && 'active', locked && 'locked', entry.child && 'child', entry.parent && 'parent', entry.lastChild && 'last-child', group && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
-      style={group ? ({ '--chip': group.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
+      className={['ts-tab', active && 'active', locked && 'locked', sub && 'child', !entry.family && entry.parent && 'parent', !entry.family && entry.lastChild && 'last-child', tint && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ')}
+      style={tint ? ({ '--chip': tint.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
+      data-family={entry.family ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       onPointerDown={onPointerDown}
       onClick={(e) => {
@@ -262,7 +317,7 @@ function Tab({
         popup(actions, many ? selectionMenu() : menu())
       }}
     >
-      {entry.child && (
+      {sub && (
         <span className="ts-sub" aria-hidden>
           <IconSubpage />
         </span>
@@ -388,8 +443,15 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
           if (scrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current.scrollLeft += e.deltaY
         }}
       >
-        {entries.map((e) =>
-          e.kind === 'chip' ? (
+        {entries.map((e, i) =>
+          e.kind === 'family' ? (
+            <FamilyChip
+              key={`f:${e.parent.id}`}
+              entry={e}
+              actions={actions}
+              memberIds={e.open ? entries.slice(i + 1, i + 1 + e.count).flatMap((m) => (m.kind === 'tab' ? [m.tab.id] : [])) : [e.parent.id, ...(view.items.flatMap((it) => (it.kind === 'tab' && it.node.tab.id === e.parent.id ? it.node.children.map((c) => c.id) : [])))]}
+            />
+          ) : e.kind === 'chip' ? (
             <Chip key={`c:${e.folder.id}`} entry={e} actions={actions} renaming={renaming === e.folder.id} onRename={(on) => setRenaming(on ? e.folder.id : null)} />
           ) : (
             <Tab
