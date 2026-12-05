@@ -10,7 +10,7 @@ import type { GoogleImportBrowser, GoogleImportResult, GoogleImportSource } from
 import type { AutofillCard, PasswordImportResult, PasswordsListing } from './passwords'
 import type { PaletteAction, PaletteHistoryEntry, PaletteIndex } from './palette'
 import type { PageContentMatch } from './pageSearch'
-import type { CalendarResult, OutlineItem, RecentPage } from './sidebarExtras'
+import type { OutlineItem, RecentPage } from './sidebarExtras'
 
 export interface Rect {
   x: number
@@ -273,8 +273,6 @@ export interface InvokeMap {
   'media:control': [{ action: 'toggle' | 'next' | 'previous' | 'reveal' }, void]
   /** Recently visited pages that are not open now ("Continue"). */
   'history:recent': [void, RecentPage[]]
-  /** The next calendar events ("Up next"); state 'off' until settings.sidebar.calendar is on. */
-  'calendar:next': [void, CalendarResult]
   // ── Phase 4 ──
   /** Snooze until an epoch ms (the UI resolves "Later today", "Tomorrow"… with shared/snooze.ts). */
   'tab:snooze': [{ tabId: ID; until: number }, void]
@@ -474,7 +472,6 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'page:outlineJump',
   'media:control',
   'history:recent',
-  'calendar:next',
   'tab:snooze',
   'extensions:list',
   'extensions:installPreview',

@@ -1,4 +1,3 @@
-import { NextEvents } from './calendar/nextEvents'
 import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type MyNote, type PageNote } from '../shared/notes'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -34,8 +33,6 @@ export interface CoreOptions {
   startUrl?: string
   /** Encrypts saved passwords (safeStorage in the app; an in-memory key in tests). Default: in-memory. */
   passwordCipher?: PasswordCipher
-  /** Path of the `lumen-calendar` helper (the sidebar's "Up next"). Absent: calendar reads are unavailable. */
-  calendarHelperPath?: string
 }
 
 /**
@@ -60,11 +57,6 @@ export class AppCore {
   settings: Settings
   session: WindowSession
   toasts: Toast[] = []
-  /** The sidebar's "Up next": the Mac's next calendar events, when settings.sidebar.calendar is on. */
-  readonly nextEvents = new NextEvents(
-    () => this.opts.calendarHelperPath ?? '',
-    () => this.settings.sidebar.calendar,
-  )
   private readonly listeners = new Set<() => void>()
   private persistQueued = false
   private timers: NodeJS.Timeout[] = []

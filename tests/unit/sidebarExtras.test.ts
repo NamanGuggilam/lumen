@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventWhen, outlineJumpScript, outlineScript, parseCalendarOutput, recentPages, sanitizeOutline } from '../../src/shared/sidebarExtras'
+import { outlineJumpScript, outlineScript, recentPages, sanitizeOutline } from '../../src/shared/sidebarExtras'
 
 describe('page outline', () => {
   const heading = (tag: string, text: string, visible = true) => ({ tagName: tag, innerText: text, getClientRects: () => (visible ? [1] : []) })
@@ -20,32 +20,6 @@ describe('page outline', () => {
   it('what a page returns is cleaned', () => {
     expect(sanitizeOutline([{ level: 9, text: ' a  b ', index: 2 }, { level: 1, text: '', index: 0 }, { level: 1, text: 'x', index: -1 }, 'junk', null])).toEqual([{ level: 3, text: 'a b', index: 2 }])
     expect(sanitizeOutline('nope')).toEqual([])
-  })
-})
-
-describe('calendar', () => {
-  it('parses the helper output; denied and junk are told apart', () => {
-    expect(parseCalendarOutput('{"error":"denied"}')).toEqual({ state: 'denied' })
-    expect(parseCalendarOutput('not json')).toEqual({ state: 'unavailable' })
-    expect(parseCalendarOutput('{"events":"x"}')).toEqual({ state: 'unavailable' })
-    expect(parseCalendarOutput('{"events":[{"title":"Later","start":200,"end":300,"calendar":"School"},{"title":" ","start":100,"end":150},{"start":"bad"}]}')).toEqual({
-      state: 'ok',
-      events: [
-        { title: 'Untitled event', start: 100, end: 150, calendar: '' },
-        { title: 'Later', start: 200, end: 300, calendar: 'School' },
-      ],
-    })
-  })
-  it('says when an event is, relative to now', () => {
-    const now = new Date(2026, 11, 4, 10, 0).getTime()
-    const at = (h: number, m = 0, d = 4) => new Date(2026, 11, d, h, m).getTime()
-    const clock = (t: number) => `${new Date(t).getHours()}:${String(new Date(t).getMinutes()).padStart(2, '0')}`
-    expect(eventWhen({ start: at(9, 30), end: at(10, 30) }, now, clock)).toBe('now')
-    expect(eventWhen({ start: at(10, 25), end: at(11) }, now, clock)).toBe('in 25 min')
-    expect(eventWhen({ start: at(12, 10), end: at(13) }, now, clock)).toBe('in 2 h 10 min')
-    expect(eventWhen({ start: at(12), end: at(13) }, now, clock)).toBe('in 2 h')
-    expect(eventWhen({ start: at(18, 30), end: at(19) }, now, clock)).toBe('18:30')
-    expect(eventWhen({ start: at(9, 0, 5), end: at(10, 0, 5) }, now, clock)).toBe('tomorrow 9:00')
   })
 })
 

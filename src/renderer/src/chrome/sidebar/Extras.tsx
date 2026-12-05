@@ -1,11 +1,11 @@
 /**
  * The sidebar's extra sections, shown while tabs are only in the top bar (the sidebar has the room):
- * Up next (your next calendar event, opt-in), Continue (recent pages that are not open), Now playing (whatever plays,
+ * Continue (recent pages that are not open), Now playing (whatever plays,
  * in a tab or the right panel), and On this page (the page's headings; click to jump). Each section collapses.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import type { NowPlaying } from '../../../../shared/model'
-import { eventWhen, type CalendarEvent, type CalendarResult, type OutlineItem, type RecentPage } from '../../../../shared/sidebarExtras'
+import type { OutlineItem, RecentPage } from '../../../../shared/sidebarExtras'
 import { IconChevron, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
 import { useSidebar } from './context'
 import { faviconFor } from './model'
@@ -48,30 +48,6 @@ export function ExtraSection({ id, title, collapsed, onToggle, children }: { id:
       {!collapsed && <div className="sb-extra-body">{children}</div>}
     </section>
   )
-}
-
-/** Up next: the next event with when it starts; then up to two more. Presentational. */
-export function UpNext({ result, now, onEnable }: { result: CalendarResult | null; now: number; onEnable?(): void }) {
-  if (!result) return <p className="sb-extra-note">Reading your calendar…</p>
-  if (result.state === 'off')
-    return (
-      <div className="sb-extra-note">
-        Show your next calendar event here.
-        <button type="button" className="link" data-testid="calendar-enable" onClick={onEnable}>
-          Turn on
-        </button>
-      </div>
-    )
-  if (result.state === 'denied') return <p className="sb-extra-note">Lumen is not allowed to read your calendar. Allow it in System Settings → Privacy &amp; Security → Calendars.</p>
-  if (result.state === 'unavailable') return <p className="sb-extra-note">Your calendar is not available here.</p>
-  if (result.events.length === 0) return <p className="sb-extra-note">Nothing in the next day and a half.</p>
-  const row = (e: CalendarEvent, first: boolean) => (
-    <li key={`${e.start}:${e.title}`} className={'sb-event' + (first ? ' next' : '')} data-testid="calendar-event" title={e.calendar ? `${e.title} (${e.calendar})` : e.title}>
-      <span className="sb-event-title">{e.title}</span>
-      <span className="sb-event-when">{eventWhen(e, now)}</span>
-    </li>
-  )
-  return <ul className="sb-events">{result.events.slice(0, 3).map((e, i) => row(e, i === 0))}</ul>
 }
 
 /** Continue: recent pages that are not open. Presentational. */
@@ -135,38 +111,14 @@ export function OutlineList({ items, onJump }: { items: OutlineItem[]; onJump(in
   )
 }
 
-const CALENDAR_REFRESH_MS = 2 * 60_000
-const CLOCK_TICK_MS = 30_000
-
 /** The connected sections (reads through the sidebar's actions; nothing is fetched for a collapsed section). */
 export function SidebarExtras() {
   const { snapshot, actions } = useSidebar()
   const [collapsed, toggle] = useCollapsed()
   const tab = snapshot.tabs.find((t) => t.id === snapshot.activeTabId)
-  const calendarOn = snapshot.settings.sidebar.calendar
-  const [events, setEvents] = useState<CalendarResult | null>(null)
   const [recent, setRecent] = useState<RecentPage[]>([])
   const [outline, setOutline] = useState<OutlineItem[]>([])
-  const [now, setNow] = useState(() => Date.now())
   const show = (id: string) => !collapsed.has(id)
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
-    return () => clearInterval(t)
-  }, [])
-
-  const wantCalendar = show('upnext')
-  useEffect(() => {
-    if (!wantCalendar || !actions.nextEvents) return
-    let alive = true
-    const read = () => void actions.nextEvents!().then((r) => alive && setEvents(r)).catch(() => alive && setEvents({ state: 'unavailable' }))
-    read()
-    const t = setInterval(read, CALENDAR_REFRESH_MS)
-    return () => {
-      alive = false
-      clearInterval(t)
-    }
-  }, [wantCalendar, calendarOn, actions])
 
   // Recent pages change when tabs open or close.
   const wantRecent = show('continue')
@@ -193,9 +145,6 @@ export function SidebarExtras() {
 
   return (
     <div className="sb-extras" data-testid="sidebar-extras">
-      <ExtraSection id="upnext" title="Up next" collapsed={!show('upnext')} onToggle={() => toggle('upnext')}>
-        <UpNext result={events} now={now} onEnable={() => void actions.enableCalendar?.()} />
-      </ExtraSection>
       <ExtraSection id="continue" title="Continue" collapsed={!show('continue')} onToggle={() => toggle('continue')}>
         <ContinueList pages={recent} onOpen={(url) => void actions.openUrl?.(url)} />
       </ExtraSection>

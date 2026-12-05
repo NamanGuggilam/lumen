@@ -54,14 +54,10 @@ test('sidebar extras, back button, subpage marker, and split boxes', async () =>
     await chrome(`[...document.querySelectorAll('.dock [data-testid="continue-item"]')].find((b) => b.textContent === 'Old paper').click(); 1`)
     await expect.poll(() => ev<boolean>(`(w, core, u) => core.model.openTabs.some((t) => t.url === u)`, `${base}/old`)).toBe(true)
 
-    // 4. Up next is off until you turn it on; tests never read a real calendar.
-    expect(await chrome<boolean>(`!!document.querySelector('.dock [data-testid="calendar-enable"]')`)).toBe(true)
-    await chrome(`document.querySelector('.dock [data-testid="calendar-enable"]').click(); 1`)
-    await expect.poll(() => ev<boolean>('(w, core) => core.settings.sidebar.calendar')).toBe(true)
-    await expect.poll(() => chrome<string>(`document.querySelector('.dock [data-testid="extra-upnext"] .sb-extra-note')?.textContent ?? ''`)).toContain('not available')
-    // A collapsed section stays collapsed.
-    await chrome(`document.querySelector('.dock [data-testid="extra-upnext"] .sb-extra-head').click(); 1`)
-    await expect.poll(() => chrome<string | null>(`document.querySelector('.dock [data-testid="extra-upnext"]').getAttribute('data-collapsed')`)).toBe('true')
+    // 4. A collapsed section stays collapsed.
+    await chrome(`document.querySelector('.dock [data-testid="extra-continue"] .sb-extra-head').click(); 1`)
+    await expect.poll(() => chrome<string | null>(`document.querySelector('.dock [data-testid="extra-continue"]').getAttribute('data-collapsed')`)).toBe('true')
+    expect(await chrome<boolean>(`!!document.querySelector('.dock [data-testid="extra-upnext"]')`)).toBe(false) // "Up next" was removed
 
     // 5. Back in the sidebar's top bar.
     await ev(`(w, core, id) => { core.model.activateTab(id) }`, doc)

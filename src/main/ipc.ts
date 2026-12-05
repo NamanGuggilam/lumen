@@ -191,7 +191,7 @@ const schemas: { [C in InvokeChannel]: z.ZodType } = {
   'page:outlineJump': z.object({ index: z.number().int().min(0).max(100_000) }),
   'media:control': z.object({ action: z.enum(['toggle', 'next', 'previous', 'reveal']) }),
   'history:recent': z.undefined(),
-  'calendar:next': z.undefined(),
+
   'tab:snooze': z.object({ tabId: id, until: z.number().int().positive() }),
   'tab:unsnooze': z.object({ tabId: id }),
   'snoozed:list': z.undefined(),
@@ -439,7 +439,6 @@ const handlers: { [C in InvokeChannel]: Handler<C> } = {
   'page:outlineJump': ({ w }, p) => w.jumpToHeading(p.index),
   'media:control': ({ w }, p) => w.controlNowPlaying(p.action),
   'history:recent': ({ w }) => w.recentPages(),
-  'calendar:next': ({ core }) => core.nextEvents.get(),
   'tab:snooze': ({ w }, p) => w.snoozeTab(p.tabId, p.until),
   'tab:unsnooze': ({ core }, p) => core.unsnoozeTab(p.tabId, true),
   'snoozed:list': ({ core }) => core.listSnoozed(),

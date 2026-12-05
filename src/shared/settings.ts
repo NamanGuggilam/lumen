@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 36
+export const SETTINGS_VERSION = 37
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -87,8 +87,6 @@ export const SettingsSchema = z.object({
       railPeek: z.boolean().default(true),
       /** Offer a smart folder when several loose tabs in a Space are on the same site. */
       suggestFolders: z.boolean().default(true),
-      /** Show the next calendar event in the sidebar ("Up next"). Off until you turn it on: macOS then asks for calendar access. */
-      calendar: z.boolean().default(false),
     })
     .prefault({}),
   /** Phase 2.75: shared edge-reveal behaviour for both sides. */
@@ -431,6 +429,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   34: (s) => ({ ...s, version: 35 }),
   // v35 → v36: sidebar.calendar (new, off by default).
   35: (s) => ({ ...s, version: 36 }),
+  // v36 → v37: sidebar.calendar removed again (owner dropped "Up next"); a saved value is ignored on load.
+  36: (s) => ({ ...s, version: 37 }),
 }
 
 /**

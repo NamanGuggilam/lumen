@@ -28,7 +28,7 @@ import { Sidebar } from '../chrome/sidebar'
 import type { SidebarActions } from '../chrome/sidebar/actions'
 import { MOCK_SNAPSHOT } from '../chrome/sidebar/mock'
 import { TabStrip } from '../chrome/tabstrip/TabStrip'
-import { ContinueList, ExtraSection, NowPlayingCard, OutlineList, UpNext } from '../chrome/sidebar/Extras'
+import { ContinueList, ExtraSection, NowPlayingCard, OutlineList } from '../chrome/sidebar/Extras'
 import { SPACE_PALETTE } from '../../../shared/model'
 import { ToastCard } from '../chrome/sidebar/Toasts'
 import { IconBack, IconCheck, IconClose, IconCopy, IconDone, IconForward, IconGlobe, IconReload, IconVolume } from '../icons'
@@ -160,22 +160,10 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
           />
         </div>
       </Section>
-      <Section title="Sidebar extras (tabs only in the top bar): Up next · Continue · Now playing · On this page">
+      <Section title="Sidebar extras (tabs only in the top bar): Continue · Now playing · On this page">
         <div className="sb-root g-sb-static" data-side="left" style={{ width: 280 }}>
           <div className="sb-col" style={{ padding: 'var(--space-2)' }}>
             <div className="sb-extras">
-              <ExtraSection id="g-upnext" title="Up next" collapsed={false} onToggle={noop}>
-                <UpNext
-                  now={0}
-                  result={{ state: 'ok', events: [
-                    { title: 'Math 25804 final review', start: 25 * 60_000, end: 85 * 60_000, calendar: 'School' },
-                    { title: 'Research call', start: 3 * 3600_000, end: 4 * 3600_000, calendar: 'Physics' },
-                  ] }}
-                />
-              </ExtraSection>
-              <ExtraSection id="g-upnext-off" title="Up next (not switched on)" collapsed={false} onToggle={noop}>
-                <UpNext now={0} result={{ state: 'off' }} />
-              </ExtraSection>
               <ExtraSection id="g-continue" title="Continue" collapsed={false} onToggle={noop}>
                 <ContinueList pages={[{ url: 'https://arxiv.org/abs/2401.1234', title: 'Kerr-Newman orbits and the ISCO' }, { url: 'https://example.com/notes', title: 'Lecture notes, week 12' }]} onOpen={noop} />
               </ExtraSection>

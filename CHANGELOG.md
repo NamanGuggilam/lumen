@@ -1,5 +1,9 @@
 # Changelog
 
+## "Up next" removed (2026-12-04)
+
+- Owner's request: the sidebar's Up next (calendar) section is gone, with everything behind it: the `sidebar.calendar` setting (settings v37; a saved value is ignored), IPC `calendar:next`, the `lumen-calendar` helper and its build step, and the calendar usage strings in Info.plist. Lumen never asks for calendar access. Continue, Now playing and On this page stay.
+
 ## Tab bar: readable tabs that scroll; linked tabs redrawn (2026-12-04)
 
 - Owner did not like the first drawing of linked tabs (squashed, square, sitting lower, titles cut to one letter). A linked tab is now an ordinary rounded tab that starts with a hook arrow and is tied to the tab before it by a short line across the gap.

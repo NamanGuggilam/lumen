@@ -1841,7 +1841,7 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   pointer-events: none;
 }
 
-/* ── Sidebar extras (tabs only in the top bar): Up next · Continue · Now playing · On this page ── */
+/* ── Sidebar extras (tabs only in the top bar): Continue · Now playing · On this page ── */
 .sb-extras {
   display: flex;
   flex-direction: column;
@@ -1890,8 +1890,7 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
   font-size: var(--font-size-sm);
   line-height: 1.4;
 }
-.sb-extra-list,
-.sb-events {
+.sb-extra-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1909,40 +1908,6 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-outline .sb-extra-row[data-level='1'] {
   color: var(--text);
   font-weight: var(--weight-medium);
-}
-/* Up next: the next event stands out; the ones after it are quieter. */
-.sb-event {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-.sb-event.next {
-  margin-bottom: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius-row);
-  background: var(--hover);
-  color: var(--text);
-  font-size: inherit;
-  font-weight: var(--weight-medium);
-}
-.sb-event-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.sb-event-when {
-  flex: none;
-  color: var(--text-tertiary);
-  font-weight: var(--weight-regular);
-  font-variant-numeric: tabular-nums;
-}
-.sb-event.next .sb-event-when {
-  color: var(--accent-text);
 }
 /* Now playing card. */
 .sb-np {

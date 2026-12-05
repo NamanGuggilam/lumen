@@ -1,6 +1,5 @@
 /**
- * The sidebar's extra sections (shown while tabs are only in the top bar): Up next, Continue, Now playing, On this
- * page. Pure helpers: the page scripts, cleaning what comes back, and the wording.
+ * The sidebar's extra sections (shown while tabs are only in the top bar): Continue, Now playing, On this page. Pure helpers: the page scripts, cleaning what comes back, and the wording.
  */
 
 // ── On this page (outline) ──────────────────────────────────────────────────
@@ -49,60 +48,6 @@ export function sanitizeOutline(raw: unknown): OutlineItem[] {
     if (out.length >= OUTLINE_MAX_ITEMS) break
   }
   return out
-}
-
-// ── Up next (calendar) ──────────────────────────────────────────────────────
-
-export interface CalendarEvent {
-  title: string
-  /** Epoch ms. */
-  start: number
-  end: number
-  calendar: string
-}
-
-export type CalendarResult =
-  | { state: 'off' } // not switched on
-  | { state: 'ok'; events: CalendarEvent[] }
-  | { state: 'denied' } // macOS calendar access refused
-  | { state: 'unavailable' } // no helper (not macOS, or not built), or it failed
-
-export const CALENDAR_MAX_EVENTS = 5
-
-/** The helper's JSON → a result. Anything unexpected is "unavailable". */
-export function parseCalendarOutput(text: string): CalendarResult {
-  let raw: unknown
-  try {
-    raw = JSON.parse(text)
-  } catch {
-    return { state: 'unavailable' }
-  }
-  const o = raw as { error?: unknown; events?: unknown } | null
-  if (!o || typeof o !== 'object') return { state: 'unavailable' }
-  if (o.error === 'denied') return { state: 'denied' }
-  if (!Array.isArray(o.events)) return { state: 'unavailable' }
-  const events: CalendarEvent[] = []
-  for (const e of o.events as Partial<CalendarEvent>[]) {
-    if (!e || typeof e.start !== 'number' || typeof e.end !== 'number' || !Number.isFinite(e.start) || !Number.isFinite(e.end)) continue
-    events.push({ title: typeof e.title === 'string' && e.title.trim() ? e.title.trim().slice(0, 200) : 'Untitled event', start: e.start, end: e.end, calendar: typeof e.calendar === 'string' ? e.calendar.slice(0, 100) : '' })
-    if (events.length >= CALENDAR_MAX_EVENTS) break
-  }
-  return { state: 'ok', events: events.sort((a, b) => a.start - b.start) }
-}
-
-/** "now", "in 25 min", "in 2 h 10 min", or a clock time (with "tomorrow" when it is not today). */
-export function eventWhen(e: Pick<CalendarEvent, 'start' | 'end'>, now: number, clock: (t: number) => string = defaultClock): string {
-  if (e.start <= now && now < e.end) return 'now'
-  const min = Math.round((e.start - now) / 60_000)
-  if (min < 1) return 'now'
-  if (min < 60) return `in ${min} min`
-  if (min < 4 * 60) return `in ${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
-  const sameDay = new Date(e.start).toDateString() === new Date(now).toDateString()
-  return `${sameDay ? '' : 'tomorrow '}${clock(e.start)}`.trim()
-}
-
-function defaultClock(t: number): string {
-  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
 // ── Continue (recent pages) ─────────────────────────────────────────────────

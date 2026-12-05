@@ -27,8 +27,6 @@ export function useSidebarActions(): SidebarActions {
       jumpToHeading: (index) => api.invoke('page:outlineJump', { index }),
       controlNowPlaying: (action) => api.invoke('media:control', { action }),
       recentPages: () => api.invoke('history:recent'),
-      nextEvents: () => api.invoke('calendar:next'),
-      enableCalendar: () => api.invoke('settings:set', { patch: { sidebar: { calendar: true } } }).then(() => {}),
       openUrl: (url) => api.invoke('palette:execute', { action: { kind: 'open', url } }),
       openUrlBar: () => api.invoke('command:run', { id: 'urlBar.open' }),
       runCommand: (id) => api.invoke('command:run', { id }),

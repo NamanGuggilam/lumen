@@ -105,7 +105,7 @@ describe('v18 -> v19', () => {
   })
   it('v28 -> v29: passwords, auto picture in picture, ambient Spaces and rail peek take their defaults', () => {
     const s = loadSettings({ version: 28, tabs: { newTabPosition: 'bottom' } })
-    expect(s.version).toBe(36)
+    expect(s.version).toBe(37)
     expect(s.passwords).toEqual({ autofill: true, offerToSave: true })
     expect(s.tabs.autoPictureInPicture).toBe(true)
     expect(s.appearance.ambientSpaces).toBe(true)
