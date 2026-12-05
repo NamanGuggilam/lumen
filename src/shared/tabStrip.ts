@@ -1,5 +1,5 @@
 /**
- * The top tab bar (settings.tabs.layout = 'horizontal'): what it lists, in order. Pure.
+ * The top tab bar (always shown): what it lists, in order. Pure.
  *
  * - Locked tabs first, as icon-only tabs.
  * - Then the Space's top level in its own order: loose tabs (each followed by its subpages), tab groups, and saved

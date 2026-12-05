@@ -1802,9 +1802,9 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     }
   }
 
-  /** Height the top tab bar takes above the page card (0 when tabs are listed in the sidebar). */
+  /** Height the top tab bar takes above the page card. The bar is always there (owner's choice); tabs.layout only decides whether the sidebar lists the tabs as well. */
   get tabBarHeight(): number {
-    return this.core.settings.tabs.layout === 'horizontal' ? TAB_STRIP_PX : 0
+    return TAB_STRIP_PX
   }
 
   /** A tab's element is in HTML fullscreen (video): it fills the window above everything (see wireInput). */

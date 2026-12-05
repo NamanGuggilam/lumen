@@ -1392,6 +1392,16 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-dialog-wrap .sb-pop {
   position: static;
 }
+/* The dialog starts below the sidebar's top bar: leave that out of its height, so its Save row is always on screen
+   (the colour wheel made the Space editor taller than a short window). */
+.sb-dialog-wrap .sb-pop[role='dialog'] {
+  max-height: calc(100vh - var(--sidebar-top) - var(--space-4));
+}
+/* Back / forward, Delete, Cancel and Save do not fit one row in a narrow sidebar: let the row wrap. */
+.sb-pop[role='dialog'] > .sb-pop-foot {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
 
 /* Kept rail: the strip beside the page while the tab column is hidden. */
 .sb-root[data-rail='only'] {

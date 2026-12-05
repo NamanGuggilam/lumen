@@ -1,5 +1,5 @@
 /**
- * The top tab bar (settings.tabs.layout = 'horizontal'), drawn above the page card.
+ * The top tab bar, always drawn above the page card (tabs.layout only decides whether the sidebar lists the tabs too).
  *
  * Locked tabs as icons, then the Space's loose tabs, tab groups and open folders (see shared/tabStrip.ts). A group
  * is a coloured chip followed by its tabs: click the chip to collapse or expand it, right-click it to name, colour,
@@ -233,6 +233,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const entries = useMemo<StripEntry[]>(() => buildStrip(view), [view])
   const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
   const [renaming, setRenaming] = useState<string | null>(null)
+  // The bar is always there; this is whether the sidebar lists the tabs as well.
+  const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const latest = useRef({ view, actions })
@@ -280,9 +282,10 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
     <div className="ts-root" ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
       <button
         type="button"
-        className="ts-btn"
-        title="List tabs in the sidebar instead"
-        aria-label="List tabs in the sidebar instead"
+        className={`ts-btn${listed ? ' on' : ''}`}
+        title={listed ? 'The sidebar lists your tabs too: click to keep only Favorites and folders there' : 'Also list the tabs in the sidebar'}
+        aria-label="Also list the tabs in the sidebar"
+        aria-pressed={listed}
         data-testid="strip-layout"
         onClick={() => void actions.runCommand?.('tabs.toggleLayout')}
       >

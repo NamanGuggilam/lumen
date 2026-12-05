@@ -1,5 +1,13 @@
 # Changelog
 
+## The tab bar is always there; the button only adds tabs to the sidebar (2026-12-04)
+
+- Owner's correction: the bar across the top exists all the time. `tabs.layout` no longer shows or hides it; it decides what the sidebar shows beside it: **Tabs too** ('vertical': the full list, folders expanding in place) or **Favorites and folders** ('horizontal': a folder clicked there opens in the bar). The buttons (sidebar top bar, first button of the tab bar, ⌥⌘B) now read "List tabs in the sidebar too" and show as pressed when they are listed. `tabBarHeight` is always `TAB_STRIP_PX`.
+- **Tabs have a shape**: each tab is a soft rounded piece (faint fill and edge, the card radius), the active one raised on the surface colour, so neighbours are easy to tell apart.
+- View → **Window Style: Classic / Nebula** (⌃⌘B), also in ⌘T.
+- Space editor: its Save row stays on screen in a short window (the colour wheel made it taller) and the footer wraps in a narrow sidebar instead of cutting off Save.
+- Tests updated for the page starting 40px lower (`settings-audit-appearance`, `tabStrip.spec.ts`).
+
 ## Colour wheel for Spaces; Nebula is a colour gradient; History in the rail; rail corners (2026-12-04)
 
 - **Nebula no longer shows the desktop.** The owner tried the see-through version and chose no blur: macOS only offers one strong, fixed blur, so a wallpaper never looked like the reference image. Nebula now colours the window frame and sidebar with the Space's colour as a soft diagonal gradient over the solid background. New setting **Colour strength** (`appearance.colorStrength`, settings v35). Dark mode takes less colour so light text keeps its contrast.

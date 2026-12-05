@@ -164,7 +164,7 @@ async function assertAppearanceEffects(): Promise<void> {
   expect(await main<number>('w => w.pageRadius')).toBe(15)
   const card = await chrome<{ left: number; top: number }>(`(() => { const r = document.querySelector('.page-card').getBoundingClientRect(); return { left: r.left, top: r.top } })()`)
   expect(card.left).toBe(14)
-  expect(await main<{ x: number; y: number }>('w => w.contentRect')).toMatchObject({ x: 15, y: 15 }) // inset + 1px border
+  expect(await main<{ x: number; y: number }>('w => w.contentRect')).toMatchObject({ x: 15, y: 55 }) // inset + 1px border (+ the 40px tab bar above the page)
   // density
   expect(await chrome<string>('document.documentElement.dataset.density')).toBe('compact')
   expect(await css('--row-height')).toBe('28px')

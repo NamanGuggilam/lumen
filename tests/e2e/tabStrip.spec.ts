@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { freshUserData, launchLumen } from './helpers/launch'
 
-test('top tab bar: layout, tabs, groups, folders from the sidebar, and switching back', async () => {
+test('top tab bar: always there; tabs, groups, folders from the sidebar, and the sidebar listing tabs or not', async () => {
   const srv = createServer((q, r) => {
     r.setHeader('content-type', 'text/html')
     r.end(`<title>${(q.url ?? '/').slice(1) || 'Home'}</title>page`)
@@ -40,22 +40,26 @@ test('top tab bar: layout, tabs, groups, folders from the sidebar, and switching
     const [a, b, c, d] = [await mk('A'), await mk('B'), await mk('C'), await mk('D')]
     Object.assign(names, { [home]: 'Home', [a]: 'A', [b]: 'B', [c]: 'C', [d]: 'D' })
 
-    // 1. Vertical (default): no bar; the page card starts at the window inset.
-    expect(await chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(false)
-    const y0 = await ev<number>('w => w.contentRect.y')
+    // 1. The bar is always there, also while the sidebar lists the tabs (the default): the page starts below it.
+    await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(true)
+    const inset = await ev<number>('(w, core) => core.settings.appearance.pageInset')
+    const yBar = await ev<number>('w => w.contentRect.y')
+    expect(yBar).toBe(inset + 1 + 40)
+    expect(await strip()).toEqual(['Home', 'A', 'B', 'C', 'D'])
+    expect(await chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBeGreaterThan(4)
+    expect(await chrome<string | null>(`document.querySelector('[data-testid="strip-layout"]').getAttribute('aria-pressed')`)).toBe('true')
 
-    // 2. Switch with the sidebar's button: the bar appears, the page moves down by its height, and they agree.
+    // 2. The sidebar's button: the sidebar stops listing tabs (Favorites and folders only); the bar and page stay put.
     await chrome(`document.querySelector('[data-testid="top-layout"]').click(); 1`)
     await expect.poll(() => ev<string>('(w, core) => core.settings.tabs.layout')).toBe('horizontal')
-    await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(true)
-    expect(await ev<number>('w => w.contentRect.y')).toBe(y0 + 40)
+    expect(await ev<number>('w => w.contentRect.y')).toBe(yBar)
     await expect.poll(async () => {
       const card = await chrome<{ top: number; left: number; width: number; height: number }>(`(() => { const r = document.querySelector('.page-card').getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) } })()`)
       const c2 = await ev<{ x: number; y: number; width: number; height: number }>('w => w.contentRect')
       // The card's 1px border surrounds the native page view.
       return [card.top + 1, card.left + 1, card.width - 2, card.height - 2].join() === [c2.y, c2.x, c2.width, c2.height].join()
     }).toBe(true)
-    expect(await ev<{ y: number }>('w => w.activeLive().view.getBounds()')).toMatchObject({ y: y0 + 40 })
+    expect(await ev<{ y: number }>('w => w.activeLive().view.getBounds()')).toMatchObject({ y: yBar })
     expect(await strip()).toEqual(['Home', 'A', 'B', 'C', 'D'])
     // The sidebar lists no loose tabs now.
     expect(await chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBe(0)
@@ -98,12 +102,14 @@ test('top tab bar: layout, tabs, groups, folders from the sidebar, and switching
     await invoke('tab:move', { tabId: home, pinned: true, index: 0 })
     await expect.poll(strip).toEqual(['*Home', '[Work]', 'A', 'C', 'B'])
 
-    // 7. The bar's own button (and the command) switch back: no bar, the page back at the top, tabs in the sidebar.
+    // 7. The bar's own button (and the command) make the sidebar list the tabs again; the bar stays.
     await chrome(`document.querySelector('[data-testid="strip-layout"]').click(); 1`)
     await expect.poll(() => ev<string>('(w, core) => core.settings.tabs.layout')).toBe('vertical')
-    await expect.poll(() => chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(false)
-    expect(await ev<number>('w => w.contentRect.y')).toBe(y0)
+    expect(await chrome<boolean>(`!!document.querySelector('[data-testid="tab-strip"]')`)).toBe(true)
+    expect(await ev<number>('w => w.contentRect.y')).toBe(yBar)
     await expect.poll(() => chrome<number>(`document.querySelectorAll('.dock [data-testid="tab-row"]').length`)).toBeGreaterThan(2)
+    // The open folder is expanded in place in the sidebar and still shown as a group in the bar.
+    expect(await strip()).toEqual(['*Home', '[Work]', 'A', 'C', 'B'])
   } finally {
     await app.close()
     srv.close()

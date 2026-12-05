@@ -149,8 +149,9 @@ export const SettingsSchema = z.object({
       /** Where a new tab lands in the list (and in a folder): the end, like SigmaOS (owner's choice). */
       newTabPosition: z.enum(['top', 'bottom']).default('bottom'),
       /**
-       * Where the open tabs are listed. 'vertical': in the sidebar (the classic Lumen list). 'horizontal': in a tab
-       * bar across the top of the page; the sidebar then keeps what persists (Favorites, locked tabs, folders).
+       * The tab bar across the top is always there. This is what the sidebar shows beside it. 'vertical': the tabs
+       * too (the full list, folders expanding in place). 'horizontal': only what persists (Favorites, locked tabs,
+       * folders); a folder clicked there opens its tabs in the bar.
        */
       layout: z.enum(['vertical', 'horizontal']).default('vertical'),
       restoreOnLaunch: z.boolean().default(true),

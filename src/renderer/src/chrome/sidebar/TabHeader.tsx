@@ -69,10 +69,10 @@ export function TopBar() {
       <span className="sb-spacer" />
       <div className="sb-nav no-drag">
         <button
-          className={'icon-btn' + (snapshot.settings.tabs.layout === 'horizontal' ? ' active' : '')}
-          title={`${snapshot.settings.tabs.layout === 'horizontal' ? 'Tabs are across the top: list them here instead' : 'Tabs are listed here: put them across the top'}  ${hint('tabs.toggleLayout')}`}
-          aria-label="Switch tabs between the sidebar and the top bar"
-          aria-pressed={snapshot.settings.tabs.layout === 'horizontal'}
+          className={'icon-btn' + (snapshot.settings.tabs.layout !== 'horizontal' ? ' active' : '')}
+          title={`${snapshot.settings.tabs.layout !== 'horizontal' ? 'Tabs are listed here too: show only Favorites and folders' : 'List the tabs here as well as in the top bar'}  ${hint('tabs.toggleLayout')}`}
+          aria-label="List tabs in the sidebar too"
+          aria-pressed={snapshot.settings.tabs.layout !== 'horizontal'}
           data-testid="top-layout"
           onClick={() => actions.runCommand?.('tabs.toggleLayout')}
         >

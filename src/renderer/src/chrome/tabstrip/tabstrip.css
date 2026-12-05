@@ -40,6 +40,11 @@
   background: var(--hover);
   color: var(--text);
 }
+.ts-btn.on {
+  background: var(--active-row);
+  color: var(--text);
+  box-shadow: var(--shadow-row);
+}
 .ts-btn:focus-visible,
 .ts-tab:focus-visible,
 .ts-chip:focus-visible {
@@ -58,7 +63,10 @@
   max-width: calc(var(--space-16) * 3.5);
   height: calc(var(--tabstrip-height) - var(--space-3));
   padding: 0 var(--space-2);
-  border-radius: var(--radius-row);
+  /* Every tab is its own soft rounded shape (a faint fill and edge), so neighbours read as separate pieces. */
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text-secondary);
   cursor: default;
   outline: none;
@@ -69,13 +77,15 @@
     opacity var(--dur) var(--ease);
 }
 .ts-tab:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text);
 }
 .ts-tab.active {
-  background: var(--active-row);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-row);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline-strong),
+    var(--shadow-row);
 }
 .ts-tab .sb-favicon {
   flex: none;
