@@ -1,5 +1,12 @@
 # Changelog
 
+## Tab selection: copy the links of all selected tabs (2026-12-06)
+
+- Right-click one of several selected tabs (Shift-click or Cmd-click, in the top bar or the sidebar list): "Copy links of these N tabs" puts every selected tab's address on the clipboard, one per line, in the order shown. Subpages and locked tabs in the selection are included. The selection stays.
+- `copyPickedLinks` / `pickedOf` in `src/renderer/src/chrome/tabSelection.ts`, through the existing `clipboard:writeText` channel.
+- Known gap: the selection menu only appears when at least two selected tabs can go into a group, so a selection of one tab plus its subpages still gets the single-tab menu.
+- Tests: both cases in `tabSelect.spec.ts` (the clipboard is put back afterwards).
+
 ## Right panel: the open site stays open when the panel hides (2026-12-05)
 
 Owner: after opening Spotify in the right panel and moving away, coming back showed only the icon rail and needed another click on the icon.

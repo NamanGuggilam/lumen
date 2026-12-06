@@ -51,9 +51,21 @@ test('⌘-click selects a run of tabs; right-click makes a tab group (or a folde
       'New tab group with these 3 tabs',
       'New folder with these 3 tabs',
       'Move to group or folder',
+      'Copy links of these 3 tabs',
       'Close these 3 tabs',
       'Clear selection',
     ])
+    // Copy links: the three addresses, one per line, in bar order. The selection stays. (The clipboard is put back.)
+    const before = await app.evaluate(({ clipboard }) => clipboard.readText())
+    try {
+      await ev('w => { w.testMenu.pick([3]); return 1 }')
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe([page('B'), page('C'), page('D')].join('\n'))
+    } finally {
+      await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), before)
+    }
+    expect(await selected()).toEqual([b, c, d])
+    await ev(`(w, core, a) => { const wc = w.chrome.webContents; wc.sendInputEvent({ type: 'mouseDown', x: a.x, y: a.y, button: 'right', clickCount: 1 }); wc.sendInputEvent({ type: 'mouseUp', x: a.x, y: a.y, button: 'right', clickCount: 1 }); return 1 }`, mid)
+    await expect.poll(() => ev<number>('w => w.testMenu ? w.testMenu.items.length : 0')).toBe(6)
     await ev('w => { w.testMenu.pick([0]); return 1 }')
     await expect.poll(() => ev<{ group: boolean; tabs: string[] }[]>(`(w, core) => core.model.folders.map((f) => ({ group: !!f.group, tabs: core.model.openTabs.filter((t) => t.folderId === f.id).sort((x, y) => x.order - y.order).map((t) => t.id) }))`)).toEqual([{ group: true, tabs: [b, c, d] }])
     await expect.poll(selected).toEqual([])
@@ -111,9 +123,19 @@ test('Shift-click in the sidebar list selects a run of tabs too, shared with the
       'New tab group with these 4 tabs',
       'New folder with these 4 tabs',
       'Move to group or folder',
+      'Copy links of these 4 tabs',
       'Close these 4 tabs',
       'Clear selection',
     ])
+    const before = await app.evaluate(({ clipboard }) => clipboard.readText())
+    try {
+      await ev('w => { w.testMenu.pick([3]); return 1 }')
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe([page('A'), page('B'), page('C'), page('D')].join('\n'))
+    } finally {
+      await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), before)
+    }
+    await click(b, [], 'right')
+    await expect.poll(() => ev<number>('w => w.testMenu ? w.testMenu.items.length : 0')).toBe(6)
     await ev('w => { w.testMenu.pick([0]); return 1 }')
     await expect.poll(() => ev<{ group: boolean; n: number }[]>(`(w, core) => core.model.folders.map((f) => ({ group: !!f.group, n: core.model.openTabs.filter((t) => t.folderId === f.id).length }))`)).toEqual([{ group: true, n: 4 }])
     await expect.poll(rows).toEqual([])

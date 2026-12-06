@@ -5,7 +5,7 @@ import type { Folder, TabView } from '../../../../shared/model'
 import { IconChevron, IconDone, IconFolder, IconFolderSmart, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
-import { clearTabSelection, pickTab, useTabSelection } from '../tabSelection'
+import { clearTabSelection, copyPickedLinks, pickedOf, pickTab, useTabSelection } from '../tabSelection'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
 import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
 import { parseRules } from '../../../../shared/smartFolders'
@@ -54,6 +54,12 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
     const rows = [...(rowRef.current?.closest('[data-dnd-list]') ?? document).querySelectorAll<HTMLElement>('[data-testid="tab-row"]')]
     pickTab(rows.map((r) => r.dataset.dndRow!), snapshot.activeTabId, tab.id)
   }
+  /** Every selected tab of this list, in the order the rows are shown (subpages and locked tabs too). */
+  const rowTabs = () => {
+    const ids = [...(rowRef.current?.closest('[data-dnd-list]') ?? document).querySelectorAll<HTMLElement>('[data-testid="tab-row"]')].map((r) => r.dataset.dndRow!)
+    const byId = new Map(snapshot.tabs.map((t) => [t.id, t]))
+    return pickedOf([...new Set(ids)].flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])))
+  }
   const selectionMenu = (): MenuItem[] => [
     { label: `New tab group with these ${selection.length} tabs`, onSelect: () => (clearTabSelection(), void actions.createFolder({ tabIds: selection, group: true })) },
     { label: `New folder with these ${selection.length} tabs`, onSelect: () => (clearTabSelection(), newFolder(selection)) },
@@ -69,6 +75,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         },
       })),
     },
+    { label: `Copy links of these ${rowTabs().length} tabs`, onSelect: () => copyPickedLinks(rowTabs()) },
     {
       label: `Close these ${selection.length} tabs`,
       danger: true,

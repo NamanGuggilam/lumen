@@ -16,7 +16,7 @@ import { IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, Ic
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
-import { clearTabSelection, pickTab, useTabSelection } from '../tabSelection'
+import { clearTabSelection, copyPickedLinks, pickTab, useTabSelection } from '../tabSelection'
 import { useMotionProps, useStripMotion, type Motion } from './motion'
 import './tabstrip.css'
 
@@ -201,6 +201,8 @@ function Tab({
   inSplit,
   selected,
   selection,
+  copyCount,
+  onCopyLinks,
   onSelect,
   onClearSelection,
   onPointerDown,
@@ -212,6 +214,9 @@ function Tab({
   selected: boolean
   /** The selected tabs that can be grouped (empty unless this tab is one of several selected). */
   selection: string[]
+  /** How many tabs are selected in all (subpages and locked tabs included), and copying their links. */
+  copyCount: number
+  onCopyLinks(): void
   /** ⌘-click or Shift-click: select from the last selected tab to this one. */
   onSelect(): void
   onClearSelection(): void
@@ -255,6 +260,7 @@ function Tab({
         },
       })),
     },
+    { label: `Copy links of these ${copyCount} tabs`, run: onCopyLinks },
     {
       label: `Close these ${selection.length} tabs`,
       run: () => {
@@ -456,6 +462,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       id,
     )
   const selection = useMemo(() => groupable(entries, picked.ids), [entries, picked.ids])
+  // Every selected tab in bar order (subpages and locked tabs too): what "Copy links" copies.
+  const pickedTabs = useMemo(() => entries.flatMap((e) => (e.kind === 'tab' && picked.ids.has(e.tab.id) ? [e.tab] : [])), [entries, picked.ids])
   // Esc, or switching Space, drops the selection; tabs that closed leave it.
   useEffect(() => {
     if (!picked.ids.size) return
@@ -594,6 +602,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
               inSplit={!!snapshot.split?.tabIds.includes(e.tab.id)}
               selected={picked.ids.has(e.tab.id)}
               selection={picked.ids.has(e.tab.id) ? selection : []}
+              copyCount={pickedTabs.length}
+              onCopyLinks={() => copyPickedLinks(pickedTabs)}
               onSelect={() => pick(e.tab.id)}
               onClearSelection={clearPicked}
               drop={drag?.at?.targetId === e.tab.id ? drag.at.edge : null}

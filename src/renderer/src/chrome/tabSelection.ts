@@ -34,3 +34,18 @@ export function useTabSelection(): TabSelection {
     () => state,
   )
 }
+
+/** Of `tabs` (in the order they are shown), the selected ones. */
+export function pickedOf<T extends { id: string }>(tabs: readonly T[]): T[] {
+  return tabs.filter((t) => state.ids.has(t.id))
+}
+
+/** Copy the links of the selected tabs, one per line, in the order they are shown. */
+export function copyPickedLinks(tabs: readonly { id: string; url: string }[]): void {
+  const text = pickedOf(tabs)
+    .map((t) => t.url)
+    .join('\n')
+  if (!text) return
+  const api = (window as { browserAPI?: { invoke(channel: 'clipboard:writeText', payload: { text: string }): Promise<void> } }).browserAPI
+  void api?.invoke('clipboard:writeText', { text })?.catch(() => {})
+}
