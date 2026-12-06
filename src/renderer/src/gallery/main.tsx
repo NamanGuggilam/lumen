@@ -155,6 +155,11 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
             snapshot={{
               ...snapshot,
               folders: snapshot.folders.map((f, i) => (i === 0 ? { ...f, group: true, color: SPACE_PALETTE[2], name: 'Research' } : { ...f, collapsed: false, color: SPACE_PALETTE[1] })),
+              favorites: [
+                { id: 'gp1', profileId: 'p', url: 'https://mail.example.com/', title: 'Mail', order: 0, tabId: 'gp1t', away: false, audible: false, loading: false, badge: 3 },
+                { id: 'gp2', profileId: 'p', url: 'https://music.example.com/', title: 'Music', order: 1, tabId: 'gp2t', away: false, audible: true, loading: false },
+                { id: 'gp3', profileId: 'p', url: 'https://calendar.example.com/', title: 'Calendar', order: 2, tabId: null, away: false, audible: false, loading: false },
+              ],
             }}
             actions={actions}
           />

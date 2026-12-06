@@ -1,5 +1,15 @@
 # Changelog
 
+## Tab bar: pinned sites are in the bar (2026-12-05)
+
+Owner uses the pinned sites (Favorites) all the time and wanted them where the eye already is.
+
+- Each pinned site is an icon at the start of the top bar (`Pin` in `TabStrip.tsx`, `data-testid="strip-pin"`), before a thin divider and the tabs. They sit outside the scrolling row, so they stay in view however many tabs there are; with very many pins they take at most 45% of the bar and scroll among themselves.
+- Click opens the site (or goes to its tab); the one you are on is the active tab, joined to the page like any other. A site with no tab yet is a little dimmer. Unread count as a badge, a dot while it plays.
+- Right-click: Back to its home page, Open in split view, Unpin. Reordering and adding still happen in the sidebar grid.
+- The sidebar grid is unchanged. Private Spaces have no pinned sites, so nothing shows there.
+- Test: `tests/e2e/stripPins.spec.ts`. Gallery: the top tab bar entry shows three pins.
+
 ## Look and feel: tabs that move, the active tab joined to the page, Space switch as a colour wash (2026-12-05)
 
 Owner picked these three from a list of look-and-feel ideas.

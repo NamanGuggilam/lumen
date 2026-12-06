@@ -203,6 +203,70 @@
   padding: 0;
   justify-content: center;
 }
+/* Pinned sites (Favorites): icons at the start of the bar, outside the scrolling row so they are always in view.
+   With very many they take at most part of the bar and scroll among themselves. */
+.ts-pins {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 45%;
+  align-self: stretch;
+  margin-bottom: -1px;
+  /* Room for the active one's outward curves, as in the tabs' row. */
+  padding: 0 calc(var(--radius-card) - var(--space-1)) 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ts-sep {
+  flex: none;
+  width: 1px;
+  height: var(--space-4);
+  background: var(--hairline-strong);
+}
+/* Asleep (no tab open yet): a little quieter. */
+.ts-tab.pin .sb-favicon {
+  opacity: 0.7;
+  transition: opacity var(--dur) var(--ease);
+}
+.ts-tab.pin:hover .sb-favicon,
+.ts-tab.pin.awake .sb-favicon,
+.ts-tab.pin.active .sb-favicon {
+  opacity: 1;
+}
+.ts-pin-badge {
+  position: absolute;
+  top: calc(var(--space-1) * -1);
+  right: calc(var(--space-1) * -1);
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-1);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent-text);
+  color: var(--on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  pointer-events: none;
+}
+.ts-root.join .ts-tab.pin.active .ts-pin-badge {
+  top: var(--space-0);
+  right: var(--space-0);
+}
+/* Playing: a dot at the foot. */
+.ts-pin-audio {
+  position: absolute;
+  bottom: var(--space-1);
+  left: 50%;
+  translate: -50% 0;
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--accent-text);
+}
 /* Subpages (tabs opened from a link in the tab before them): the same rounded tab as any other, starting with a
    hook arrow, and tied to the tab before it by a short line across the gap. */
 .ts-tab.child::before {

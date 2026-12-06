@@ -1,11 +1,13 @@
 /**
  * The top tab bar, always drawn above the page card (tabs.layout only decides whether the sidebar lists the tabs too).
  *
- * Locked tabs as icons, then the Space's loose tabs, tab groups and open folders (see shared/tabStrip.ts). A group
+ * Pinned sites (Favorites) as icons at the start, always in view (they do not scroll away with the tabs). Then
+ * locked tabs as icons, then the Space's loose tabs, tab groups and open folders (see shared/tabStrip.ts). A group
  * is a coloured chip followed by its tabs: click the chip to collapse or expand it, right-click it to name, colour,
  * ungroup, close or save it as a folder. Tabs drag to reorder and into or out of a group.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../../../shared/favorites'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
 import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
@@ -362,6 +364,51 @@ function Tab({
   )
 }
 
+/** A pinned site (a Favorite) in the bar: its icon. Click goes to its tab, or opens it. */
+function Pin({ fav, active, actions }: { fav: FavoriteView; active: boolean; actions: Actions }) {
+  const label = favoriteLabel(fav)
+  const open = () => void actions.openFavorite(fav.id)
+  const menu = (): MenuNode[] => [
+    { label: `Back to ${homeDomain(fav.url)}`, disabled: !fav.away, run: () => void actions.resetFavorite(fav.id) },
+    { label: 'Open in split view', run: () => void actions.splitFavorite(fav.id) },
+    { label: 'Unpin', run: () => void actions.removeFavorite(fav.id) },
+  ]
+  return (
+    <div
+      role="tab"
+      tabIndex={0}
+      aria-selected={active}
+      aria-label={label}
+      title={label}
+      data-testid="strip-pin"
+      data-fav-id={fav.id}
+      data-awake={fav.tabId ? 'true' : undefined}
+      className={['ts-tab', 'locked', 'pin', active && 'active', fav.tabId && 'awake', fav.loading && 'loading'].filter(Boolean).join(' ')}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          open()
+        }
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        popup(actions, menu())
+      }}
+    >
+      <span className="ts-flare l" aria-hidden />
+      <span className="ts-flare r" aria-hidden />
+      <Favicon url={faviconFor(fav)} />
+      {!!fav.badge && (
+        <span className="ts-pin-badge" data-testid="strip-pin-badge" aria-hidden>
+          {badgeText(fav.badge)}
+        </span>
+      )}
+      {(fav.media ? fav.media.playing : fav.audible) && <span className="ts-pin-audio" aria-hidden />}
+    </div>
+  )
+}
+
 const entryKey = (e: StripEntry): string => (e.kind === 'tab' ? e.tab.id : e.kind === 'chip' ? `c:${e.folder.id}` : `f:${e.parent.id}`)
 
 export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; actions: Actions }) {
@@ -369,6 +416,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const entries = useMemo<StripEntry[]>(() => buildStrip(view), [view])
   const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
   const [renaming, setRenaming] = useState<string | null>(null)
+  const pins = snapshot.favorites ?? []
   // The bar is always there; this is whether the sidebar lists the tabs as well.
   const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
@@ -456,6 +504,16 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       >
         <IconPanelLeft />
       </button>
+      {pins.length > 0 && (
+        <>
+          <div className="ts-pins" role="group" aria-label="Pinned" data-testid="strip-pins">
+            {pins.map((f) => (
+              <Pin key={f.id} fav={f} active={!!f.tabId && f.tabId === snapshot.activeTabId} actions={actions} />
+            ))}
+          </div>
+          <span className="ts-sep" aria-hidden />
+        </>
+      )}
       <div
         // Keyed by Space: a switch draws a fresh list, which slides in (the colour behind it washes over in step).
         key={snapshot.activeSpaceId ?? ''}
