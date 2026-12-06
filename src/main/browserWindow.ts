@@ -1940,7 +1940,6 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   panelFrame: Rect | null = null
   private lastPanelSize: PanelSize = 'mini'
   private lastPanelOpen = false
-  private panelJustHid = false
   private panelHeld = false
   private panelDismissed = false
 
@@ -2050,24 +2049,16 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
             clearInterval(this.panelHideTimer)
             this.panelHideTimer = null
             this.panelShown = false
-            this.panelJustHid = true
             this.layoutPanel()
           }
         }
         this.panelHideTimer = setInterval(step, 16)
         step()
       } else if (!this.panelHideTimer) {
-        const justHid = this.panelShown || this.panelJustHid
-        this.panelJustHid = false
         this.panelShown = false
         this.panelDismissed = false // next reveal opens at the remembered size again
-        // It just hid: the next hover shows the icon rail alone again (what plays keeps playing; its controls are in
-        // the rail). A site picked while hidden (a shortcut, a command) stays picked and opens with the reveal.
-        if (justHid && this.panels.isOpen) {
-          this.panels.close(true)
-          this.lastPanelOpen = false
-          return this.layoutPanelInner()
-        }
+        // It just hid: the site that was open stays open (owner, 2026-12-05), so the next hover shows it again
+        // without another click on its icon. Clicking its icon in the rail is what closes it to the rail alone.
         if (this.panelPrimed && slide) this.panels.layout({ frame: off, web: webRectFor(off), visible: true }) // warm, off-screen
         else this.panels.layout({ frame, web: webRectFor(frame), visible: false })
       }

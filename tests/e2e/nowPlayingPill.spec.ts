@@ -52,10 +52,14 @@ test('the rail shows what is playing, with previous / play-pause / next that act
   await expect.poll(() => ev<boolean>('w => w.panelShown'), { timeout: 5000 }).toBe(false) // the slide-out finished
   expect(await pageJs(`String(!document.getElementById('a').paused)`)).toBe('true')
   expect(await ev<boolean>('w => !!w.panels.pillView?.view.getVisible()')).toBe(false) // no floating pill any more
-  // Hover again: the rail alone (no site open), still with the controls.
+  // Hover again: the site that was open is open again, without a click on its icon.
   await ev(`w => { w.testCursor = { x: ${W - 2}, y: 300 }; w.edges.tick() }`)
   await expect.poll(() => ev<boolean>('w => w.edges.view(w.panelSide).visible'), { timeout: 5000 }).toBe(true)
-  await expect.poll(() => ev<boolean>('w => w.panels.isOpen')).toBe(false)
+  await expect.poll(() => ev<boolean>('w => w.panels.isOpen')).toBe(true)
+  await expect.poll(async () => (await ev<{ width: number }>('w => w.panels.frame.view.getBounds()')).width, { timeout: 5000 }).toBeGreaterThan(52)
+  expect(await ev<boolean>('w => !!w.panels.views.get(w.panels.activeId)?.view.getVisible()')).toBe(true)
+  // Close it to the rail alone (what a click on its icon does): the controls are still there.
+  await ev('w => { w.panels.close(); return 1 }')
   await expect.poll(async () => (await ev<{ width: number }>('w => w.panels.frame.view.getBounds()')).width, { timeout: 5000 }).toBe(52)
   await expect.poll(() => railJs(labels), { timeout: 10_000 }).toBe(JSON.stringify(['Show Test music', 'Previous track', 'Pause', 'Next track']))
   // Previous restarts the track (no site buttons for a plain page).

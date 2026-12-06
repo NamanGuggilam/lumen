@@ -1,5 +1,13 @@
 # Changelog
 
+## Right panel: the open site stays open when the panel hides (2026-12-05)
+
+Owner: after opening Spotify in the right panel and moving away, coming back showed only the icon rail and needed another click on the icon.
+
+- When the floating panel hides, the site that was open is no longer closed to the rail (`layoutPanelInner` in `browserWindow.ts`; the `panelJustHid` flag is gone). The next hover on the edge shows that site again at its size.
+- To get the rail alone, click the open site's icon (unchanged).
+- `nowPlayingPill.spec.ts` updated: after hide and reveal the site is open and visible; closing it leaves the rail with its controls.
+
 ## Tab bar: pinned sites are in the bar (2026-12-05)
 
 Owner uses the pinned sites (Favorites) all the time and wanted them where the eye already is.
