@@ -1,7 +1,8 @@
 /**
  * The top tab bar, always drawn above the page card (tabs.layout only decides whether the sidebar lists the tabs too).
  *
- * Pinned sites (Favorites) as icons at the start, always in view (they do not scroll away with the tabs). Then
+ * Pinned sites (Favorites) at the start, as a group behind an arrow: click the arrow to show their icons, click it
+ * again to fold them away (a pinned site you opened stays open, and stays in the bar while you are on it). Then
  * locked tabs as icons, then the Space's loose tabs, tab groups and open folders (see shared/tabStrip.ts). A group
  * is a coloured chip followed by its tabs: click the chip to collapse or expand it, right-click it to name, colour,
  * ungroup, close or save it as a folder. Tabs drag to reorder and into or out of a group.
@@ -11,7 +12,7 @@ import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../.
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
 import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
-import { IconClose as IconX, IconFolder, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
+import { IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
@@ -22,6 +23,7 @@ import './tabstrip.css'
 /** Names for the group colours (SPACE_PALETTE order), for the colour submenu. */
 const COLOR_NAMES = ['Sage', 'Clay', 'Slate', 'Sand', 'Rose', 'Plum', 'Teal', 'Olive', 'Stone', 'Amber', 'Indigo', 'Moss']
 const DRAG_START_PX = 5
+const PINS_OPEN_KEY = 'lumen.strip.pinsOpen'
 
 interface MenuNode {
   label: string
@@ -365,7 +367,9 @@ function Tab({
 }
 
 /** A pinned site (a Favorite) in the bar: its icon. Click goes to its tab, or opens it. */
-function Pin({ fav, active, actions }: { fav: FavoriteView; active: boolean; actions: Actions }) {
+function Pin({ fav, active, actions, enter }: { fav: FavoriteView; active: boolean; actions: Actions; enter: boolean }) {
+  // Decided once, when it is first drawn: it grows in when the arrow was just opened.
+  const [grow] = useState(enter)
   const label = favoriteLabel(fav)
   const open = () => void actions.openFavorite(fav.id)
   const menu = (): MenuNode[] => [
@@ -383,7 +387,7 @@ function Pin({ fav, active, actions }: { fav: FavoriteView; active: boolean; act
       data-testid="strip-pin"
       data-fav-id={fav.id}
       data-awake={fav.tabId ? 'true' : undefined}
-      className={['ts-tab', 'locked', 'pin', active && 'active', fav.tabId && 'awake', fav.loading && 'loading'].filter(Boolean).join(' ')}
+      className={['ts-tab', 'locked', 'pin', active && 'active', fav.tabId && 'awake', fav.loading && 'loading', grow && 'enter'].filter(Boolean).join(' ')}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -417,6 +421,27 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
   const [renaming, setRenaming] = useState<string | null>(null)
   const pins = snapshot.favorites ?? []
+  // Pinned sites are a group behind an arrow. Folded away, only the one you are on is drawn (it is the active tab).
+  const [pinsOpen, setPinsOpen] = useState(() => {
+    try {
+      return localStorage.getItem(PINS_OPEN_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const pinsToggled = useRef(false) // the arrow was clicked: pins drawn from now on grow in
+  const togglePins = () => {
+    pinsToggled.current = true
+    setPinsOpen((on) => {
+      try {
+        localStorage.setItem(PINS_OPEN_KEY, on ? '0' : '1')
+      } catch {
+        /* not remembered */
+      }
+      return !on
+    })
+  }
+  const shownPins = pinsOpen ? pins : pins.filter((f) => !!f.tabId && f.tabId === snapshot.activeTabId)
   // The bar is always there; this is whether the sidebar lists the tabs as well.
   const listed = snapshot.settings.tabs.layout !== 'horizontal'
   const [drag, setDrag] = useState<{ id: string; at: DropAt | null } | null>(null)
@@ -506,11 +531,31 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       </button>
       {pins.length > 0 && (
         <>
-          <div className="ts-pins" role="group" aria-label="Pinned" data-testid="strip-pins">
-            {pins.map((f) => (
-              <Pin key={f.id} fav={f} active={!!f.tabId && f.tabId === snapshot.activeTabId} actions={actions} />
-            ))}
-          </div>
+          <button
+            type="button"
+            className={`ts-chip ts-pins-chip${pinsOpen ? ' open' : ''}`}
+            title={pinsOpen ? 'Hide pinned sites' : 'Show pinned sites'}
+            aria-label="Pinned sites"
+            aria-expanded={pinsOpen}
+            data-testid="strip-pins-toggle"
+            data-open={pinsOpen ? 'true' : 'false'}
+            onClick={togglePins}
+          >
+            <span className="ts-chip-icon">
+              <IconPin />
+            </span>
+            <span className="ts-chip-count">{pins.length}</span>
+            <span className="ts-pins-arrow" aria-hidden>
+              <IconChevron />
+            </span>
+          </button>
+          {shownPins.length > 0 && (
+            <div className="ts-pins" role="group" aria-label="Pinned" data-testid="strip-pins">
+              {shownPins.map((f) => (
+                <Pin key={f.id} fav={f} active={!!f.tabId && f.tabId === snapshot.activeTabId} actions={actions} enter={pinsToggled.current} />
+              ))}
+            </div>
+          )}
           <span className="ts-sep" aria-hidden />
         </>
       )}

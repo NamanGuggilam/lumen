@@ -203,8 +203,28 @@
   padding: 0;
   justify-content: center;
 }
-/* Pinned sites (Favorites): icons at the start of the bar, outside the scrolling row so they are always in view.
+/* Pinned sites (Favorites): a group at the start of the bar, outside the scrolling row. Its chip (pin, count, an
+   arrow) shows or hides the icons; the arrow points right while they are folded away and left while they show.
    With very many they take at most part of the bar and scroll among themselves. */
+.ts-pins-chip {
+  --chip: var(--text-tertiary);
+  border: 0;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+}
+.ts-pins-arrow {
+  flex: none;
+  display: grid;
+  color: var(--text-secondary);
+}
+.ts-pins-arrow svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+.ts-pins-chip.open .ts-pins-arrow {
+  scale: -1 1;
+}
 .ts-pins {
   flex: 0 1 auto;
   display: flex;

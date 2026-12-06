@@ -4,7 +4,9 @@
 
 Owner uses the pinned sites (Favorites) all the time and wanted them where the eye already is.
 
-- Each pinned site is an icon at the start of the top bar (`Pin` in `TabStrip.tsx`, `data-testid="strip-pin"`), before a thin divider and the tabs. They sit outside the scrolling row, so they stay in view however many tabs there are; with very many pins they take at most 45% of the bar and scroll among themselves.
+- The pinned sites are a group at the start of the top bar: a chip with a pin, their count and an arrow (`strip-pins-toggle`). The arrow points right while they are folded away (the default) and left while they show. Click it to show each site's icon (`Pin` in `TabStrip.tsx`, `strip-pin`); click it again to fold them away. Open or folded is remembered (`localStorage`, `lumen.strip.pinsOpen`).
+- Folding the group away closes nothing: a pinned site you opened stays open, and while you are on it its icon stays in the bar as the active tab.
+- The group sits outside the scrolling row, so it stays in view however many tabs there are; with very many pins the icons take at most 45% of the bar and scroll among themselves.
 - Click opens the site (or goes to its tab); the one you are on is the active tab, joined to the page like any other. A site with no tab yet is a little dimmer. Unread count as a badge, a dot while it plays.
 - Right-click: Back to its home page, Open in split view, Unpin. Reordering and adding still happen in the sidebar grid.
 - The sidebar grid is unchanged. Private Spaces have no pinned sites, so nothing shows there.
