@@ -2,7 +2,7 @@
 
 ## Live clippings (2026-12-11)
 
-- **View, Pin Part of This Page…** (Alt+Shift+Cmd+C, also in the command bar): the piece of the page under the pointer is outlined; a click pins it (the page never sees the click), Esc cancels. It appears at the end of the tab bar as the site's icon and the piece's current text ("91%", "4 : 1").
+- **View, Pin Part of This Page…** (Ctrl+Cmd+C, also in the command bar): the piece of the page under the pointer is outlined; a click pins it (the page never sees the click), Esc cancels. It appears at the end of the tab bar as the site's icon and the piece's current text ("91%", "4 : 1").
 - **Kept up to date:** while a tab is on that page, the piece is read from it every minute. Otherwise the page is loaded out of sight every `clippings.refreshMinutes` (15) in the Space it was pinned in, so sign-ins apply; that view is never shown, is muted, cannot open windows and is destroyed after the read (`src/main/clippings/backgroundRead.ts`). If the piece is no longer found, the old text stays, dimmed.
 - Click a clipping to go to its page; right-click: Open its page, Refresh now, Remove. Up to 12. Not for Incognito pages.
 - Code: `src/shared/clippings.ts` (pure helpers and the picker / read scripts, isolated world 1009), stored in kv (`clippings`), `clipFromPage` / `refreshClippings` in `browserWindow.ts`, IPC `clip:*`, snapshot `clippings`. Settings v42.
@@ -23,7 +23,7 @@
 
 - On a research paper's web page, pointing at a citation, an equation number, a figure or table reference or a footnote mark shows what it points to in a small card next to the pointer (the reference text, the equation itself), so you keep your place. The card stays while the pointer is on it (links inside it work) and goes on scroll, Esc or when the pointer leaves.
 - A page counts as a paper when it has the scholarly meta tags publishers use (`citation_title`, `citation_doi`), is LaTeXML output (arXiv's web versions, ar5iv) or is on arxiv.org. Section links and links to other pages show nothing.
-- **View, Open Paper as a Web Page (arXiv)** (Alt+Shift+Cmd+P, also in the command bar): from an arXiv abstract or PDF, goes to `arxiv.org/html/<id>`, where paper mode works.
+- **View, Open Paper as a Web Page (arXiv)** (Ctrl+Cmd+P, also in the command bar): from an arXiv abstract or PDF, goes to `arxiv.org/html/<id>`, where paper mode works.
 - How: `paperModeScript()` in `src/shared/paperMode.ts`, run in isolated world 1008 when a tab finishes loading (`browserWindow.ts`). It exposes nothing to the page and sends nothing anywhere. Settings v40: `tabs.paperMode` (on).
 - Limits: it does not work inside the PDF viewer (use the web version); "where was this symbol defined" is not built; tested on a local LaTeXML-shaped page, not on live publisher sites; arXiv has no web version for some older papers.
 - Tests: `paperMode.test.ts`, `paperMode.spec.ts`.

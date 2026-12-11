@@ -49,9 +49,9 @@ export const COMMANDS = {
   /** Chrome uses Cmd+Shift+J; Alt+CmdOrCtrl+L is already Lock / Unlock Tab. */
   'downloads.open': { label: 'Downloads', menu: 'View', accelerator: 'Shift+CmdOrCtrl+J' },
   /** Live clippings: point at a piece of the page to pin it to the tab bar. */
-  'page.clip': { label: 'Pin Part of This Page…', menu: 'View', accelerator: 'Alt+Shift+CmdOrCtrl+C' },
+  'page.clip': { label: 'Pin Part of This Page…', menu: 'View', accelerator: 'Ctrl+CmdOrCtrl+C' },
   /** arXiv abstract or PDF: open the paper's web version, where paper mode works. */
-  'page.paperWeb': { label: 'Open Paper as a Web Page (arXiv)', menu: 'View', accelerator: 'Alt+Shift+CmdOrCtrl+P' },
+  'page.paperWeb': { label: 'Open Paper as a Web Page (arXiv)', menu: 'View', accelerator: 'Ctrl+CmdOrCtrl+P' },
   /** The map of which page led to which (lumen://trail). */
   'trail.open': { label: 'Trail', menu: 'View', accelerator: 'Shift+CmdOrCtrl+Y' },
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
