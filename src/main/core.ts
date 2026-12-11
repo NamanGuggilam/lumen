@@ -1,3 +1,4 @@
+import { CLIPPINGS_KEY, MAX_CLIPPINGS, sanitizeClippings, type Clipping } from '../shared/clippings'
 import { CalendarSpaces } from './calendar/calendarSpaces'
 import { sanitizeTrailSaved, TRAIL_SAVED_KEY, trailDayOf, trailDayRange, trailOrigin, type TrailDay, type TrailStep } from '../shared/trail'
 import { sanitizeScenes, SCENES_KEY, type Scene } from '../shared/scenes'
@@ -502,6 +503,19 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Live clippings (pieces of pages pinned to the tab bar) ─────────────────
+  private _clippings: Clipping[] | null = null
+  get clippings(): Clipping[] {
+    this._clippings ??= sanitizeClippings(this.db.kv.getRaw(CLIPPINGS_KEY))
+    return this._clippings
+  }
+  setClippings(next: Clipping[]): void {
+    if (next === this._clippings) return
+    this._clippings = next.slice(0, MAX_CLIPPINGS)
+    this.db.kv.setRaw(CLIPPINGS_KEY, this._clippings)
+    this.emit()
+  }
+
   // ── Calendar Spaces ────────────────────────────────────────────────────────
   readonly calendar = new CalendarSpaces({
     helperPath: () => this.opts.calendarHelperPath ?? '',

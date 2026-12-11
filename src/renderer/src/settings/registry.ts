@@ -240,6 +240,9 @@ slider('edges.closeMs', 'sidebars', { label: 'Close animation', description: 'Ho
 slider('edges.hotZonePx', 'sidebars', { label: 'Edge hot zone', description: 'Minimum width of the trigger strip at each window edge. The whole gutter beside the page always counts.', keywords: ['trigger', 'edge', 'sensitivity'] }, { step: 1, format: px })
 toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Slightly brighten the window edge where a hidden sidebar lives.', keywords: ['sliver', 'indicator', 'glow'] })
 
+// ── Live clippings ──────────────────────────────────────────────────────────
+slider('clippings.refreshMinutes', 'general', { label: 'Refresh live clippings every', description: 'A clipping is a piece of a page pinned to the tab bar (View, Pin Part of This Page). Its page is loaded out of sight this often; a page you have open is read every minute.', keywords: ['clipping', 'clip', 'live', 'tile', 'pin', 'widget', 'refresh'] }, { step: 5, format: (v) => `${Math.round(v)} min` })
+
 // ── Calendar Spaces ─────────────────────────────────────────────────────────
 toggle('calendar.spaces', 'general', { label: 'Calendar Spaces', description: 'When an event on your calendar starts and a Space has its name (the event "AP Physics" and the Space "Physics", or the calendar "School" and the Space "School"), Lumen offers to switch to it. Reads the calendars on this Mac; macOS asks for access the first time. Nothing leaves your Mac.', keywords: ['calendar', 'event', 'schedule', 'class', 'meeting', 'space', 'switch', 'google calendar'] })
 toggle('calendar.showNext', 'general', { label: 'Show what is next in the tab bar', description: 'The event under way or coming up, at the end of the bar.', keywords: ['calendar', 'up next', 'event'], visibleIf: (s) => s.calendar.spaces })

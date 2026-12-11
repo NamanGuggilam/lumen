@@ -225,6 +225,10 @@ export interface InvokeMap {
   'theme:reset': [void, void]
   'data:clear': [{ history: boolean; cookies: boolean; cache: boolean; archive: boolean; range: 'hour' | 'day' | 'week' | 'all' }, void]
   'downloads:chooseDirectory': [void, string | null]
+  // ── Live clippings (tab bar) ──
+  'clip:open': [{ id: string }, void]
+  'clip:refresh': [{ id: string }, void]
+  'clip:remove': [{ id: string }, void]
   // ── Trail (lumen://trail) ──
   'trail:days': [void, TrailDay[]]
   'trail:day': [{ day: string }, TrailStep[]]
@@ -449,6 +453,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'theme:reset',
   'data:clear',
   'downloads:chooseDirectory',
+  'clip:open',
+  'clip:refresh',
+  'clip:remove',
   'trail:days',
   'trail:day',
   'trail:open',

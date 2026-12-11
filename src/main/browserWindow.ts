@@ -1,3 +1,5 @@
+import { applyClipRead, clipIsStale, clipPickerScript, clipReadScript, clipText, MAX_CLIP_SELECTOR, MAX_CLIPPINGS, sameClipPage, type Clipping } from '../shared/clippings'
+import { readClipInBackground } from './clippings/backgroundRead'
 import { arxivHtmlUrl, paperModeScript } from '../shared/paperMode'
 import { randomUUID } from 'node:crypto'
 import { addScene, makeScene } from '../shared/scenes'
@@ -30,6 +32,10 @@ const PAGE_SEARCH_WORLD = 1006
 const PAGE_OUTLINE_WORLD = 1007
 /** Paper mode (shared/paperMode.ts): hover cards for citations and equation numbers. */
 const PAPER_WORLD = 1008
+/** Live clippings (shared/clippings.ts): the picker and the reads. */
+const CLIP_WORLD = 1009
+/** Open tabs are read for their clippings this often. */
+const CLIP_TICK_MS = 60_000
 /** History rows scanned for the sidebar's "Continue" list (most are filtered out as open or repeated). */
 const RECENT_SCAN = 40
 /** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
@@ -693,6 +699,7 @@ export class BrowserWindowController {
     })
     const winId = this.win.id
     this.win.on('closed', () => {
+      if (this.clipTimer) clearInterval(this.clipTimer)
       unregisterPopupWindow(winId)
       for (const p of this.extPrompts) this.denyExtensionPrompt(p.requestId)
       this.extPrompts = []
@@ -715,6 +722,7 @@ export class BrowserWindowController {
       this.focusPage()
     })
     if (process.env.LUMEN_DEVTOOLS) this.chrome.webContents.openDevTools({ mode: 'detach' })
+    this.startClippings()
   }
 
   private get core(): AppCore {
@@ -2177,6 +2185,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       folders: [...m.folders],
       favorites: this.favoriteViews(),
       upNext: this.core.calendar.upNext,
+      clippings: this.core.clippings,
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
@@ -2433,6 +2442,81 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     const tab = m.getTab(step.tabId)
     if (tab && tab.url === step.url && tab.snoozedUntil === undefined) return void m.activateTab(tab.id)
     m.createTab({ url: step.url })
+  }
+
+  // ── Live clippings ────────────────────────────────────────────────────────
+  private clipTimer: ReturnType<typeof setInterval> | null = null
+  private clipBusy = false
+  /** When each clipping's page was last loaded out of sight (so a page that fails is not retried every minute). */
+  private readonly clipTried = new Map<string, number>()
+
+  /** View, Pin Part of This Page: point at a piece of the page; a click pins it to the tab bar. */
+  async clipFromPage(): Promise<void> {
+    const toast = (text: string) => this.core.pushToast({ id: `clip-${Date.now()}`, kind: 'info', text, archivedIds: [] })
+    const lt = this.activeLive()
+    const tab = lt && this.core.model.getTab(lt.id)
+    if (!lt || !tab || !/^https?:/i.test(tab.url)) return toast('Open a web page first, then pin a part of it')
+    if (this.core.isPrivateTab(tab.id)) return toast('Parts of Incognito pages are not pinned')
+    if (this.core.clippings.length >= MAX_CLIPPINGS) return toast(`The tab bar holds up to ${MAX_CLIPPINGS} clippings. Remove one first.`)
+    lt.wc.focus()
+    const picked: unknown = await lt.wc.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [{ code: clipPickerScript() }]).catch(() => null)
+    const p = picked as { selector?: unknown; text?: unknown } | null
+    if (!p || typeof p.selector !== 'string' || !p.selector || p.selector.length > MAX_CLIP_SELECTOR || !clipText(p.text)) return
+    const now = this.core.model.getTab(tab.id) ?? tab // the address may have changed while picking
+    const clip: Clipping = { id: randomUUID(), url: now.url, title: now.customTitle ?? now.title, spaceId: now.spaceId, selector: p.selector, text: clipText(p.text), updatedAt: Date.now() }
+    this.core.setClippings([...this.core.clippings, clip])
+    toast(`Pinned to the tab bar: ${clip.text}`)
+    this.startClippings()
+  }
+
+  /** Click on a clipping: go to a tab on its page, or open the page. */
+  openClipping(id: string): void {
+    const clip = this.core.clippings.find((c) => c.id === id)
+    if (!clip) return
+    const m = this.core.model
+    const tab = m.openTabs.find((t) => sameClipPage(t.url, clip.url) && t.snoozedUntil === undefined)
+    if (tab) return void m.activateTab(tab.id)
+    m.createTab({ url: clip.url })
+  }
+
+  startClippings(): void {
+    if (this.clipTimer || !this.core.clippings.length) return
+    this.clipTimer = setInterval(() => void this.refreshClippings(), CLIP_TICK_MS)
+    this.clipTimer.unref?.()
+  }
+
+  /**
+   * Read every clipping again (or just `only`, right now): from an open tab on its page when there is one, else by
+   * loading the page out of sight when it is older than settings.clippings.refreshMinutes. One at a time.
+   */
+  async refreshClippings(only?: string): Promise<void> {
+    if (this.clipBusy) return
+    this.clipBusy = true
+    try {
+      for (const clip of this.core.clippings) {
+        if (only && clip.id !== only) continue
+        const now = Date.now()
+        const open = this.core.model.openTabs.find((t) => sameClipPage(t.url, clip.url) && !!this.views.get(t.id) && !this.runtime.get(t.id)?.loading)
+        let text: string | null
+        if (open) {
+          const v: unknown = await this.views.get(open.id)!.wc.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [{ code: clipReadScript(clip.selector) }]).catch(() => null)
+          text = typeof v === 'string' ? v : null
+        } else {
+          if (!only && !clipIsStale(clip, now, this.core.settings.clippings.refreshMinutes, this.clipTried.get(clip.id))) continue
+          const space = this.core.model.spaces.find((s) => s.id === clip.spaceId)
+          if (!space || space.private) continue
+          this.clipTried.set(clip.id, now)
+          text = await readClipInBackground(clip.url, space.partition, clip.selector)
+        }
+        const cur = this.core.clippings
+        const i = cur.findIndex((c) => c.id === clip.id)
+        if (i < 0) continue // removed meanwhile
+        const next = applyClipRead(cur[i]!, text, Date.now())
+        if (next !== cur[i]) this.core.setClippings(cur.map((c, j) => (j === i ? next : c)))
+      }
+    } finally {
+      this.clipBusy = false
+    }
   }
 
   // ── Scenes ────────────────────────────────────────────────────────────────
@@ -2941,6 +3025,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.openInternal(DOWNLOADS_URL)
       case 'trail.open':
         return this.openInternal(TRAIL_URL)
+      case 'page.clip':
+        return void this.clipFromPage()
       case 'page.paperWeb': {
         const tab = model.activeTabId ? model.getTab(model.activeTabId) : undefined
         const web = tab && arxivHtmlUrl(tab.url)

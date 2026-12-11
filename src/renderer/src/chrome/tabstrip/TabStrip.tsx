@@ -628,6 +628,30 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       </button>
       {/* Empty space at the end moves the window (an empty leaf: see dragRegions.spec). */}
       <div className="ts-drag" aria-hidden />
+      {/* Live clippings: pieces of pages, kept up to date. Click opens the page; right-click refreshes or removes. */}
+      {(snapshot.clippings ?? []).map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          className={`ts-clip${c.missing ? ' missing' : ''}`}
+          title={`${c.title || c.url}\n${c.missing ? 'Not found on the page when last read' : `Read ${new Date(c.updatedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}`}
+          data-testid="strip-clip"
+          data-clip-id={c.id}
+          data-missing={c.missing ? 'true' : undefined}
+          onClick={() => void actions.openClipping?.(c.id)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            popup(actions, [
+              { label: 'Open its page', run: () => void actions.openClipping?.(c.id) },
+              { label: 'Refresh now', run: () => void actions.refreshClipping?.(c.id) },
+              { label: 'Remove', run: () => void actions.removeClipping?.(c.id) },
+            ])
+          }}
+        >
+          <Favicon url={faviconFor({ url: c.url })} />
+          <span className="ts-clip-text">{c.text}</span>
+        </button>
+      ))}
       {/* Calendar Spaces: the event under way or coming up. Click goes to the Space that matches it. */}
       {snapshot.upNext && (
         <button

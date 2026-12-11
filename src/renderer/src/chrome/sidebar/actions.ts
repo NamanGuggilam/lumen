@@ -67,6 +67,10 @@ export interface SidebarActions {
   resetFavorite(id: ID): Maybe<void>
   /** Play / pause what a favorite's tab is playing. */
   toggleFavoriteMedia(id: ID): Maybe<void>
+  /** Live clippings in the tab bar (optional: absent in the design gallery's mocks). */
+  openClipping?(id: string): Maybe<void>
+  refreshClipping?(id: string): Maybe<void>
+  removeClipping?(id: string): Maybe<void>
   // Sidebar extras (optional: absent in the design gallery's mocks).
   pageOutline?(): Promise<OutlineItem[]>
   jumpToHeading?(index: number): Maybe<void>

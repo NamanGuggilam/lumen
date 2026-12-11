@@ -267,6 +267,8 @@ export interface BrowserSnapshot {
   folders: Folder[] // all spaces
   /** Favorites of the active Space's profile (empty for private / Quick Search Spaces), in tile order. */
   favorites?: import('./favorites').FavoriteView[]
+  /** Live clippings shown at the end of the tab bar. */
+  clippings?: import('./clippings').Clipping[]
   /** Calendar Spaces: the event under way or coming up, for the end of the tab bar (absent when off or nothing soon). */
   upNext?: import('./calendarSpaces').UpNext | null
   tabs: TabView[] // all spaces

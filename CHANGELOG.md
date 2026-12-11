@@ -1,5 +1,14 @@
 # Changelog
 
+## Live clippings (2026-12-11)
+
+- **View, Pin Part of This Page…** (Alt+Shift+Cmd+C, also in the command bar): the piece of the page under the pointer is outlined; a click pins it (the page never sees the click), Esc cancels. It appears at the end of the tab bar as the site's icon and the piece's current text ("91%", "4 : 1").
+- **Kept up to date:** while a tab is on that page, the piece is read from it every minute. Otherwise the page is loaded out of sight every `clippings.refreshMinutes` (15) in the Space it was pinned in, so sign-ins apply; that view is never shown, is muted, cannot open windows and is destroyed after the read (`src/main/clippings/backgroundRead.ts`). If the piece is no longer found, the old text stays, dimmed.
+- Click a clipping to go to its page; right-click: Open its page, Refresh now, Remove. Up to 12. Not for Incognito pages.
+- Code: `src/shared/clippings.ts` (pure helpers and the picker / read scripts, isolated world 1009), stored in kv (`clippings`), `clipFromPage` / `refreshClippings` in `browserWindow.ts`, IPC `clip:*`, snapshot `clippings`. Settings v42.
+- Limits: it pins an element, not a free rectangle, and shows its text only (no image of the piece). The piece is found again by its place in the page, so a site that rearranges its page loses it. A page that needs a fresh sign-in reads as missing. Not tried on live sites.
+- Tests: `clippings.test.ts`, `clippings.spec.ts`.
+
 ## Calendar Spaces (2026-12-11)
 
 - When an event on your calendar is starting and a Space has its name, Lumen offers to switch: "AP Physics is about to start. Switch to Physics?" with Switch / Not now. Offered once per event, from `calendar.leadMinutes` (1) before the start until ten minutes in, and not when you are already in that Space.

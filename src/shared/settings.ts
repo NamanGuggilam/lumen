@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 41
+export const SETTINGS_VERSION = 42
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -233,6 +233,12 @@ export const SettingsSchema = z.object({
       trailKeepDays: z.number().min(1).max(365).default(30),
     })
     .prefault({}),
+  clippings: z
+    .object({
+      /** Minutes between loads of a clipping's page out of sight (a page you have open is read every minute instead). */
+      refreshMinutes: z.number().min(5).max(240).default(15),
+    })
+    .prefault({}),
   calendar: z
     .object({
       /** Calendar Spaces: when an event starts and a Space matches it, offer to switch. Turning it on is what makes macOS ask for calendar access. */
@@ -459,6 +465,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   39: (s) => ({ ...s, version: 40 }),
   // v40 → v41: calendar.* (calendar Spaces; new, off by default).
   40: (s) => ({ ...s, version: 41 }),
+  // v41 → v42: clippings.refreshMinutes (live clippings; new, defaults fill in).
+  41: (s) => ({ ...s, version: 42 }),
 }
 
 /**
