@@ -1,4 +1,4 @@
-import { zenBlocks } from '../shared/zen'
+import { zenBlocks, zenTaskAllows, zenTaskPlan } from '../shared/zen'
 import { CLIPPINGS_KEY, MAX_CLIPPINGS, sanitizeClippings, type Clipping } from '../shared/clippings'
 import { CalendarSpaces } from './calendar/calendarSpaces'
 import { sanitizeTrailSaved, TRAIL_SAVED_KEY, trailDayOf, trailDayRange, trailOrigin, type TrailDay, type TrailStep } from '../shared/trail'
@@ -7,7 +7,7 @@ import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKe
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { ArchivedTab, ID, Toast, WindowSession } from '../shared/model'
-import { DEFAULT_SETTINGS, loadSettings, mergeSettings, type DeepPartial, type Settings } from '../shared/settings'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, searchTemplate, type DeepPartial, type Settings } from '../shared/settings'
 import { defaultThemePatch, parseTheme, themeFromSettings, themeToPatch } from '../shared/theme'
 import { openDatabase, type Db } from './db'
 import { PERSONAL_PROFILE_ID } from '../shared/profiles'
@@ -117,6 +117,7 @@ export class AppCore {
     for (const t of this.model.tabs) if (t.favoriteId && !this.favorites.get(t.favoriteId)) this.model.releaseFavoriteTab(t.id)
     this.profiles.onChange(() => this.emit())
     this.model.onChange(() => {
+      this.settleZenTab() // task Zen: a Space switch must not land you on a parked tab
       this.syncFavoriteMeta()
       this.persistSoon()
       this.checkFolderSuggestion()
@@ -507,21 +508,45 @@ export class AppCore {
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
   // ── Zen (shared/zen.ts) ────────────────────────────────────────────────────
-  private _zen = false
+  private _zen: { on: boolean; task: string | null; allow: string[]; music: boolean } = { on: false, task: null, allow: [], music: false }
   private readonly zenListeners = new Set<() => void>()
+  /** Task Zen: the tabs that were open when it began (tabs opened during it are never parked). */
+  private zenStartIds: Set<ID> | null = null
+  /** Task Zen: the tab you were on when it began (it stays if nothing else belongs to the task). */
+  private zenStartActive: ID | null = null
+  /** Task Zen: tabs out of the bar and the sidebar until Zen ends. Nothing about them is changed in the model. */
+  zenParked: ReadonlySet<ID> = new Set()
+  /** Task Zen: the sites pages may open on. */
+  private zenSites: string[] = []
+
   get zen(): boolean {
-    return this._zen
+    return this._zen.on
   }
-  /** The shared switch changed (read from the state file, or set directly by a test). */
-  setZen(on: boolean): void {
-    if (on === this._zen) return
-    this._zen = on
+  /** The task Zen is on for, or null (plain Zen, or off). */
+  get zenTask(): string | null {
+    return this._zen.on ? this._zen.task : null
+  }
+  /** The state asks for your music to start. */
+  get zenMusic(): boolean {
+    return this._zen.on && this._zen.music
+  }
+  /**
+   * The shared switch changed (read from the state file, or set directly by a test). Safe to call again with the
+   * same state, and picks up a changed list of suggested sites mid-session.
+   */
+  setZen(next: boolean | { on: boolean; task?: string | null; allow?: readonly string[]; music?: boolean }): void {
+    const n = typeof next === 'boolean' ? { on: next } : next
+    const task = n.on && n.task?.trim() ? n.task.trim() : null
+    const state = { on: n.on, task, allow: n.on && task ? [...(n.allow ?? [])] : [], music: n.on && n.music === true }
+    if (JSON.stringify(state) === JSON.stringify(this._zen)) return
+    this._zen = state
+    this.planZenTask()
     for (const l of this.zenListeners) l()
     this.emit()
   }
-  /** The Zen command: flip it here and tell the rest of the Mac. */
+  /** The Zen command: flip it here and tell the rest of the Mac. Off clears the task; on from here has none. */
   toggleZen(): void {
-    const on = !this._zen
+    const on = !this._zen.on
     this.opts.publishZen?.(on)
     this.setZen(on)
   }
@@ -529,10 +554,52 @@ export class AppCore {
     this.zenListeners.add(l)
     return () => this.zenListeners.delete(l)
   }
-  /** Is this address resting right now? */
+  /** Does this address rest right now, in a tab? Task Zen: anything off the task's sites. Plain Zen: the resting list. */
   zenBlocks(url: string): boolean {
-    return this._zen && zenBlocks(url, this.settings.zen.sites, this.settings.zen.exceptions)
+    if (!this._zen.on) return false
+    if (this._zen.task) return !zenTaskAllows(url, this.zenSites, searchTemplate(this.settings))
+    return zenBlocks(url, this.settings.zen.sites, this.settings.zen.exceptions)
   }
+  /** The right panel stays usable in task Zen: only the resting list applies there. */
+  zenBlocksPanel(url: string): boolean {
+    return this._zen.on && zenBlocks(url, this.settings.zen.sites, this.settings.zen.exceptions)
+  }
+  /** Work out which tabs stay and which sites are open (task Zen), or put everything back (no task). */
+  private planZenTask(): void {
+    const z = this._zen
+    if (!z.on || !z.task) {
+      this.zenStartIds = null
+      this.zenStartActive = null
+      this.zenParked = new Set()
+      this.zenSites = []
+      return
+    }
+    if (!this.zenStartIds) {
+      this.zenStartIds = new Set(this.model.openTabs.map((t) => t.id))
+      this.zenStartActive = this.model.activeTabId
+    }
+    const start = this.model.openTabs.filter((t) => this.zenStartIds!.has(t.id))
+    const plan = zenTaskPlan(start.map((t) => ({ id: t.id, title: t.customTitle ?? t.title, url: t.url })), z.task, z.allow, this.zenStartActive)
+    this.zenParked = new Set(start.filter((t) => !plan.keep.has(t.id)).map((t) => t.id))
+    this.zenSites = plan.sites
+    this.zenFirstSettle = true
+    try {
+      this.settleZenTab()
+    } finally {
+      this.zenFirstSettle = false
+    }
+  }
+  /** Never leave you on a parked tab while another tab is there to go to: one in this Space first, else any. */
+  private settleZenTab(): void {
+    const active = this.model.activeTabId
+    if (!this.zenParked.size || !active || !this.zenParked.has(active)) return
+    const free = this.model.openTabs.filter((t) => !this.zenParked.has(t.id) && t.snoozedUntil === undefined)
+    const here = this.model.activeSpaceId
+    const to = free.filter((t) => t.spaceId === here).sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0] ?? (this.zenFirstSettle ? free.sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0] : undefined)
+    if (to) this.model.activateTab(to.id)
+  }
+  /** True only while task Zen is being started (then a kept tab in another Space may be gone to). */
+  private zenFirstSettle = false
 
   // ── Live clippings (pieces of pages pinned to the tab bar) ─────────────────
   private _clippings: Clipping[] | null = null

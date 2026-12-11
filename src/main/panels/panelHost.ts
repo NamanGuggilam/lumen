@@ -512,6 +512,23 @@ export class PanelHost {
     return true
   }
 
+  /** Load a site out of sight, without opening the panel (Zen starts the music this way). */
+  warm(id: ID): boolean {
+    const d = this.defs.find((x) => x.id === id)
+    if (!d) return false
+    if (!this.views.get(id)) {
+      const v = this.o.createView(d, {
+        onTitle: (t) => this.onTitle(d.id, t),
+        onFavicon: (u) => this.onFavicon(d.id, u),
+      })
+      this.views.set(d.id, v)
+      v.setBorderRadius?.(this.radius)
+      this.addToParent(v.view, true)
+      v.setVisible(false)
+      v.loadURL(d.url)
+    }
+    return true
+  }
   control(id: ID, action: MediaAction): void {
     const v = this.views.get(id)
     if (v) controlMedia(v.target, action, this.platform)

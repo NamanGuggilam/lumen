@@ -573,7 +573,17 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.ts-zen {
+  max-width: calc(var(--space-16) * 4);
+}
+.ts-zen-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .ts-zen svg {
+  flex: none;
   width: var(--space-3);
   height: var(--space-3);
 }

@@ -271,6 +271,8 @@ export interface BrowserSnapshot {
   favorites?: import('./favorites').FavoriteView[]
   /** Zen is on (the shared switch): the tab bar clears down to the tab you are on and shows a Zen marker. */
   zen?: boolean
+  /** Task Zen: the task's name (the marker and the resting card show it). Tabs parked for it are not in `tabs`. */
+  zenTask?: string | null
   /** Live clippings shown at the end of the tab bar. */
   clippings?: import('./clippings').Clipping[]
   /** Calendar Spaces: the event under way or coming up, for the end of the tab bar (absent when off or nothing soon). */

@@ -433,7 +433,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const [renaming, setRenaming] = useState<string | null>(null)
   const pins = snapshot.favorites ?? []
   // Zen clears the bar down to the tab you are on (settings.zen.hideChrome).
-  const calm = !!snapshot.zen && snapshot.settings.zen.hideChrome
+  // In task Zen the bar already holds only the task's tabs, so they all stay in view.
+  const calm = !!snapshot.zen && !snapshot.zenTask && snapshot.settings.zen.hideChrome
   // Tabs you have not been on for a while fade and narrow (the time is read when the bar is drawn).
   const fade = snapshot.settings.tabs.fadeIdle
   const now = Date.now()
@@ -632,9 +633,9 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       <div className="ts-drag" aria-hidden />
       {/* Zen is on: say so, and offer the way out. (The bar is cleared down to the tab you are on while it is.) */}
       {snapshot.zen && (
-        <button type="button" className="ts-zen" title="Zen is on: distracting sites rest. Click to turn it off." data-testid="strip-zen" onClick={() => void actions.runCommand?.('zen.toggle')}>
+        <button type="button" className="ts-zen" title={snapshot.zenTask ? `Zen for “${snapshot.zenTask}”: only its tabs and sites are open. Click to turn it off.` : 'Zen is on: distracting sites rest. Click to turn it off.'} data-testid="strip-zen" onClick={() => void actions.runCommand?.('zen.toggle')}>
           <IconZen />
-          <span>Zen</span>
+          <span className="ts-zen-name">{snapshot.zenTask ? `Zen: ${snapshot.zenTask}` : 'Zen'}</span>
         </button>
       )}
       {/* Live clippings: pieces of pages, kept up to date. Click opens the page; right-click refreshes or removes. */}

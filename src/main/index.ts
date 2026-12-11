@@ -90,7 +90,7 @@ app.on('child-process-gone', (_e, details) => handleChildProcessGone(details, ()
 
 const focused = () => [...windows].find((w) => w.win.isFocused()) ?? [...windows][0] ?? null
 
-/** ~/Library/Application Support/Zen/state.json (shared/zen.ts). */
+/** ~/Library/Application Support/DeskZen/state.json (shared/zen.ts). */
 const zenFile = (): string => join(app.getPath('appData'), ZEN_DIR, ZEN_FILE)
 function readZen(): ZenState {
   try {
@@ -211,8 +211,8 @@ void app.whenReady().then(async () => {
   // Zen: one switch for the whole Mac (the Ledge dock app owns it). Read it at launch and whenever it changes.
   // Tests never read the real file: they call core.setZen() directly.
   if (!process.env.LUMEN_TEST) {
-    core.setZen(readZen().on)
-    if (process.platform === 'darwin') systemPreferences.subscribeNotification(ZEN_NOTIFICATION, () => core.setZen(readZen().on))
+    core.setZen(readZen())
+    if (process.platform === 'darwin') systemPreferences.subscribeNotification(ZEN_NOTIFICATION, () => core.setZen(readZen()))
   }
   // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).
   setProfileRegistry(core.profiles)

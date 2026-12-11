@@ -113,22 +113,7 @@ export function App() {
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
           <div className={`page-card${active && /^lumen:/i.test(active.url) ? ' internal' : ''}`}>
-            {active?.zenBlocked && !active.crashed && (
-              // Zen is on and this site rests: a calm card instead of the page.
-              <div className="card-message error-card zen-card" data-testid="zen-card">
-                <div className="card-title serif">This site is resting while Zen is on</div>
-                <div className="card-sub error-host">{zenHost(active.zenBlocked) || displayUrl(active.zenBlocked)}</div>
-                <p className="error-body">It will be here when Zen is off.</p>
-                <div className="error-actions">
-                  <button className="btn btn-primary" data-testid="zen-back" onClick={() => api.invoke('tab:errorBack', {})}>
-                    Go back
-                  </button>
-                  <button className="btn btn-secondary" data-testid="zen-off" onClick={() => api.invoke('command:run', { id: 'zen.toggle' })}>
-                    Turn Zen off
-                  </button>
-                </div>
-              </div>
-            )}
+            {active?.zenBlocked && !active.crashed && <ZenCard url={active.zenBlocked} task={state.zenTask ?? null} />}
             {active?.loadError && !active.crashed && !active.zenBlocked && (
               <ErrorCard
                 error={active.loadError}
@@ -154,6 +139,15 @@ export function App() {
       </main>
       {split && (
         <div className="split-layer">
+          {/* A resting pane shows the card too (its page view is hidden while it rests). */}
+          {split.map((p) => {
+            const t = state.tabs.find((x) => x.id === p.id)
+            return t?.zenBlocked && !t.crashed ? (
+              <div key={p.id} className="page-card zen-pane" data-testid="zen-pane" style={{ position: 'absolute', left: p.rect.x, top: p.rect.y, width: p.rect.width, height: p.rect.height }}>
+                <ZenCard url={t.zenBlocked} task={state.zenTask ?? null} />
+              </div>
+            ) : null
+          })}
           <SplitFrames
             panes={split}
             border={state.settings.appearance.pageInset > 0 ? 1 : 0}
@@ -168,6 +162,25 @@ export function App() {
       <NavSwipeArrow swipe={navSwipe} />
       <EdgeHint side="left" hidden={!state.edges.left.visible} enabled={hints} />
       <EdgeHint side="right" hidden={!state.edges.right.visible} enabled={hints} />
+    </div>
+  )
+}
+
+/** Zen: the calm card a resting site shows instead of its page. In task Zen it names the task. */
+function ZenCard({ url, task }: { url: string; task: string | null }) {
+  return (
+    <div className="card-message error-card zen-card" data-testid="zen-card">
+      <div className="card-title serif">{task ? `Zen: ${task}` : 'This site is resting while Zen is on'}</div>
+      <div className="card-sub error-host">{zenHost(url) || displayUrl(url)}</div>
+      <p className="error-body">{task ? 'This site is not part of it.' : 'It will be here when Zen is off.'}</p>
+      <div className="error-actions">
+        <button className="btn btn-primary" data-testid="zen-back" onClick={() => api.invoke('tab:errorBack', {})}>
+          Go back
+        </button>
+        <button className="btn btn-secondary" data-testid="zen-off" onClick={() => api.invoke('command:run', { id: 'zen.toggle' })}>
+          Turn Zen off
+        </button>
+      </div>
     </div>
   )
 }

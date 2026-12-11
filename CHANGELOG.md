@@ -1,5 +1,22 @@
 # Changelog
 
+## Task Zen, and the Zen state file moved (2026-12-11)
+
+- **Contract v2.** The shared state is now `~/Library/Application Support/DeskZen/state.json` (the `Zen/` folder belongs to the Zen Browser; Lumen no longer reads or writes there and deletes nothing in it). JSON: `{"on", "since", "task"?, "allow"?: [bare domains], "music"?}`. The notification is unchanged and may arrive again mid-session (when `allow` is filled in): `core.setZen()` is idempotent and re-plans on a changed list. Lumen's own Zen command writes on / off only, so turning Zen off from Lumen clears the task.
+- **Task Zen** (the state names a task, "ACT prep"):
+  - *Which tabs stay:* tabs with a whole word of the task (three letters or more) in the title or address ("Wiley ACT Prep" stays; "Activity" and "react.dev" do not), tabs on a suggested (`allow`) site, and then every tab on a kept tab's site. If nothing belongs to the task, the tab you were on stays.
+  - *Everything else is parked,* in every Space: left out of the tab bar, the sidebar and the command bar. Nothing about them is changed in the model (order, groups, folders, subpages), so they come back exactly as they were; a parked page that was loaded is covered, paused and muted, not unloaded. Tabs opened during the task are never parked. Pinned sites show only when they are on one of the task's sites. You are moved off a parked tab.
+  - *Pages:* a page may open only on the kept tabs' sites, the suggested sites, and the search engine's own host; Lumen's own pages are unaffected. Anything else, including a search result (also one reached through a redirect: `will-redirect` is watched now), shows the card "Zen: ACT prep. This site is not part of it." and is never requested.
+  - *The right panel* is not held to the task (only the plain resting list applies there), and the window is not cleared, so the panel stays in reach.
+  - *The marker* in the tab bar reads "Zen: ACT prep".
+- **Music:** with `"music": true`, when Zen turns on and nothing is playing, the first music panel is loaded out of sight (`PanelHost.warm`) and play is pressed through the rail's own control path, retried a few times while the site loads. It never restarts or skips what is playing. Under `LUMEN_TEST` only against a local page.
+- **Split view:** a resting pane now shows the card in its frame (it was blank).
+- Re-applying Zen no longer lifts a card that still holds (a card stays while the address it was shown for still rests).
+- Code: `zenTaskPlan` / `zenTaskAllows` / `zenTabMatches` / `zenSite` in `src/shared/zen.ts`; `core.zenTask`, `zenParked`, `zenBlocksPanel`; the snapshot leaves parked tabs out (`BrowserWindow.snapshot`); `ZenCard` in `App.tsx`.
+- Tests: `zen.test.ts` (contract v2, word matching, the plan, sites, the allowlist), `zen.spec.ts` (task Zen with local pages: parking and exact return, allowed and resting pages, redirect, new tab, right panel, a later `allow`, music; split-view card).
+- A resting address that Lumen itself is about to load (a typed address, a new tab, a restored tab) is now checked before the load starts, so it is never requested; the stop inside the navigation event remains as a backstop for loads started elsewhere, where a request can occasionally get out before it is stopped.
+- Limits: next / previous tab can still try a parked tab (you are sent back to a free one in that Space; in a Space with none, the parked tab shows the card); "site" is the last two labels of the host (three under suffixes like .co.uk), not the full public-suffix list; music was only tried on a local page, and real sites may refuse a play that is not a click; not tried on live sites.
+
 ## Zen (2026-12-11)
 
 One switch for the whole Mac (it lives in the Ledge dock app); Lumen follows it and can flip it.

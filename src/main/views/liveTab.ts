@@ -128,7 +128,9 @@ export class LiveTab {
     }
 
     const nav = tab.navHistory
-    if (nav && nav.entries.length > 0) {
+    // Zen: a resting address is not loaded at all (the card stands in until Zen ends, then it loads).
+    if (this.cb.zenBlocks?.(tab.url)) this.rest(tab.url)
+    else if (nav && nav.entries.length > 0) {
       const index = Math.min(Math.max(0, nav.index), nav.entries.length - 1)
       void this.wc.navigationHistory.restore({ entries: nav.entries, index }).catch(() => {})
     } else {
@@ -266,6 +268,12 @@ export class LiveTab {
       }
       if (this.cb.onPeekIntent?.(id, { kind: 'navigate', url: e.url, modifierDown: false })) e.preventDefault()
     })
+    // Zen: a redirect that leads to a resting site stops there (a search result's link, a short link).
+    wc.on('will-redirect', (e) => {
+      if (!e.isMainFrame || !this.cb.zenBlocks?.(e.url)) return
+      e.preventDefault()
+      this.rest(e.url)
+    })
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const modifierDown = disposition === 'foreground-tab' ? this.mods.consume() : false
       if (this.cb.onPeekIntent?.(id, { kind: 'window', url, disposition, modifierDown })) return { action: 'deny' }
@@ -298,6 +306,7 @@ export class LiveTab {
 
   navigate(url: string): void {
     if (this.internal) return // internal pages never navigate (privileged view)
+    if (this.cb.zenBlocks?.(url)) return this.rest(url) // Zen: never asked for
     void this.wc.loadURL(url).catch(() => {})
   }
   back(): void {

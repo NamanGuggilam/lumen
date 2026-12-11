@@ -36,6 +36,8 @@ export interface IndexerDeps {
     bookmarks?: { all(): BookmarkRow[] }
   }
   settings: Settings
+  /** Tabs to leave out (task Zen parks them). */
+  hiddenTabs?: ReadonlySet<ID>
   /** Saved scenes (optional so existing callers/mocks keep working). */
   scenes?: readonly Scene[]
 }
@@ -132,7 +134,7 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
 }
 
 export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: HistoryEntry[]): PaletteIndex {
-  const { model, db, settings, scenes } = deps
+  const { model, db, settings, scenes, hiddenTabs } = deps
   const spaces = model.spaces.filter((sp) => sp.kind !== 'quick') // Quick Search is temporary: never listed
   const activeSpaceId = model.activeSpaceId ?? spaces[0]?.id ?? ''
   const hist = history ?? db.history.topByFrecency(PALETTE_HISTORY_LIMIT)
@@ -140,7 +142,7 @@ export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: Hist
     version,
     activeSpaceId,
     spaces: spaces.map((s) => ({ id: s.id, name: s.name, color: s.color, icon: s.icon, kind: s.kind })),
-    tabs: model.openTabs.map((t) => ({
+    tabs: model.openTabs.filter((t) => !hiddenTabs?.has(t.id)).map((t) => ({
       id: t.id,
       spaceId: t.spaceId,
       title: t.customTitle || t.title,
@@ -179,6 +181,8 @@ export interface IndexerCore {
   onSettings(l: (s: Settings, prev: Settings) => void): () => void
   readonly scenes?: readonly Scene[]
   onScenes?(l: () => void): () => void
+  readonly zenParked?: ReadonlySet<ID>
+  onZen?(l: () => void): () => void
 }
 
 /** Caches the index, rebuilds lazily when dirty, and notifies (debounced) on any source change. */
@@ -194,14 +198,14 @@ export class PaletteIndexer {
     private readonly core: IndexerCore,
     private readonly debounceMs = PALETTE_NOTIFY_DEBOUNCE_MS,
   ) {
-    this.offs = [core.model.onChange(() => this.dirty()), core.onSettings(() => this.dirty()), ...(core.onScenes ? [core.onScenes(() => this.dirty())] : [])]
+    this.offs = [core.model.onChange(() => this.dirty()), core.onSettings(() => this.dirty()), ...(core.onScenes ? [core.onScenes(() => this.dirty())] : []), ...(core.onZen ? [core.onZen(() => this.dirty())] : [])]
   }
 
   get(): PaletteIndex {
     if (!this.cached) {
       this.history ??= this.core.db.history.topByFrecency(PALETTE_HISTORY_LIMIT)
       this.cached = buildPaletteIndex(
-        { model: this.core.model, db: this.core.db, settings: this.core.settings, scenes: this.core.scenes },
+        { model: this.core.model, db: this.core.db, settings: this.core.settings, scenes: this.core.scenes, hiddenTabs: this.core.zenParked },
         ++this.version,
         this.history,
       )

@@ -37,6 +37,8 @@ const PAPER_WORLD = 1008
 const CLIP_WORLD = 1009
 /** Open tabs are read for their clippings this often. */
 const CLIP_TICK_MS = 60_000
+/** Zen's music: when play is pressed after the music panel starts loading (it stops trying once something plays). */
+const ZEN_MUSIC_TRIES_MS = [1500, 4000, 8000, 14000]
 /** History rows scanned for the sidebar's "Continue" list (most are filtered out as open or repeated). */
 const RECENT_SCAN = 40
 /** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
@@ -358,7 +360,7 @@ export class BrowserWindowController {
       getWindow: () => this.win as unknown as Electron.BrowserWindow,
     })
     this.panels = new PanelHost({
-      zenBlocks: (url) => core.zenBlocks(url),
+      zenBlocks: (url) => core.zenBlocksPanel(url),
       onZenRest: (def) => core.pushToast({ id: 'zen-panel', kind: 'info', text: `${def.title} is resting while Zen is on`, archivedIds: [] }),
       store: {
         load: () => (core.db.kv.getRaw('panels') as PanelDef[] | null) ?? null,
@@ -1151,7 +1153,8 @@ export class BrowserWindowController {
   applyZen(): void {
     const core = this.core
     const on = core.zen
-    const calm = on && core.settings.zen.hideChrome
+    // Task Zen leaves the window as it is (the right panel must stay in reach); plain Zen clears it.
+    const calm = on && !core.zenTask && core.settings.zen.hideChrome
     if (calm && !this.focusMode) {
       this.zenFocus = true
       this.toggleFocusMode()
@@ -1164,18 +1167,20 @@ export class BrowserWindowController {
       const tab = core.model.getTab(id)
       if (!lt || !tab || isInternalUrl(tab.url)) continue
       const at = lt.wc.getURL()
-      if (core.zenBlocks(at || tab.url)) lt.rest(at || tab.url)
-      else if (lt.runtime.zenBlocked) {
-        const wanted = lt.runtime.zenBlocked
+      const resting = lt.runtime.zenBlocked
+      if (resting) {
+        // Already under the card for an address: it stays there as long as that address rests (applying again,
+        // or a changed list of sites, must not lift a card that still holds).
+        if (core.zenBlocks(resting)) continue
         lt.wake()
         // A tab whose only address was the resting one never loaded: load it now.
-        if (!at || at === 'about:blank') void lt.wc.loadURL(wanted).catch(() => {})
-      }
+        if (!at || at === 'about:blank') void lt.wc.loadURL(resting).catch(() => {})
+      } else if (core.zenBlocks(at || tab.url)) lt.rest(at || tab.url)
     }
     for (const def of this.panels?.list() ?? []) {
       const wcId = this.panels.webContentsIdOf(def.id)
       const wc = wcId === null ? undefined : webContents.fromId(wcId)
-      if (core.zenBlocks(def.url)) {
+      if (core.zenBlocksPanel(def.url)) {
         if (this.panels.isOpen && this.panels.activeId === def.id) this.panels.close()
         if (wc && !wc.isDestroyed()) {
           this.zenMutedPanels.add(def.id)
@@ -1184,8 +1189,37 @@ export class BrowserWindowController {
         }
       } else if (this.zenMutedPanels.delete(def.id) && wc && !wc.isDestroyed()) wc.setAudioMuted(false)
     }
+    // Music: once per Zen, when the state asks for it.
+    if (!on) this.zenMusicAsked = false
+    else if (core.zenMusic && !this.zenMusicAsked) {
+      this.zenMusicAsked = true
+      this.startZenMusic()
+    }
     this.layout()
     this.broadcastState()
+  }
+
+  private zenMusicAsked = false
+  private zenMusicTimers: ReturnType<typeof setTimeout>[] = []
+  /**
+   * Zen asked for music: if nothing is playing, load your first music panel out of sight and press play (the same
+   * path as the rail's play button), trying again a few times while the site loads. Never restarts or skips what
+   * is already playing. Tests only ever do this against a local page.
+   */
+  private startZenMusic(): void {
+    const playing = () => this.media.current()?.playbackState === 'playing'
+    if (playing()) return
+    const def = this.panels.list().find((d) => d.kind === 'music')
+    if (!def || this.core.zenBlocksPanel(def.url)) return
+    if (process.env.LUMEN_TEST && !/^https?:\/\/(127\.0\.0\.1|localhost|[a-z0-9.-]+\.localhost)([:/]|$)/i.test(def.url)) return
+    this.panels.warm(def.id)
+    for (const t of this.zenMusicTimers) clearTimeout(t)
+    this.zenMusicTimers = ZEN_MUSIC_TRIES_MS.map((ms) =>
+      setTimeout(() => {
+        if (!this.core.zenMusic || this.win.isDestroyed() || playing()) return
+        this.panels.control(def.id, 'play')
+      }, ms),
+    )
   }
 
   toggleFocusMode(): void {
@@ -2232,18 +2266,25 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
 
   snapshot(): UiState {
     const m = this.core.model
+    const parked = this.core.zenParked
     return {
       platform: process.platform,
       settings: this.core.settings,
       sidebar: { ...this.sidebar },
       spaces: [...m.spaces],
       profiles: this.core.profiles.list(),
-      folders: [...m.folders],
-      favorites: this.favoriteViews(),
+      // Task Zen: parked tabs are simply left out here (the model keeps them exactly as they are), a kept subpage
+      // whose parent is parked is shown on its own, a group or folder with nothing left to show is left out, and
+      // only pinned sites on the task's sites are shown.
+      folders: parked.size ? m.folders.filter((f) => !m.openTabs.some((t) => t.folderId === f.id) || m.openTabs.some((t) => t.folderId === f.id && !parked.has(t.id))) : [...m.folders],
+      favorites: this.core.zenTask ? this.favoriteViews().filter((f) => !this.core.zenBlocks(f.url)) : this.favoriteViews(),
       upNext: this.core.calendar.upNext,
       zen: this.core.zen,
+      zenTask: this.core.zenTask,
       clippings: this.core.clippings,
-      tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
+      tabs: m.openTabs
+        .filter((t) => !parked.has(t.id))
+        .map((t) => ({ ...t, ...(t.parentId && parked.has(t.parentId) ? { parentId: null } : {}), ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
       activeTabId: m.activeTabId,
