@@ -10,8 +10,11 @@
  * Every value is a token defined in this block. Colours use light-dark(), which follows the theme's color-scheme,
  * so one set of rules serves both themes. Selectors start at [data-style='glass'] (the root, or any wrapper: the
  * design gallery shows the look inside a wrapper).
+ *
+ * The token block repeats the attribute so it outranks the theme blocks in tokens.css (`:root[data-theme='dark']`),
+ * which set some of the same tokens.
  */
-[data-style='glass'] {
+[data-style='glass'][data-style][data-style] {
   /* The pieces */
   --lg-fill-quiet: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.05));
   --lg-fill: light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.09));
@@ -28,8 +31,6 @@
   /* The window: how much of Lumen's own colour lies over the system blur, and the sheen across the top. */
   --lg-window: light-dark(rgb(from var(--bg) r g b / 0.5), rgb(from var(--bg) r g b / 0.42));
   --lg-sheen: light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07));
-  --lg-tint-top: calc(var(--user-color-strength, 0.5) * 44%); /* Space colour share at the top corner */
-  --lg-tint-low: calc(var(--user-color-strength, 0.5) * 12%);
   /* Cards that float over a blurred copy of the page (command bar, floating sidebar). */
   /* (The page under them can be any colour, light or dark: these stay solid enough for AA text on either.) */
   --lg-card: light-dark(rgb(from var(--surface) r g b / 0.76), rgb(from var(--surface) r g b / 0.84));
@@ -47,22 +48,18 @@
 }
 
 /* ── The window ───────────────────────────────────────────────────────────────────────────────────── */
+/* Neutral: no Space colour anywhere in the window (owner, 2026-12-11: pure glass, no coloured outline). What shows
+   is the desktop through the system blur, a sheen across the top, and Lumen's own neutral tone. */
 [data-style='glass'] .window-glass {
   background:
     linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
-    linear-gradient(
-      165deg,
-      color-mix(in srgb, var(--space-tint) var(--lg-tint-top), transparent) 0%,
-      color-mix(in srgb, var(--space-tint) var(--lg-tint-low), transparent) 58%,
-      color-mix(in srgb, var(--space-tint) calc(var(--lg-tint-top) * 0.7), transparent) 100%
-    ),
     var(--lg-window);
 }
-/* Linux has no system blur behind the window: the same wash over the solid background. */
+/* Linux has no system blur behind the window: the sheen over the solid background. */
 :root[data-platform='linux'][data-style='glass'] .window-glass {
   background:
     linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
-    linear-gradient(165deg, color-mix(in srgb, var(--space-tint) var(--lg-tint-top), var(--bg)) 0%, color-mix(in srgb, var(--space-tint) var(--lg-tint-low), var(--bg)) 100%);
+    var(--bg);
 }
 /* The page is the content under the glass: a bright rim and a deeper, softer shadow. */
 [data-style='glass'] .page-card {
@@ -136,13 +133,13 @@
   background: var(--lg-fill-active);
   box-shadow: var(--lg-edge), var(--lg-drop);
 }
-/* Chips keep their colour: it shows through the glass. */
+/* Chips are clear too: a group's colour stays in its dot and in the line under its tabs. */
 [data-style='glass'] .ts-chip {
-  background: linear-gradient(color-mix(in srgb, var(--chip) 26%, transparent) 0 0), var(--lg-fill);
+  background: var(--lg-fill);
   box-shadow: var(--lg-edge);
 }
 [data-style='glass'] .ts-chip:hover {
-  background: linear-gradient(color-mix(in srgb, var(--chip) 38%, transparent) 0 0), var(--lg-fill-hover);
+  background: var(--lg-fill-hover);
 }
 [data-style='glass'] .ts-pins-chip,
 [data-style='glass'] .ts-clip,
@@ -163,12 +160,31 @@
 [data-style='glass'] .sb-row {
   border-radius: var(--radius-card);
 }
-[data-style='glass'] .sb-row.active {
-  background: linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-strength) * 0.7), transparent) 0 0), var(--lg-fill-active);
+[data-style='glass'] .sb-row.active,
+[data-style='glass'] .sb-row.active:hover {
+  background: var(--lg-fill-active);
   box-shadow: var(--lg-edge), var(--lg-drop);
 }
-[data-style='glass'] .sb-row.active:hover {
-  background: linear-gradient(color-mix(in srgb, var(--space-tint) var(--space-tint-strength), transparent) 0 0), var(--lg-fill-active);
+/* The Space colour is not used on rows, headings or grips. */
+[data-style='glass'] .sb-row.active .sb-grip {
+  color: var(--text-secondary);
+}
+[data-style='glass'] .sb-section-head {
+  color: var(--text-secondary);
+}
+/* The active Space in the rail: a clear square (the Space is told by its icon, not a colour). */
+[data-style='glass'] .sb-rail-btn.active,
+[data-style='glass'] .sb-root[data-swipe-end] .sb-rail-btn.active {
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .sb-rail-ind {
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .sb-root[data-swiping] .sb-rail-btn.active {
+  background: transparent;
+  box-shadow: none;
 }
 [data-style='glass'] .sb-row.selected {
   box-shadow: inset 0 0 0 1.5px var(--accent);
@@ -197,7 +213,7 @@
   border-radius: var(--radius-card);
   background: var(--lg-fill-quiet);
   box-shadow:
-    inset 2px 0 0 color-mix(in srgb, var(--chip, var(--space-tint)) 80%, transparent),
+    inset 2px 0 0 var(--chip, transparent), /* a group keeps the colour you gave it; none otherwise */
     var(--lg-edge-quiet);
 }
 [data-style='glass'] .sb-rail-btn:hover,
@@ -218,7 +234,6 @@
 [data-style='glass'] .sidebar-float-glass {
   background:
     linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
-    linear-gradient(165deg, color-mix(in srgb, var(--space-tint) var(--lg-tint-top), transparent) 0%, color-mix(in srgb, var(--space-tint) var(--lg-tint-low), transparent) 100%),
     var(--lg-float);
 }
 [data-style='glass'] .sidebar-float-glass.solid {
@@ -237,11 +252,47 @@
     0 0 0 1px var(--lg-rim-soft);
 }
 
-/* ── Lumen's own pages (Settings, Downloads, Trail): cards and rows wear the rim ──────────────────── */
-[data-style='glass'] .dl-row,
-[data-style='glass'] .tr-card {
+/* ── Lumen's own pages (Settings, Downloads, Trail) ───────────────────────────────────────────────── */
+/* Their view is see-through, and so is the card under it while one of them is the page: the window's glass shows,
+   and their panels, cards and rows are clear pieces on it. */
+[data-style='glass'] .page-card.internal {
+  background: var(--lg-fill-quiet);
+}
+[data-style='glass'] .st-page,
+[data-style='glass'] .dl-page,
+[data-style='glass'] .tr-page {
+  background: transparent;
+}
+[data-style='glass'] .st-nav,
+[data-style='glass'] .tr-days {
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-2);
+  border-radius: var(--radius-dialog);
+  background: var(--lg-fill-quiet);
+  box-shadow: var(--lg-edge-quiet);
+}
+[data-style='glass'] .tr-days {
+  margin: var(--space-4) 0 var(--space-4) var(--space-4);
+}
+[data-style='glass'] .st-nav-item,
+[data-style='glass'] .tr-day {
+  border-radius: var(--radius-card);
+}
+[data-style='glass'] .st-card,
+[data-style='glass'] .dl-row {
+  background: var(--lg-fill);
   box-shadow: var(--lg-edge), var(--lg-drop);
 }
+[data-style='glass'] .st-search,
 [data-style='glass'] .tr-input {
+  border-radius: var(--radius-pill);
+  background: var(--lg-fill);
   box-shadow: var(--lg-edge-quiet);
+}
+[data-style='glass'] .st-seg-item[aria-checked='true'] {
+  background: var(--lg-fill-active);
+}
+/* Trail cards stay solid (the lines of the map run behind them) and wear the rim. */
+[data-style='glass'] .tr-card {
+  box-shadow: var(--lg-edge), var(--lg-drop);
 }

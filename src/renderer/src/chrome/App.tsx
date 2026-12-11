@@ -111,7 +111,7 @@ export function App() {
         <TabStrip snapshot={state} actions={actions} />
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
-          <div className="page-card">
+          <div className={`page-card${active && /^lumen:/i.test(active.url) ? ' internal' : ''}`}>
             {active?.loadError && !active.crashed && (
               <ErrorCard
                 error={active.loadError}

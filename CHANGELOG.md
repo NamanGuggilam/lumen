@@ -1,5 +1,14 @@
 # Changelog
 
+## Liquid Glass: neutral, and Lumen's own pages are glass (2026-12-11)
+
+Owner: "it is liquid glass but still it has a green outline ... pure liquid glass ... same with settings".
+
+- **No Space colour under glass.** The green was the Space colour: the wash over the window (seen as a coloured band round the page card), the active row, the active Space's square in the rail, section headings, grips, and group and family chips. All are neutral now: clear fills, white rims, neutral shadows. What keeps a colour: a group's dot and the thin line under its tabs (the colour you gave it), and the accent on selection and focus rings.
+- **Dark theme bug fixed:** the glass token block was outranked by `:root[data-theme='dark']` in `tokens.css`, so in dark the ambient Space glow and the old row tokens came back. The block now repeats its attribute to outrank it.
+- **Settings, Downloads and Trail are glass.** Their view was already see-through; under glass the page card behind them is clear too (`.page-card.internal`, set when the page is a `lumen://` one), their page background is transparent, and the Settings menu, cards, search and inputs, Downloads rows and the Trail's day list are clear pieces with the rim. Trail cards stay solid (the map's lines run behind them).
+- `glassStyle.spec.ts` now sets a pure green Space colour and checks, in dark and light, that the window, active row, rail square, page card, active tab and sidebar paint only greys.
+
 ## Window style: Liquid Glass (2026-12-11)
 
 Owner: "make my browser liquid glass ... since that is what apple designed".
