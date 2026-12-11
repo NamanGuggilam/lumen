@@ -48,6 +48,8 @@ export const COMMANDS = {
   'page.devtools': { label: 'Developer Tools', menu: 'View', accelerator: 'Alt+CmdOrCtrl+I' },
   /** Chrome uses Cmd+Shift+J; Alt+CmdOrCtrl+L is already Lock / Unlock Tab. */
   'downloads.open': { label: 'Downloads', menu: 'View', accelerator: 'Shift+CmdOrCtrl+J' },
+  /** arXiv abstract or PDF: open the paper's web version, where paper mode works. */
+  'page.paperWeb': { label: 'Open Paper as a Web Page (arXiv)', menu: 'View', accelerator: 'Alt+Shift+CmdOrCtrl+P' },
   /** The map of which page led to which (lumen://trail). */
   'trail.open': { label: 'Trail', menu: 'View', accelerator: 'Shift+CmdOrCtrl+Y' },
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },

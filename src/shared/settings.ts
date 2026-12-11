@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 39
+export const SETTINGS_VERSION = 40
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -163,6 +163,8 @@ export const SettingsSchema = z.object({
       fadeIdle: z.boolean().default(true),
       /** Days without a visit before a tab starts to fade; it is fully faded at four times this. */
       fadeAfterDays: z.number().min(1).max(60).default(2),
+      /** On a research paper's page, pointing at a citation, equation number, figure reference or footnote shows it in a card. */
+      paperMode: z.boolean().default(true),
     })
     .prefault({}),
   archive: z
@@ -443,6 +445,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   37: (s) => ({ ...s, version: 38 }),
   // v38 → v39: privacy.trail / privacy.trailKeepDays (new, defaults fill in).
   38: (s) => ({ ...s, version: 39 }),
+  // v39 → v40: tabs.paperMode (new, defaults fill in).
+  39: (s) => ({ ...s, version: 40 }),
 }
 
 /**

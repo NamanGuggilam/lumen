@@ -1,5 +1,14 @@
 # Changelog
 
+## Paper mode (2026-12-11)
+
+- On a research paper's web page, pointing at a citation, an equation number, a figure or table reference or a footnote mark shows what it points to in a small card next to the pointer (the reference text, the equation itself), so you keep your place. The card stays while the pointer is on it (links inside it work) and goes on scroll, Esc or when the pointer leaves.
+- A page counts as a paper when it has the scholarly meta tags publishers use (`citation_title`, `citation_doi`), is LaTeXML output (arXiv's web versions, ar5iv) or is on arxiv.org. Section links and links to other pages show nothing.
+- **View, Open Paper as a Web Page (arXiv)** (Alt+Shift+Cmd+P, also in the command bar): from an arXiv abstract or PDF, goes to `arxiv.org/html/<id>`, where paper mode works.
+- How: `paperModeScript()` in `src/shared/paperMode.ts`, run in isolated world 1008 when a tab finishes loading (`browserWindow.ts`). It exposes nothing to the page and sends nothing anywhere. Settings v40: `tabs.paperMode` (on).
+- Limits: it does not work inside the PDF viewer (use the web version); "where was this symbol defined" is not built; tested on a local LaTeXML-shaped page, not on live publisher sites; arXiv has no web version for some older papers.
+- Tests: `paperMode.test.ts`, `paperMode.spec.ts`.
+
 ## Trail map (2026-12-11)
 
 - Lumen records every page you land on and the step it came from: the page before it in the same tab, or the page whose link opened it in a new tab (`core.recordTrail`, table `trail`, DB schema 16). Never for Incognito Spaces; a reload or a restored tab reloading its page adds nothing.

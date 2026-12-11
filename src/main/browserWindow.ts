@@ -1,3 +1,4 @@
+import { arxivHtmlUrl, paperModeScript } from '../shared/paperMode'
 import { randomUUID } from 'node:crypto'
 import { addScene, makeScene } from '../shared/scenes'
 import { CLAUDE_PAGE_MAX_CHARS, CLAUDE_PANEL_ID, CLAUDE_URL, myNoteSnippet, myNoteTitle, noteKey, notePreview, type NotesUiState, type NotesView } from '../shared/notes'
@@ -27,6 +28,8 @@ const LUMEN_READ_WORLD = 1002
 const PAGE_SEARCH_WORLD = 1006
 /** Isolated world for the sidebar's page outline. */
 const PAGE_OUTLINE_WORLD = 1007
+/** Paper mode (shared/paperMode.ts): hover cards for citations and equation numbers. */
+const PAPER_WORLD = 1008
 /** History rows scanned for the sidebar's "Continue" list (most are filtered out as open or repeated). */
 const RECENT_SCAN = 40
 /** How long a shown panel view gets to produce one animation frame before it counts as not drawing. */
@@ -241,6 +244,9 @@ export class BrowserWindowController {
       onRuntime: (id, patch) => {
         const prev = this.runtime.get(id) ?? IDLE_RUNTIME
         this.runtime.set(id, { ...prev, ...patch, live: true })
+        // The page has loaded: paper mode looks at it (it does nothing unless the page is a paper).
+        if (patch.loading === false && prev.loading && core.settings.tabs.paperMode && /^https?:/i.test(core.model.getTab(id)?.url ?? ''))
+          void this.views.get(id)?.wc.executeJavaScriptInIsolatedWorld(PAPER_WORLD, [{ code: paperModeScript() }]).catch(() => {})
         // A scene's tab has loaded: put its scroll position back.
         if (patch.loading === false && prev.loading && this.sceneScroll.has(id)) {
           const y = this.sceneScroll.get(id)!
@@ -2934,6 +2940,12 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return this.openInternal(DOWNLOADS_URL)
       case 'trail.open':
         return this.openInternal(TRAIL_URL)
+      case 'page.paperWeb': {
+        const tab = model.activeTabId ? model.getTab(model.activeTabId) : undefined
+        const web = tab && arxivHtmlUrl(tab.url)
+        if (web) return void this.activeLive()?.wc.loadURL(web).catch(() => {})
+        return this.core.pushToast({ id: `paper-${Date.now()}`, kind: 'info', text: 'This works on an arXiv abstract or PDF page', archivedIds: [] })
+      }
       case 'page.devtools':
         wc?.openDevTools({ mode: 'detach' })
         return
