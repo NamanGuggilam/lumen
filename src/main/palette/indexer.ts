@@ -1,4 +1,5 @@
 /** Builds the PaletteIndex pushed to the overlay, and rebuilds it lazily on change. Main process. */
+import type { Scene } from '../../shared/scenes'
 import { COMMANDS, type CommandId } from '../../shared/commands'
 import type { ArchivedTab, HistoryEntry, ID, Space, Tab } from '../../shared/model'
 import { PALETTE_HISTORY_LIMIT, type PaletteActionEntry, type PaletteBookmarkEntry, type PaletteIndex } from '../../shared/palette'
@@ -35,6 +36,8 @@ export interface IndexerDeps {
     bookmarks?: { all(): BookmarkRow[] }
   }
   settings: Settings
+  /** Saved scenes (optional so existing callers/mocks keep working). */
+  scenes?: readonly Scene[]
 }
 
 const ENGINE_NAMES: Record<Exclude<Settings['search']['engine'], 'custom'>, string> = {
@@ -83,7 +86,7 @@ const EXTRA_KEYWORDS: Partial<Record<CommandId, string[]>> = {
 }
 
 /** Actions catalogue: every user command plus Space/theme/settings actions. */
-export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null, s: Settings): PaletteActionEntry[] {
+export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null, s: Settings, scenes: readonly Scene[] = []): PaletteActionEntry[] {
   const out: PaletteActionEntry[] = []
   const cmd = (id: CommandId, title: string = COMMANDS[id].label, keywords: string[] = []) =>
     out.push({
@@ -116,6 +119,10 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
         keywords: ['space', 'go to', sp.name],
         action: { kind: 'activateSpace', spaceId: sp.id },
       })
+  // Scenes: open or delete a saved one. (Saving is typing "scene" and a name.)
+  for (const sc of scenes) out.push({ key: `scene:open:${sc.id}`, title: `Open scene: ${sc.name}`, keywords: ['scene', 'restore', 'arrangement', 'tabs'], action: { kind: 'openScene', id: sc.id } })
+  out.push({ key: 'scene:save', title: 'Save a scene: type "scene" and a name', keywords: ['scene', 'save', 'arrangement', 'session'], action: { kind: 'saveScene', name: '' } })
+  for (const sc of scenes) out.push({ key: `scene:delete:${sc.id}`, title: `Delete scene: ${sc.name}`, keywords: ['scene', 'remove'], action: { kind: 'deleteScene', id: sc.id } })
   for (const id of Object.keys(COMMANDS) as CommandId[]) {
     if (id === 'tab.new' || id === 'settings.open' || id === 'downloads.open' || /^space\.[1-9]$/.test(id)) continue
     cmd(id)
@@ -124,7 +131,7 @@ export function buildActions(spaces: readonly Space[], activeSpaceId: ID | null,
 }
 
 export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: HistoryEntry[]): PaletteIndex {
-  const { model, db, settings } = deps
+  const { model, db, settings, scenes } = deps
   const spaces = model.spaces.filter((sp) => sp.kind !== 'quick') // Quick Search is temporary: never listed
   const activeSpaceId = model.activeSpaceId ?? spaces[0]?.id ?? ''
   const hist = history ?? db.history.topByFrecency(PALETTE_HISTORY_LIMIT)
@@ -157,7 +164,7 @@ export function buildPaletteIndex(deps: IndexerDeps, version = 0, history?: Hist
       faviconUrl: a.faviconUrl,
       archivedAt: a.archivedAt,
     })),
-    actions: buildActions(spaces, activeSpaceId, settings),
+    actions: buildActions(spaces, activeSpaceId, settings, scenes),
     engineName: engineName(settings),
     searchTemplate: searchTemplate(settings),
   }
@@ -169,6 +176,8 @@ export interface IndexerCore {
   /** Live settings (read on every build). */
   readonly settings: Settings
   onSettings(l: (s: Settings, prev: Settings) => void): () => void
+  readonly scenes?: readonly Scene[]
+  onScenes?(l: () => void): () => void
 }
 
 /** Caches the index, rebuilds lazily when dirty, and notifies (debounced) on any source change. */
@@ -184,14 +193,14 @@ export class PaletteIndexer {
     private readonly core: IndexerCore,
     private readonly debounceMs = PALETTE_NOTIFY_DEBOUNCE_MS,
   ) {
-    this.offs = [core.model.onChange(() => this.dirty()), core.onSettings(() => this.dirty())]
+    this.offs = [core.model.onChange(() => this.dirty()), core.onSettings(() => this.dirty()), ...(core.onScenes ? [core.onScenes(() => this.dirty())] : [])]
   }
 
   get(): PaletteIndex {
     if (!this.cached) {
       this.history ??= this.core.db.history.topByFrecency(PALETTE_HISTORY_LIMIT)
       this.cached = buildPaletteIndex(
-        { model: this.core.model, db: this.core.db, settings: this.core.settings },
+        { model: this.core.model, db: this.core.db, settings: this.core.settings, scenes: this.core.scenes },
         ++this.version,
         this.history,
       )

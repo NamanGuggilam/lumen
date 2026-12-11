@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { addScene, makeScene } from '../shared/scenes'
 import { CLAUDE_PAGE_MAX_CHARS, CLAUDE_PANEL_ID, CLAUDE_URL, myNoteSnippet, myNoteTitle, noteKey, notePreview, type NotesUiState, type NotesView } from '../shared/notes'
 /** A copy of the clipboard that can be written back (items from read() can't be written directly). */
 async function snapshotClipboard(): Promise<Electron.ClipboardItem[] | null> {
@@ -239,6 +241,12 @@ export class BrowserWindowController {
       onRuntime: (id, patch) => {
         const prev = this.runtime.get(id) ?? IDLE_RUNTIME
         this.runtime.set(id, { ...prev, ...patch, live: true })
+        // A scene's tab has loaded: put its scroll position back.
+        if (patch.loading === false && prev.loading && this.sceneScroll.has(id)) {
+          const y = this.sceneScroll.get(id)!
+          this.sceneScroll.delete(id)
+          void this.views.get(id)?.wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code: `window.scrollTo(0, ${Math.round(y)})` }]).catch(() => {})
+        }
         // Crash state only changes view visibility; relayout (never a re-entrant sync).
         if (showsCard({ ...prev, ...patch }) !== showsCard(prev)) this.layout()
         this.broadcastState()
@@ -2405,6 +2413,69 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
    * Run a ⌘T palette result. Open tabs switch (any Space) instead of duplicating; everything else
    * opens a new tab in the current Space. The palette closes and focus returns to the page.
    */
+  // ── Scenes ────────────────────────────────────────────────────────────────
+  /** Scroll positions to put back when a scene's tab first finishes loading. */
+  private readonly sceneScroll = new Map<ID, number>()
+
+  /** The active Space's tabs in the order they are shown (a tab, then its subpages; folders after their position). */
+  private sceneTabs(): Tab[] {
+    const m = this.core.model
+    const space = m.activeSpaceId
+    const all = m.openTabs.filter((t) => t.spaceId === space && !t.favoriteId && t.snoozedUntil === undefined)
+    const folderOrder = new Map(m.folders.map((f) => [f.id, f.order]))
+    const pos = (t: Tab) => (t.folderId ? (folderOrder.get(t.folderId) ?? 0) : t.order)
+    const tops = all.filter((t) => !t.parentId).sort((a, b) => Number(b.pinned) - Number(a.pinned) || pos(a) - pos(b) || Number(!!a.folderId) - Number(!!b.folderId) || a.order - b.order)
+    return tops.flatMap((t) => [t, ...all.filter((c) => c.parentId === t.id).sort((a, b) => a.order - b.order)])
+  }
+
+  /** Save the active Space's arrangement under `name` (a scene with that name is replaced). */
+  async saveScene(name: string): Promise<void> {
+    const toast = (text: string) => this.core.pushToast({ id: `scene-${Date.now()}`, kind: 'info', text, archivedIds: [] })
+    if (!name.trim()) return toast('To save a scene, type “scene” and a name in the command bar')
+    const m = this.core.model
+    if (m.activeSpaceId && this.core.privateSpaceIds().has(m.activeSpaceId)) return toast('Incognito tabs are not saved in scenes')
+    const tabs = this.sceneTabs()
+    const scroll = await Promise.all(
+      tabs.map(async (t) => {
+        const lt = this.views.get(t.id)
+        if (!lt) return undefined
+        const y: unknown = await lt.wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code: 'Math.round(window.scrollY)' }]).catch(() => undefined)
+        return typeof y === 'number' ? y : undefined
+      }),
+    )
+    const scene = makeScene({
+      id: randomUUID(),
+      name,
+      now: Date.now(),
+      tabs: tabs.map((t, i) => ({ id: t.id, url: t.url, title: t.customTitle ?? t.title, scrollY: scroll[i] })),
+      activeId: m.activeTabId,
+      splitIds: this.split?.tabIds,
+      panelId: this.panels?.isOpen ? this.panels.activeId : null,
+    })
+    if (!scene) return toast('There are no web pages here to save')
+    this.core.setScenes(addScene(this.core.scenes, scene))
+    toast(`Saved scene “${scene.name}” (${scene.tabs.length} ${scene.tabs.length === 1 ? 'tab' : 'tabs'})`)
+  }
+
+  /** Open a scene in the active Space: its tabs as a group named after it, then the split view and the panel. */
+  openScene(id: string): void {
+    const scene = this.core.scenes.find((x) => x.id === id)
+    if (!scene) return
+    const m = this.core.model
+    const made = scene.tabs.map((t) => {
+      const tab = m.createTab({ url: t.url, activate: false, intoFolder: false })
+      if (t.scrollY) this.sceneScroll.set(tab.id, t.scrollY)
+      return tab.id
+    })
+    m.createFolder({ name: scene.name, tabIds: made, group: true })
+    const active = made[scene.active ?? 0] ?? made[0]
+    if (active) m.activateTab(active)
+    const panes = (scene.split ?? []).map((i) => made[i]).filter((x): x is ID => !!x)
+    for (let i = 1; i < panes.length; i++) this.openSplit(panes[i - 1]!, panes[i]!, 'right')
+    if (panes.length >= 2 && active && panes.includes(active)) m.activateTab(active)
+    if (scene.panelId && this.panels?.has(scene.panelId)) this.panels.select(scene.panelId)
+  }
+
   executePalette(action: PaletteAction): void {
     const m = this.core.model
     const openNew = (url: string) => {
@@ -2442,6 +2513,16 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         const sp = m.createSpace({ name: 'New Space', color })
         m.activateSpace(sp.id)
         return
+      }
+      case 'saveScene':
+        return void this.saveScene(action.name)
+      case 'openScene':
+        return this.openScene(action.id)
+      case 'deleteScene': {
+        const sc = this.core.scenes.find((x) => x.id === action.id)
+        if (!sc) return
+        this.core.setScenes(this.core.scenes.filter((x) => x.id !== action.id))
+        return this.core.pushToast({ id: `scene-${Date.now()}`, kind: 'info', text: `Deleted scene “${sc.name}”`, archivedIds: [] })
       }
       case 'setTheme':
         this.core.setSettings({ appearance: { theme: action.theme } })

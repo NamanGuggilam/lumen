@@ -25,6 +25,9 @@ export type PaletteAction =
   | { kind: 'activateSpace'; spaceId: ID }
   | { kind: 'createSpace' }
   | { kind: 'setTheme'; theme: 'light' | 'dark' | 'system' }
+  | { kind: 'saveScene'; name: string } // "scene <name>": save this Space's arrangement
+  | { kind: 'openScene'; id: string }
+  | { kind: 'deleteScene'; id: string }
 
 export interface PaletteItem {
   /** Stable key within one result list. */

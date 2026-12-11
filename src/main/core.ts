@@ -1,3 +1,4 @@
+import { sanitizeScenes, SCENES_KEY, type Scene } from '../shared/scenes'
 import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type MyNote, type PageNote } from '../shared/notes'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -497,6 +498,22 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Scenes (saved arrangements of a Space) ─────────────────────────────────
+  private _scenes: Scene[] | null = null
+  private readonly sceneListeners = new Set<() => void>()
+  get scenes(): Scene[] {
+    this._scenes ??= sanitizeScenes(this.db.kv.getRaw(SCENES_KEY))
+    return this._scenes
+  }
+  setScenes(next: Scene[]): void {
+    this._scenes = next
+    this.db.kv.setRaw(SCENES_KEY, next)
+    for (const l of this.sceneListeners) l()
+  }
+  onScenes(l: () => void): () => void {
+    this.sceneListeners.add(l)
+    return () => this.sceneListeners.delete(l)
+  }
   // ── Read Later (right panel) ───────────────────────────────────────────────
   private _readLater: ReadLaterItem[] | null = null
   private readonly readLaterListeners = new Set<() => void>()

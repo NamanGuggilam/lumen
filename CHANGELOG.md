@@ -1,5 +1,15 @@
 # Changelog
 
+## Scenes (2026-12-11)
+
+- A scene is a saved arrangement of a Space: its web tabs in order, the one you were on, how far each loaded tab was scrolled, the split view, and the open right-panel site.
+- **Save:** in the command bar type `scene` and a name ("scene Physics"); the first action is Save scene "Physics". A scene with the same name is replaced. Incognito Spaces are not saved.
+- **Open:** "Open scene: Physics" in the command bar. Its tabs open in the current Space as a tab group named after the scene, the tab you were on is selected, the split view and panel come back, and each tab scrolls to where it was when it first loads. Nothing already open is closed.
+- **Delete:** "Delete scene: Physics" in the command bar.
+- `src/shared/scenes.ts` (pure), stored in kv (`scenes`) by `core.scenes` / `setScenes`; `saveScene` / `openScene` in `browserWindow.ts`; palette actions `saveScene` / `openScene` / `deleteScene`.
+- Not built: a list of scenes in Settings, renaming, pinned sites and locked tabs keep their place rather than being duplicated specially (they are saved as plain tabs).
+- Tests: `scenes.test.ts`, `scenes.spec.ts`.
+
 ## Tabs that age (2026-12-11)
 
 First of six ideas the owner picked (trail map, tabs that age, paper mode, live clippings, scenes, calendar Spaces).

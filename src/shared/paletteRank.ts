@@ -2,6 +2,7 @@
  * Palette ranking: pure, allocation-light, runs in the overlay renderer on every keystroke.
  * Call `prepareIndex` once per pushed index, then `rankPalette` per keystroke.
  */
+import { sceneNameFromQuery } from './scenes'
 import type {
   PaletteAction,
   PaletteActionEntry,
@@ -516,11 +517,12 @@ export function rankPalette(prep: PreparedIndex, query: string, opts: PaletteRan
     }
     if (total) actTop.add(total, a)
   }
-  if (actTop.items.length)
-    sections.set(
-      'actions',
-      actTop.items.map(({ score, v }) => actionItem(v, score, titleRanges(tokens, v.titleLower, v.e.title))),
-    )
+  const acts = actTop.items.map(({ score, v }) => actionItem(v, score, titleRanges(tokens, v.titleLower, v.e.title)))
+  // "scene <name>": save this Space's arrangement under that name (first among the actions).
+  const sceneName = sceneNameFromQuery(query)
+  if (sceneName)
+    acts.unshift({ key: 'act:scene:save', section: 'actions', title: `Save scene "${sceneName}"`, subtitle: 'The tabs of this Space, the split view and the open panel', score: Number.MAX_SAFE_INTEGER, action: { kind: 'saveScene', name: sceneName } })
+  if (acts.length) sections.set('actions', acts)
 
   return { query, top, sections: ordered(sections) }
 }
