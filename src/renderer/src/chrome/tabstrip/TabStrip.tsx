@@ -8,11 +8,12 @@
  * ungroup, close or save it as a folder. Tabs drag to reorder and into or out of a group.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { upNextWhen } from '../../../../shared/calendarSpaces'
 import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../../../shared/favorites'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
 import { buildStrip, dropMove, groupable, tabAge, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
-import { IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
+import { IconCalendar, IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
@@ -627,6 +628,22 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       </button>
       {/* Empty space at the end moves the window (an empty leaf: see dragRegions.spec). */}
       <div className="ts-drag" aria-hidden />
+      {/* Calendar Spaces: the event under way or coming up. Click goes to the Space that matches it. */}
+      {snapshot.upNext && (
+        <button
+          type="button"
+          className="ts-next"
+          title={snapshot.upNext.spaceName ? `${snapshot.upNext.title}\nClick to switch to ${snapshot.upNext.spaceName}` : snapshot.upNext.title}
+          data-testid="strip-next"
+          data-space-id={snapshot.upNext.spaceId}
+          disabled={!snapshot.upNext.spaceId || snapshot.upNext.spaceId === snapshot.activeSpaceId}
+          onClick={() => snapshot.upNext?.spaceId && void actions.activateSpace(snapshot.upNext.spaceId)}
+        >
+          <IconCalendar />
+          <span className="ts-next-title">{snapshot.upNext.title || 'Event'}</span>
+          <span className="ts-next-when">{upNextWhen(snapshot.upNext, now, (at) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</span>
+        </button>
+      )}
     </div>
   )
 }

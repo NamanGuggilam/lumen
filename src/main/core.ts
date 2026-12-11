@@ -1,3 +1,4 @@
+import { CalendarSpaces } from './calendar/calendarSpaces'
 import { sanitizeTrailSaved, TRAIL_SAVED_KEY, trailDayOf, trailDayRange, trailOrigin, type TrailDay, type TrailStep } from '../shared/trail'
 import { sanitizeScenes, SCENES_KEY, type Scene } from '../shared/scenes'
 import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type MyNote, type PageNote } from '../shared/notes'
@@ -35,6 +36,8 @@ export interface CoreOptions {
   startUrl?: string
   /** Encrypts saved passwords (safeStorage in the app; an in-memory key in tests). Default: in-memory. */
   passwordCipher?: PasswordCipher
+  /** Path of the `lumen-calendar` helper (calendar Spaces). Absent: the calendar is unavailable. */
+  calendarHelperPath?: string
 }
 
 /**
@@ -499,6 +502,17 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Calendar Spaces ────────────────────────────────────────────────────────
+  readonly calendar = new CalendarSpaces({
+    helperPath: () => this.opts.calendarHelperPath ?? '',
+    settings: () => this.settings.calendar,
+    spaces: () => this.model.spaces.map((s) => ({ id: s.id, name: s.name, kind: s.kind, private: s.private })),
+    activeSpaceId: () => this.model.activeSpaceId,
+    offer: (event, space) =>
+      this.pushToast({ id: `calendar-${event.start}`, kind: 'calendarSpace', text: `${event.title || 'An event'} ${event.start > Date.now() ? 'is about to start' : 'has started'}. Switch to ${space.name}?`, archivedIds: [], spaceId: space.id }),
+    changed: () => this.emit(),
+  })
+
   // ── Trail (which page led to which) ────────────────────────────────────────
   /** The newest step of each tab in this run. */
   private readonly trailAt = new Map<string, number>()

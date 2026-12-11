@@ -2176,6 +2176,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       profiles: this.core.profiles.list(),
       folders: [...m.folders],
       favorites: this.favoriteViews(),
+      upNext: this.core.calendar.upNext,
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },

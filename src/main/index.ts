@@ -179,8 +179,11 @@ void app.whenReady().then(async () => {
     startUrl: process.env.LUMEN_START_URL,
     // Saved passwords: the macOS Keychain in the app; tests use an in-memory key (no Keychain prompt).
     passwordCipher: process.env.LUMEN_TEST ? memoryCipher() : safeStorageCipher(),
+    // Packaged: Contents/Resources/bin (extraResources); dev: <repo>/resources/bin (scripts/build-native.mjs).
+    calendarHelperPath: app.isPackaged ? join(process.resourcesPath, 'bin', 'lumen-calendar') : join(app.getAppPath(), 'resources', 'bin', 'lumen-calendar'),
   })
   core.launch()
+  core.calendar.start()
   // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).
   setProfileRegistry(core.profiles)
   // chrome.permissions.request prompts go to the active window's overlay (the UI draws the card).

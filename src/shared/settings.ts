@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 40
+export const SETTINGS_VERSION = 41
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -233,6 +233,16 @@ export const SettingsSchema = z.object({
       trailKeepDays: z.number().min(1).max(365).default(30),
     })
     .prefault({}),
+  calendar: z
+    .object({
+      /** Calendar Spaces: when an event starts and a Space matches it, offer to switch. Turning it on is what makes macOS ask for calendar access. */
+      spaces: z.boolean().default(false),
+      /** Show the event under way or coming up at the end of the tab bar. */
+      showNext: z.boolean().default(true),
+      /** Offer the switch this many minutes before the event starts. */
+      leadMinutes: z.number().min(0).max(30).default(1),
+    })
+    .prefault({}),
   downloads: z
     .object({
       /** Folder for downloads; '' = the system Downloads folder. */
@@ -447,6 +457,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   38: (s) => ({ ...s, version: 39 }),
   // v39 → v40: tabs.paperMode (new, defaults fill in).
   39: (s) => ({ ...s, version: 40 }),
+  // v40 → v41: calendar.* (calendar Spaces; new, off by default).
+  40: (s) => ({ ...s, version: 41 }),
 }
 
 /**

@@ -1,5 +1,15 @@
 # Changelog
 
+## Calendar Spaces (2026-12-11)
+
+- When an event on your calendar is starting and a Space has its name, Lumen offers to switch: "AP Physics is about to start. Switch to Physics?" with Switch / Not now. Offered once per event, from `calendar.leadMinutes` (1) before the start until ten minutes in, and not when you are already in that Space.
+- Matching: the Space's name as whole words in the event's title, else in the calendar's name (the calendar "School" and the Space "School"); the longest name wins. Inbox, Quick Search, Incognito and names under three letters never match.
+- The end of the tab bar shows the event under way or coming up in the next 12 hours ("AP Physics · in 12 min"); click it to go to its Space.
+- **Off by default** (Settings, General, Calendar Spaces): turning it on is what makes macOS ask for calendar access. It reads the Mac's own calendars (EventKit, so Google Calendar synced through Internet Accounts is included) with the small `lumen-calendar` helper, which is back (`native/lumen-calendar.swift`, `scripts/build-native.mjs`, the calendar usage strings in Info.plist). Nothing leaves the Mac. The helper never runs under `LUMEN_TEST`.
+- Settings v41: `calendar.spaces`, `calendar.showNext`, `calendar.leadMinutes`. Code: `src/shared/calendarSpaces.ts` (pure), `src/main/calendar/calendarSpaces.ts`, toast kind `calendarSpace`, snapshot `upNext`.
+- Not verified: the helper against the real calendar and the macOS permission prompt (the owner has to turn it on). The earlier "Up next" list in the sidebar stays removed.
+- Tests: `calendarSpaces.test.ts`, `calendarSpaces.spec.ts`.
+
 ## Paper mode (2026-12-11)
 
 - On a research paper's web page, pointing at a citation, an equation number, a figure or table reference or a footnote mark shows what it points to in a small card next to the pointer (the reference text, the equation itself), so you keep your place. The card stays while the pointer is on it (links inside it work) and goes on scroll, Esc or when the pointer leaves.

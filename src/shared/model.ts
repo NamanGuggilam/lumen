@@ -236,10 +236,11 @@ export interface Toast {
   /**
    * 'archived' → "· Restore"; 'locked' → "· Unlock" (tabId); 'snoozed' → "· Open" (tabId);
    * 'spaceDeleted' → "· Undo" (space:restore {spaceId}); 'panelRemoved' → "· Undo" (panel:restore {panelId});
-   * 'googleImport' → Import / Not now; 'folderSuggest' → Create folder / Not now; 'info' → no action.
+   * 'googleImport' → Import / Not now; 'folderSuggest' → Create folder / Not now; 'calendarSpace' → Switch / Not now
+   * (spaceId); 'info' → no action.
    * Dismissing a 'spaceDeleted' toast (toast:dismiss) purges the deleted Space for good.
    */
-  kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'panelRemoved' | 'info' | 'googleImport' | 'folderSuggest'
+  kind: 'archived' | 'locked' | 'snoozed' | 'spaceDeleted' | 'panelRemoved' | 'info' | 'googleImport' | 'folderSuggest' | 'calendarSpace'
   text: string
   /** Archived tab ids that "Restore" brings back. */
   archivedIds: ID[]
@@ -266,6 +267,8 @@ export interface BrowserSnapshot {
   folders: Folder[] // all spaces
   /** Favorites of the active Space's profile (empty for private / Quick Search Spaces), in tile order. */
   favorites?: import('./favorites').FavoriteView[]
+  /** Calendar Spaces: the event under way or coming up, for the end of the tab bar (absent when off or nothing soon). */
+  upNext?: import('./calendarSpaces').UpNext | null
   tabs: TabView[] // all spaces
   activeSpaceId: ID
   /**

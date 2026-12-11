@@ -10,11 +10,11 @@ export function ToastCard({
   actions,
 }: {
   toast: Toast
-  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'restorePanel' | 'importGoogleForTab' | 'createSuggestedFolder'>>
+  actions: Pick<SidebarActions, 'dismissToast' | 'restoreArchived'> & Partial<Pick<SidebarActions, 'unlockTab' | 'activateTab' | 'restoreSpace' | 'restorePanel' | 'importGoogleForTab' | 'createSuggestedFolder' | 'activateSpace'>>
 }) {
   const [paused, setPaused] = useState(false)
   useEffect(() => {
-    if (paused || toast.kind === 'googleImport' || toast.kind === 'folderSuggest') return // these wait for an answer
+    if (paused || toast.kind === 'googleImport' || toast.kind === 'folderSuggest' || toast.kind === 'calendarSpace') return // these wait for an answer
     const t = setTimeout(() => void actions.dismissToast(toast.id), TOAST_MS)
     return () => clearTimeout(t)
   }, [paused, toast.id, actions])
@@ -96,6 +96,24 @@ export function ToastCard({
         <>
           <button className="link" onClick={() => void actions.importGoogleForTab?.(toast.tabId!, toast.googleImport!.browser, toast.id)}>
             Import from {toast.googleImport.name}
+          </button>
+          <span className="toast-sep" aria-hidden="true">·</span>
+          <button className="link" onClick={() => void actions.dismissToast(toast.id)}>
+            Not now
+          </button>
+        </>
+      )}
+      {toast.kind === 'calendarSpace' && toast.spaceId && actions.activateSpace && (
+        <>
+          <button
+            className="link"
+            data-testid="toast-calendar-switch"
+            onClick={() => {
+              void actions.activateSpace?.(toast.spaceId!)
+              void actions.dismissToast(toast.id)
+            }}
+          >
+            Switch
           </button>
           <span className="toast-sep" aria-hidden="true">·</span>
           <button className="link" onClick={() => void actions.dismissToast(toast.id)}>

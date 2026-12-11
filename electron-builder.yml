@@ -25,6 +25,8 @@ extraResources:
   - from: resources/app-icons
     to: app-icons
     filter: ['*.png'] # Dock icon choices (Settings → Appearance → App icon)
+  - from: resources/bin
+    to: bin # small native helpers built by scripts/build-native.mjs (lumen-calendar: calendar Spaces)
 afterPack: build/afterPack.cjs # castLabs VMP signing, then (no Developer ID) ad-hoc code signing
 
 mac:
@@ -49,6 +51,8 @@ mac:
     CFBundleURLTypes:
       - CFBundleURLName: Web site URL
         CFBundleURLSchemes: [http, https]
+    NSCalendarsFullAccessUsageDescription: Lumen offers to switch to the Space that matches an event that is starting. Nothing leaves your Mac.
+    NSCalendarsUsageDescription: Lumen offers to switch to the Space that matches an event that is starting. Nothing leaves your Mac.
     NSCameraUsageDescription: A site you allowed wants to use your camera.
     NSMicrophoneUsageDescription: A site you allowed wants to use your microphone.
     NSLocationUsageDescription: A site you allowed wants to know your location.
