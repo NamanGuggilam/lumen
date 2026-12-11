@@ -1,0 +1,178 @@
+/* Trail page (lumen://trail): days on the left, the day's map on the right. Tokens only. */
+.tr-page {
+  height: 100%;
+  display: flex;
+  background: var(--bg);
+  color: var(--text);
+}
+.tr-days {
+  flex: none;
+  width: calc(var(--space-16) * 3.5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-3) var(--space-6) var(--space-6);
+  overflow-y: auto;
+}
+.tr-title {
+  margin: 0 0 var(--space-4) var(--space-2);
+  font-size: calc(var(--font-size-greeting) * 0.8);
+  font-weight: var(--weight-regular);
+}
+.tr-empty {
+  margin: var(--space-2);
+  color: var(--text-tertiary);
+}
+.tr-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-row);
+  text-align: left;
+  color: var(--text-secondary);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.tr-day:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tr-day.on {
+  background: var(--active-row);
+  color: var(--text);
+  box-shadow: var(--shadow-row);
+}
+.tr-day-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tr-day-sub {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+.tr-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tr-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-6) var(--space-3) var(--space-3);
+}
+.tr-spacer {
+  flex: 1;
+}
+.tr-input {
+  width: calc(var(--space-16) * 3.5);
+  height: var(--space-8);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  outline: none;
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.tr-input:focus-visible,
+.tr-day:focus-visible,
+.tr-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tr-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-6) var(--space-8) var(--space-3);
+}
+/* The map: a grid of equal cells; a card fills its cell but for the gap its line crosses. */
+.tr-map {
+  --tr-cell-w: calc(var(--space-16) * 3.75);
+  --tr-cell-h: calc(var(--space-10) + var(--space-3));
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tr-cols), var(--tr-cell-w));
+  grid-template-rows: repeat(var(--tr-rows), var(--tr-cell-h));
+  width: max-content;
+}
+.tr-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tr-lines path {
+  fill: none;
+  stroke: var(--hairline-strong);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+/* Opened in a new tab: the branch is drawn in the accent. */
+.tr-lines path.tab {
+  stroke: var(--accent);
+}
+.tr-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: var(--space-1) var(--space-6) var(--space-1) 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--text);
+  text-align: left;
+  transition:
+    box-shadow var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+.tr-card:hover {
+  box-shadow:
+    0 0 0 1px var(--hairline-strong),
+    var(--shadow-row);
+}
+.tr-card.dim {
+  opacity: 0.25;
+}
+.tr-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--favicon);
+  height: var(--favicon);
+  color: var(--text-tertiary);
+}
+.tr-icon img,
+.tr-icon svg {
+  width: var(--favicon);
+  height: var(--favicon);
+}
+.tr-card-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tr-card-title,
+.tr-card-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tr-card-title {
+  font-size: var(--font-size-sm);
+}
+.tr-card-sub {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}

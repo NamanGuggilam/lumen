@@ -1,3 +1,4 @@
+import type { TrailDay, TrailStep } from './trail'
 import type { CommandId } from './commands'
 import type { ArchivedTab, BrowserSnapshot, ID, PanelDef } from './model'
 import type { DeepPartial, Settings } from './settings'
@@ -224,6 +225,13 @@ export interface InvokeMap {
   'theme:reset': [void, void]
   'data:clear': [{ history: boolean; cookies: boolean; cache: boolean; archive: boolean; range: 'hour' | 'day' | 'week' | 'all' }, void]
   'downloads:chooseDirectory': [void, string | null]
+  // ── Trail (lumen://trail) ──
+  'trail:days': [void, TrailDay[]]
+  'trail:day': [{ day: string }, TrailStep[]]
+  'trail:open': [{ id: number }, void]
+  /** Name a day so it is kept (null drops the name). */
+  'trail:save': [{ day: string; name: string | null }, void]
+  'trail:delete': [{ day: string }, void]
   // ── Downloads list (Phase 6) ──
   'downloads:list': [void, DownloadEntry[]]
   /** Open the file. Risky types (shared/downloads isRiskyFile) answer 'needs-confirm' until `confirmed` is true. */
@@ -441,6 +449,11 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'theme:reset',
   'data:clear',
   'downloads:chooseDirectory',
+  'trail:days',
+  'trail:day',
+  'trail:open',
+  'trail:save',
+  'trail:delete',
   'downloads:list',
   'downloads:open',
   'downloads:show',

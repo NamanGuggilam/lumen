@@ -314,6 +314,24 @@ export const MIGRATIONS: Migration[] = [
       db.exec('ALTER TABLE folders ADD COLUMN color TEXT')
     },
   },
+  {
+    // The trail: every page you land on, and the step it came from (shared/trail.ts).
+    version: 16,
+    up: (db) => {
+      db.exec(`CREATE TABLE trail (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tab_id TEXT NOT NULL,
+        space_id TEXT NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        at INTEGER NOT NULL,
+        from_id INTEGER,
+        via TEXT NOT NULL
+      )`)
+      db.exec('CREATE INDEX trail_at ON trail (at)')
+      db.exec('CREATE INDEX trail_tab ON trail (tab_id, id)')
+    },
+  },
 ]
 
 interface P2Tab {

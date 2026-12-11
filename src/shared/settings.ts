@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 38
+export const SETTINGS_VERSION = 39
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -225,6 +225,10 @@ export const SettingsSchema = z.object({
       adblockExceptions: z.array(z.string().max(253)).max(500).default([]),
       /** Ask sites not to track or sell your data: sends `DNT: 1` and `Sec-GPC: 1` on every request. */
       doNotTrack: z.boolean().default(false),
+      /** Keep the trail: which page led to which, drawn as a map on lumen://trail. Never kept for Incognito Spaces. */
+      trail: z.boolean().default(true),
+      /** Days of trail kept (days you saved under a name are kept regardless). */
+      trailKeepDays: z.number().min(1).max(365).default(30),
     })
     .prefault({}),
   downloads: z
@@ -437,6 +441,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   36: (s) => ({ ...s, version: 37 }),
   // v37 → v38: tabs.fadeIdle / tabs.fadeAfterDays (new, defaults fill in).
   37: (s) => ({ ...s, version: 38 }),
+  // v38 → v39: privacy.trail / privacy.trailKeepDays (new, defaults fill in).
+  38: (s) => ({ ...s, version: 39 }),
 }
 
 /**

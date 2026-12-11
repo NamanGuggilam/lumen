@@ -13,7 +13,7 @@ import { profileRegistry, setProfileRegistry } from './profiles/registry'
 import { clearAcceptCh, configureSessionUserAgent } from './compat/requestHeaders'
 import { INTERNAL_PARTITION } from './views/liveTab'
 import { chromeHints } from './compat/clientHints'
-import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads } from './privacy'
+import { ContentBlocker, chooseDirectory, clearBrowsingData, configureDownloads, rangeStart } from './privacy'
 import { PermissionStore } from './privacy/permissions'
 import { PermissionManager } from './privacy/permissionManager'
 import { originOf } from '../shared/permissions'
@@ -267,6 +267,7 @@ void app.whenReady().then(async () => {
         sessions: () => allPartitions().map((p) => getSession(p)),
       }).then(() => {
         core.historyChanged()
+        if (opts.history) core.clearTrail(rangeStart(opts.range, Date.now()))
         // Client-hint opt-ins are site data too (only a full clear of cookies forgets them, like Chrome's "all time").
         if (opts.cookies && opts.range === 'all') for (const p of allPartitions()) clearAcceptCh(getSession(p))
       }),

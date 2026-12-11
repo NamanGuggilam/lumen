@@ -73,7 +73,7 @@ import { contentSnippet, isRawPageMatch, pageSearchScript, PAGE_SEARCH_MAX_RESUL
 import { isGoogleBlockedUrl } from '../shared/googleImport'
 import { offerGoogleImport } from './importers/googleImportService'
 import type { ShortcutDispatcher } from './shortcuts'
-import { DOWNLOADS_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
+import { DOWNLOADS_URL, TRAIL_URL, internalPageUrl, isInternalUrl, SETTINGS_URL, type LiveTab } from './views/liveTab'
 import { ViewManager } from './views/viewManager'
 import { PeekHost } from './peek/peekHost'
 import { extensionsApi } from './extensions/api'
@@ -262,8 +262,13 @@ export class BrowserWindowController {
         const typed = this.typedNav.delete(id)
         if (core.isPrivateTab(id)) return // private Spaces never write history
         core.recordVisit(url, core.model.getTab(id)?.title ?? '', typed)
+        core.recordTrail(id, url)
       },
-      onTitle: (id, url, title) => !core.isPrivateTab(id) && core.updateHistoryTitle(url, title),
+      onTitle: (id, url, title) => {
+        if (core.isPrivateTab(id)) return
+        core.updateHistoryTitle(url, title)
+        core.titleTrail(id, url, title)
+      },
       onOpenWindow: (openerId, url, disposition) => {
         const opener = core.model.getTab(openerId)
         const activate = disposition !== 'background-tab'
@@ -2413,6 +2418,16 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
    * Run a ⌘T palette result. Open tabs switch (any Space) instead of duplicating; everything else
    * opens a new tab in the current Space. The palette closes and focus returns to the page.
    */
+  /** Trail page: go to a step. Its tab if that is still on the page, else a new tab. */
+  openTrailStep(id: number): void {
+    const step = this.core.db.trail.get(id)
+    if (!step || !/^https?:/i.test(step.url)) return
+    const m = this.core.model
+    const tab = m.getTab(step.tabId)
+    if (tab && tab.url === step.url && tab.snoozedUntil === undefined) return void m.activateTab(tab.id)
+    m.createTab({ url: step.url })
+  }
+
   // ── Scenes ────────────────────────────────────────────────────────────────
   /** Scroll positions to put back when a scene's tab first finishes loading. */
   private readonly sceneScroll = new Map<ID, number>()
@@ -2917,6 +2932,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return
       case 'downloads.open':
         return this.openInternal(DOWNLOADS_URL)
+      case 'trail.open':
+        return this.openInternal(TRAIL_URL)
       case 'page.devtools':
         wc?.openDevTools({ mode: 'detach' })
         return

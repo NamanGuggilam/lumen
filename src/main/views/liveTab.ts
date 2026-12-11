@@ -8,8 +8,9 @@ import { wireLoadErrors } from './loadErrors'
 export const INTERNAL_PARTITION = 'persist:lumen-internal'
 export const SETTINGS_URL = 'lumen://settings'
 export const DOWNLOADS_URL = 'lumen://downloads'
+export const TRAIL_URL = 'lumen://trail'
 /** Internal page name -> renderer entry (src/renderer/<name>.html). Unknown names fall back to settings. */
-const INTERNAL_PAGES = new Set(['settings', 'downloads'])
+const INTERNAL_PAGES = new Set(['settings', 'downloads', 'trail'])
 /** Canonical lumen:// URL for typed input ("lumen://downloads/" etc.), else settings. */
 export function internalPageUrl(url: string): string {
   const page = url.trim().replace(/^lumen:\/\//i, '').split(/[/?#]/)[0]!.toLowerCase()

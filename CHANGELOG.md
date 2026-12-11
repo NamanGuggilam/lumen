@@ -1,5 +1,15 @@
 # Changelog
 
+## Trail map (2026-12-11)
+
+- Lumen records every page you land on and the step it came from: the page before it in the same tab, or the page whose link opened it in a new tab (`core.recordTrail`, table `trail`, DB schema 16). Never for Incognito Spaces; a reload or a restored tab reloading its page adds nothing.
+- **The page:** View, Trail (Shift+Cmd+Y) or "Trail" in the command bar opens `lumen://trail`. Days on the left; the day's map on the right: one card per page, a line to the page it came from. A path in one tab runs level; a link opened in a new tab branches off (accent line). Click a card to go back to that page (its tab if it is still on it, else a new tab). A box dims everything that does not match what you type.
+- **Keeping a day:** name it ("Kerr hole") and it is kept past the retention time. Delete removes a day.
+- Settings v39, Privacy: `privacy.trail` (on) and `privacy.trailKeepDays` (30). Clearing history clears the trail of the same range.
+- Code: `src/shared/trail.ts` (pure: origin, layout, days), `TrailRepo`, `src/renderer/src/trail/`, IPC `trail:*`, command `trail.open`.
+- Known limit: a link opened from a subpage is drawn as coming from the subpage's parent tab (the model keeps one level of "opened from").
+- Tests: `trail.test.ts`, `trail.spec.ts`.
+
 ## Scenes (2026-12-11)
 
 - A scene is a saved arrangement of a Space: its web tabs in order, the one you were on, how far each loaded tab was scrolled, the split view, and the open right-panel site.

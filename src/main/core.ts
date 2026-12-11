@@ -1,3 +1,4 @@
+import { sanitizeTrailSaved, TRAIL_SAVED_KEY, trailDayOf, trailDayRange, trailOrigin, type TrailDay, type TrailStep } from '../shared/trail'
 import { sanitizeScenes, SCENES_KEY, type Scene } from '../shared/scenes'
 import { likePattern, MY_NOTES_LIMIT, NOTE_MAX_CHARS, NOTES_RECENT_LIMIT, noteKey, type MyNote, type PageNote } from '../shared/notes'
 import { randomUUID } from 'node:crypto'
@@ -498,6 +499,79 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Trail (which page led to which) ────────────────────────────────────────
+  /** The newest step of each tab in this run. */
+  private readonly trailAt = new Map<string, number>()
+  private trailPruned = 0
+  /** A tab landed on a page. Not for Incognito tabs, internal pages or a favorite's home being restored. */
+  recordTrail(tabId: string, url: string): void {
+    if (!this.settings.privacy.trail || !/^https?:/i.test(url) || this.isPrivateTab(tabId)) return
+    const tab = this.model.getTab(tabId)
+    if (!tab) return
+    let own = this.trailAt.get(tabId)
+    if (own === undefined) {
+      // First page of this tab in this run: carry on from where its trail stopped (a restored tab reloading its page
+      // is not a new step).
+      const last = this.db.trail.lastOfTab(tabId)
+      if (last) {
+        own = last.id
+        this.trailAt.set(tabId, last.id)
+        if (last.url === url) return
+      }
+    } else if (this.db.trail.get(own)?.url === url) return // a reload
+    const opener = tab.parentId ? this.trailAt.get(tab.parentId) : undefined
+    const id = this.db.trail.add({ tabId, spaceId: tab.spaceId, url, title: tab.url === url ? (tab.customTitle ?? tab.title) : '', at: Date.now(), ...trailOrigin(own, opener) })
+    this.trailAt.set(tabId, id)
+    this.pruneTrail()
+  }
+  /** The page's title arrived: put it on the tab's current step. */
+  titleTrail(tabId: string, url: string, title: string): void {
+    const id = this.trailAt.get(tabId)
+    if (id !== undefined && title && this.db.trail.get(id)?.url === url) this.db.trail.setTitle(id, title)
+  }
+  get trailSaved(): Record<string, string> {
+    return sanitizeTrailSaved(this.db.kv.getRaw(TRAIL_SAVED_KEY))
+  }
+  /** Name a day (kept past the retention time), or pass null to drop the name. */
+  saveTrailDay(day: string, name: string | null): void {
+    if (!trailDayRange(day)) return
+    const saved = this.trailSaved
+    if (name?.trim()) saved[day] = name.trim()
+    else delete saved[day]
+    this.db.kv.setRaw(TRAIL_SAVED_KEY, sanitizeTrailSaved(saved))
+  }
+  trailDays(): TrailDay[] {
+    const saved = this.trailSaved
+    return this.db.trail.days().map((d) => ({ ...d, ...(saved[d.day] ? { name: saved[d.day] } : {}) }))
+  }
+  trailDay(day: string): TrailStep[] {
+    const r = trailDayRange(day)
+    return r ? this.db.trail.between(r[0], r[1]) : []
+  }
+  deleteTrailDay(day: string): void {
+    const r = trailDayRange(day)
+    if (!r) return
+    this.db.trail.deleteBetween(r[0], r[1])
+    this.saveTrailDay(day, null)
+  }
+  /** Clearing history clears the trail of the same time (saved names of emptied days go too). */
+  clearTrail(since: number | null): void {
+    this.db.trail.deleteSince(since)
+    const have = new Set(this.db.trail.days().map((d) => d.day))
+    const saved = this.trailSaved
+    for (const day of Object.keys(saved)) if (!have.has(day)) delete saved[day]
+    this.db.kv.setRaw(TRAIL_SAVED_KEY, saved)
+    this.trailAt.clear()
+  }
+  /** At most once an hour: drop days older than the retention time, except saved ones. */
+  private pruneTrail(now = Date.now()): void {
+    if (now - this.trailPruned < 3_600_000) return
+    this.trailPruned = now
+    const cutoff = trailDayOf(now - this.settings.privacy.trailKeepDays * 86_400_000)
+    const saved = this.trailSaved
+    for (const d of this.db.trail.days()) if (d.day < cutoff && !saved[d.day]) this.deleteTrailDay(d.day)
+  }
+
   // ── Scenes (saved arrangements of a Space) ─────────────────────────────────
   private _scenes: Scene[] | null = null
   private readonly sceneListeners = new Set<() => void>()

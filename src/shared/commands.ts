@@ -48,6 +48,8 @@ export const COMMANDS = {
   'page.devtools': { label: 'Developer Tools', menu: 'View', accelerator: 'Alt+CmdOrCtrl+I' },
   /** Chrome uses Cmd+Shift+J; Alt+CmdOrCtrl+L is already Lock / Unlock Tab. */
   'downloads.open': { label: 'Downloads', menu: 'View', accelerator: 'Shift+CmdOrCtrl+J' },
+  /** The map of which page led to which (lumen://trail). */
+  'trail.open': { label: 'Trail', menu: 'View', accelerator: 'Shift+CmdOrCtrl+Y' },
   'settings.open': { label: 'Settings…', menu: 'File', accelerator: 'CmdOrCtrl+,' },
   /** Temporary Space for one-off lookups; its tabs clear when you leave it. (⌘K is left to web pages.) */
   'space.quickSearch': { label: 'Quick Search', menu: 'Window', accelerator: 'Alt+CmdOrCtrl+K' },

@@ -261,6 +261,8 @@ toggle('nowPlaying.pill', 'rightPanel', { label: 'Now playing in the rail', desc
 
 // ── Privacy & security ──────────────────────────────────────────────────────
 toggle('privacy.adblock', 'privacy', { label: 'Block ads and trackers', description: 'Built in, on in every Space, panel and private Space.', keywords: ['adblock', 'ad blocker', 'tracking', 'ublock'] })
+toggle('privacy.trail', 'privacy', { label: 'Keep the trail', description: 'Remembers which page led to which so the Trail page can draw your path. Stays on this Mac; never kept for Incognito Spaces.', keywords: ['trail', 'map', 'path', 'history', 'journey'] })
+slider('privacy.trailKeepDays', 'privacy', { label: 'Keep the trail for', description: 'Older days are removed, except days you saved under a name.', keywords: ['trail', 'retention', 'days'], visibleIf: (s) => s.privacy.trail }, { step: 1, format: (v) => (v === 1 ? '1 day' : `${Math.round(v)} days`) })
 add('privacy.adblockExceptions', 'privacy', { label: 'Sites where blocking is off', description: 'A site like example.com also covers its subdomains.', keywords: ['allowlist', 'whitelist', 'exceptions', 'hostnames'] }, { kind: 'list', placeholder: 'example.com', maxItems: 500 })
 toggle('passwords.autofill', 'passwords', { label: 'Fill saved passwords', description: 'Click a sign-in field to pick one of your saved logins for that site.', keywords: ['autofill', 'login', 'sign in', 'password', 'keychain'] })
 toggle('passwords.offerToSave', 'passwords', { label: 'Offer to save passwords', description: 'After you sign in, Lumen asks to save or update the password. Never in Incognito.', keywords: ['save', 'login', 'password', 'remember'] })

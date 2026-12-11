@@ -1,3 +1,4 @@
+import type { TrailStep } from '../../shared/trail'
 import { parseRules } from '../../shared/smartFolders'
 import type { Database, Statement } from 'better-sqlite3'
 import type { Favorite } from '../../shared/favorites'
@@ -657,5 +658,55 @@ export class FavoritesDbRepo {
   }
   delete(id: string): void {
     this.q.get('DELETE FROM favorites WHERE id = ?').run(id)
+  }
+}
+
+interface TrailRow {
+  id: number
+  tab_id: string
+  space_id: string
+  url: string
+  title: string
+  at: number
+  from_id: number | null
+  via: string
+}
+const trailStep = (r: TrailRow): TrailStep => ({ id: r.id, tabId: r.tab_id, spaceId: r.space_id, url: r.url, title: r.title, at: r.at, fromId: r.from_id, via: r.via === 'link' || r.via === 'tab' ? r.via : 'start' })
+
+/** The trail (shared/trail.ts): one row per page landed on. */
+export class TrailRepo {
+  private q: Stmts
+  constructor(db: Database) {
+    this.q = new Stmts(db)
+  }
+  add(s: Omit<TrailStep, 'id'>): number {
+    return Number(this.q.get('INSERT INTO trail (tab_id, space_id, url, title, at, from_id, via) VALUES (?, ?, ?, ?, ?, ?, ?)').run(s.tabId, s.spaceId, s.url, s.title, s.at, s.fromId, s.via).lastInsertRowid)
+  }
+  /** The newest step of a tab (to carry on from after a relaunch). */
+  lastOfTab(tabId: string): TrailStep | undefined {
+    const r = this.q.get('SELECT * FROM trail WHERE tab_id = ? ORDER BY id DESC LIMIT 1').get(tabId) as TrailRow | undefined
+    return r && trailStep(r)
+  }
+  get(id: number): TrailStep | undefined {
+    const r = this.q.get('SELECT * FROM trail WHERE id = ?').get(id) as TrailRow | undefined
+    return r && trailStep(r)
+  }
+  setTitle(id: number, title: string): void {
+    this.q.get('UPDATE trail SET title = ? WHERE id = ?').run(title, id)
+  }
+  between(start: number, end: number): TrailStep[] {
+    return (this.q.get('SELECT * FROM trail WHERE at >= ? AND at < ? ORDER BY at, id').all(start, end) as TrailRow[]).map(trailStep)
+  }
+  /** Local days that have steps, newest first. */
+  days(): { day: string; steps: number }[] {
+    return this.q.get("SELECT strftime('%Y-%m-%d', at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS steps FROM trail GROUP BY day ORDER BY day DESC").all() as { day: string; steps: number }[]
+  }
+  deleteBetween(start: number, end: number): void {
+    this.q.get('DELETE FROM trail WHERE at >= ? AND at < ?').run(start, end)
+  }
+  /** Delete steps from `since` on (null = everything). */
+  deleteSince(since: number | null): void {
+    if (since === null) this.q.get('DELETE FROM trail').run()
+    else this.q.get('DELETE FROM trail WHERE at >= ?').run(since)
   }
 }

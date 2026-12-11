@@ -1,7 +1,7 @@
 import BetterSqlite3, { type Database } from 'better-sqlite3'
 import { backupBeforeProfiles } from '../profiles/migrate'
 import { runMigrations } from './migrations'
-import { ArchivedRepo, BookmarksRepo, FavoritesDbRepo, FoldersRepo, HistoryRepo, KvRepo, SpacesRepo, TabsRepo } from './repos'
+import { ArchivedRepo, BookmarksRepo, FavoritesDbRepo, TrailRepo, FoldersRepo, HistoryRepo, KvRepo, SpacesRepo, TabsRepo } from './repos'
 
 export interface Db {
   raw: Database
@@ -13,6 +13,7 @@ export interface Db {
   bookmarks: BookmarksRepo
   kv: KvRepo
   favorites: FavoritesDbRepo
+  trail: TrailRepo
   close(): void
 }
 
@@ -41,6 +42,7 @@ export function openDatabase(path: string | ':memory:'): Db {
     bookmarks: new BookmarksRepo(raw),
     kv: new KvRepo(raw),
     favorites: new FavoritesDbRepo(raw),
+    trail: new TrailRepo(raw),
     close: () => raw.close(),
   }
 }
