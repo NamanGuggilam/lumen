@@ -165,6 +165,17 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
           />
         </div>
       </Section>
+      <Section title="Window style: Liquid Glass (tabs, chips and buttons as clear capsules, over a picture standing in for the desktop)">
+        <div data-style="glass" style={{ borderRadius: 'var(--radius-card)', padding: 'var(--space-3) 0', background: 'linear-gradient(120deg, var(--accent-soft), var(--hairline-strong) 45%, var(--accent) 130%)' }}>
+          <TabStrip
+            snapshot={{
+              ...snapshot,
+              folders: snapshot.folders.map((f, i) => (i === 0 ? { ...f, group: true, color: SPACE_PALETTE[2], name: 'Research' } : { ...f, collapsed: false, color: SPACE_PALETTE[1] })),
+            }}
+            actions={actions}
+          />
+        </div>
+      </Section>
       <Section title="Sidebar extras (tabs only in the top bar): Continue · Now playing · On this page">
         <div className="sb-root g-sb-static" data-side="left" style={{ width: 280 }}>
           <div className="sb-col" style={{ padding: 'var(--space-2)' }}>

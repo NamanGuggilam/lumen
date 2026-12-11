@@ -189,3 +189,10 @@ export function contrastIssues(c: ThemeColors, base: Record<ThemeMode, BaseToken
   }
   return out
 }
+
+/** The window styles in the order the "Window Style" command steps through them. */
+export const WINDOW_STYLES = ['classic', 'nebula', 'glass'] as const
+export type WindowStyle = (typeof WINDOW_STYLES)[number]
+export function nextWindowStyle(cur: WindowStyle): WindowStyle {
+  return WINDOW_STYLES[(WINDOW_STYLES.indexOf(cur) + 1) % WINDOW_STYLES.length]!
+}

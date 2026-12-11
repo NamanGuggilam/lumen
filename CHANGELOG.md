@@ -1,5 +1,16 @@
 # Changelog
 
+## Window style: Liquid Glass (2026-12-11)
+
+Owner: "make my browser liquid glass ... since that is what apple designed".
+
+- New value of `appearance.style`: **`glass`** ("Liquid Glass" in Settings, Appearance, Window style; the View, Window Style command now steps Classic, Nebula, Liquid Glass). Settings v43: a saved style moves to `glass`; a fresh profile still starts on Classic; Classic and Nebula stay selectable.
+- **What is the real system material and what is drawn.** The window is see-through and macOS blurs what is behind it (the window's vibrancy, as in Classic, but Lumen now lays its own colour over it at 0.5 / 0.42 instead of 0.94 / 0.88, so the desktop shows). The glass pieces on top are CSS: a clear fill, a bright rim along the top edge, a faint rim all round, a darker foot, a soft drop shadow. Apple's own Liquid Glass material (`NSGlassEffectView`) is not offered by Electron's `BaseWindow` options (`vibrancy`, `visualEffectState`, `backgroundMaterial` are the documented ones) and needs a native module, which the engine decision rules out. So nothing bends light at the edges.
+- **Surfaces:** window background (sheen across the top, a wash of the Space colour by `appearance.colorStrength`); top tab bar (tabs, group and family chips, the pins chip and pins, clippings, the calendar chip, the buttons are capsules; the active tab is the brightest capsule and floats instead of joining the page card); sidebar (active row, pinned tiles, address pill, an open folder as one clear panel, rail buttons); the page card (bright rim, deeper soft shadow); the command bar and other overlay cards and the floating sidebar (clearer, over their blurred copy of the page, kept solid enough for AA text on any page colour); toasts, the find bar and the right panel (rim only: they are separate native views over the live page, so a see-through fill would show raw page text); Downloads rows and Trail cards.
+- All of it is `src/renderer/src/styles/glass.css` (imported by `base.css`): tokens `--lg-*` in one block, colours through `light-dark()` so one set of rules serves both themes, selectors starting at `[data-style='glass']`. Quiet text levels are stepped up as in Nebula.
+- Gallery: "Window style: Liquid Glass". Tests: `settings.test.ts` (the move, the command's order), `tests/e2e/glassStyle.spec.ts` (alpha, capsules, floating active tab, the card does not move, the style reaches the overlay view; `LUMEN_SHOT=<prefix>` saves real window captures in light and dark).
+- Looked at in real window captures (light and dark, sidebar docked, a tab group, the command bar open). A window capture does not include the desktop behind the window, so how the wallpaper shows through was not seen.
+
 ## Live clippings (2026-12-11)
 
 - **View, Pin Part of This Page…** (Ctrl+Cmd+C, also in the command bar): the piece of the page under the pointer is outlined; a click pins it (the page never sees the click), Esc cancels. It appears at the end of the tab bar as the site's icon and the piece's current text ("91%", "4 : 1").

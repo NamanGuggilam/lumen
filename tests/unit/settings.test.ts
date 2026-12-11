@@ -126,3 +126,18 @@ describe('v18 -> v19', () => {
     expect(DEFAULT_SETTINGS.sidebar.showUrlPill).toBe(true)
   })
 })
+
+describe('v42 -> v43: Liquid Glass', () => {
+  it("a saved window style moves to 'glass' (the owner asked for it); a fresh profile still starts on Classic", () => {
+    expect(loadSettings({ version: 42, appearance: { style: 'nebula', colorStrength: 0.8 } }).appearance).toMatchObject({ style: 'glass', colorStrength: 0.8 })
+    expect(loadSettings({ version: 42 }).appearance.style).toBe('glass')
+    expect(loadSettings({ version: 30, appearance: { theme: 'dark' } }).appearance).toMatchObject({ style: 'glass', theme: 'dark' })
+    expect(DEFAULT_SETTINGS.appearance.style).toBe('classic')
+    // Chosen again after the move, it stays.
+    expect(loadSettings({ version: SETTINGS_VERSION, appearance: { style: 'nebula' } }).appearance.style).toBe('nebula')
+  })
+  it('the Window Style command steps Classic, Nebula, Liquid Glass and round again', async () => {
+    const { nextWindowStyle } = await import('../../src/shared/theme')
+    expect([nextWindowStyle('classic'), nextWindowStyle('nebula'), nextWindowStyle('glass')]).toEqual(['nebula', 'glass', 'classic'])
+  })
+})

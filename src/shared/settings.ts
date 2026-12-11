@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 42
+export const SETTINGS_VERSION = 43
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -38,9 +38,11 @@ export const SettingsSchema = z.object({
       density: z.enum(['compact', 'comfortable']).default('comfortable'),
       /**
        * Window look. 'classic': warm, neutral glass. 'nebula': the window frame and sidebar take the Space's colour
-       * as a soft gradient (solid: nothing behind the window shows through).
+       * as a soft gradient (solid: nothing behind the window shows through). 'glass': Liquid Glass, in the manner of
+       * macOS: the window is far more see-through (the system blur of what is behind it shows), and tabs, chips,
+       * tiles and cards are clear rounded pieces with a bright edge.
        */
-      style: z.enum(['classic', 'nebula']).default('classic'),
+      style: z.enum(['classic', 'nebula', 'glass']).default('classic'),
       /** Nebula: how much of the Space's colour the window takes (0 = barely, 1 = strong). */
       colorStrength: z.number().min(0).max(1).default(0.5),
       glass: z
@@ -467,6 +469,9 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   40: (s) => ({ ...s, version: 41 }),
   // v41 → v42: clippings.refreshMinutes (live clippings; new, defaults fill in).
   41: (s) => ({ ...s, version: 42 }),
+  // v42 → v43 (owner, 2026-12-11: "make my browser liquid glass"): appearance.style gains 'glass', and a saved
+  // style moves to it. Classic and Nebula stay selectable; a fresh profile still starts on Classic.
+  42: (s) => ({ ...s, appearance: { ...((s.appearance as Record<string, unknown>) ?? {}), style: 'glass' }, version: 43 }),
 }
 
 /**

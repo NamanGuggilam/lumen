@@ -1,6 +1,7 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/newsreader';
 @import './tokens.css';
+@import './glass.css';
 
 *,
 *::before,

@@ -1,0 +1,247 @@
+/*
+ * Window style "Liquid Glass" (appearance.style = 'glass'), in the manner of macOS.
+ *
+ * What is real and what is drawn: the window itself is see-through and macOS blurs what is behind it (the window's
+ * vibrancy material, as in Classic, but with far less of Lumen's own colour laid over it). The glass pieces on top
+ * (tabs, chips, tiles, rows, cards) are drawn here: a clear fill, a bright rim along the top edge, a faint rim all
+ * round, a darker line along the foot, and a soft drop shadow. The system's own Liquid Glass material
+ * (NSGlassEffectView) is not reachable from Electron without a native module, so nothing here bends light.
+ *
+ * Every value is a token defined in this block. Colours use light-dark(), which follows the theme's color-scheme,
+ * so one set of rules serves both themes. Selectors start at [data-style='glass'] (the root, or any wrapper: the
+ * design gallery shows the look inside a wrapper).
+ */
+[data-style='glass'] {
+  /* The pieces */
+  --lg-fill-quiet: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.05));
+  --lg-fill: light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.09));
+  --lg-fill-hover: light-dark(rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.14));
+  --lg-fill-active: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.2));
+  --lg-rim: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.34)); /* the bright top edge */
+  --lg-rim-soft: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.12)); /* all round */
+  --lg-rim-low: light-dark(rgb(31 30 28 / 0.1), rgb(0 0 0 / 0.4)); /* the foot */
+  --lg-edge: inset 0 1px 0 0 var(--lg-rim), inset 0 0 0 1px var(--lg-rim-soft), inset 0 -1px 0 0 var(--lg-rim-low);
+  --lg-edge-quiet: inset 0 1px 0 0 var(--lg-rim-soft), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06));
+  --lg-drop: 0 1px 2px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.35)), 0 4px 14px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.28));
+  --lg-drop-card: 0 2px 6px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.4)), 0 14px 36px light-dark(rgb(31 30 28 / 0.12), rgb(0 0 0 / 0.42));
+  --lg-backdrop: blur(var(--blur)) saturate(1.8);
+  /* The window: how much of Lumen's own colour lies over the system blur, and the sheen across the top. */
+  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.5), rgb(from var(--bg) r g b / 0.42));
+  --lg-sheen: light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07));
+  --lg-tint-top: calc(var(--user-color-strength, 0.5) * 44%); /* Space colour share at the top corner */
+  --lg-tint-low: calc(var(--user-color-strength, 0.5) * 12%);
+  /* Cards that float over a blurred copy of the page (command bar, floating sidebar). */
+  /* (The page under them can be any colour, light or dark: these stay solid enough for AA text on either.) */
+  --lg-card: light-dark(rgb(from var(--surface) r g b / 0.76), rgb(from var(--surface) r g b / 0.84));
+  --lg-float: light-dark(rgb(from var(--bg) r g b / 0.8), rgb(from var(--bg) r g b / 0.82));
+
+  /* Existing tokens, retuned: rows and tiles everywhere pick the glass up through these. */
+  --hover: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07));
+  --pressed: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.11));
+  --active-row: var(--lg-fill-active);
+  --shadow-row: var(--lg-edge), var(--lg-drop);
+  --ambient-strength: 0%; /* the window's own colour wash replaces the ambient glow */
+  /* The quieter text levels are stepped up: what is behind the window is no longer a known colour. */
+  --text-secondary: color-mix(in srgb, var(--text) 86%, transparent);
+  --text-tertiary: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+/* ── The window ───────────────────────────────────────────────────────────────────────────────────── */
+[data-style='glass'] .window-glass {
+  background:
+    linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--space-tint) var(--lg-tint-top), transparent) 0%,
+      color-mix(in srgb, var(--space-tint) var(--lg-tint-low), transparent) 58%,
+      color-mix(in srgb, var(--space-tint) calc(var(--lg-tint-top) * 0.7), transparent) 100%
+    ),
+    var(--lg-window);
+}
+/* Linux has no system blur behind the window: the same wash over the solid background. */
+:root[data-platform='linux'][data-style='glass'] .window-glass {
+  background:
+    linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
+    linear-gradient(165deg, color-mix(in srgb, var(--space-tint) var(--lg-tint-top), var(--bg)) 0%, color-mix(in srgb, var(--space-tint) var(--lg-tint-low), var(--bg)) 100%);
+}
+/* The page is the content under the glass: a bright rim and a deeper, softer shadow. */
+[data-style='glass'] .page-card {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1px var(--lg-rim-soft),
+    var(--lg-drop-card);
+}
+
+/* ── Top tab bar: every tab, chip and button is a clear capsule ───────────────────────────────────── */
+[data-style='glass'] .ts-tab {
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  background: var(--lg-fill-quiet);
+  box-shadow: var(--lg-edge-quiet);
+}
+[data-style='glass'] .ts-tab.locked {
+  padding: 0;
+}
+[data-style='glass'] .ts-tab:hover {
+  background: var(--lg-fill-hover);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .ts-tab.active,
+[data-style='glass'] .ts-root.join .ts-tab.active {
+  /* Glass floats: the active tab is the brightest capsule, not a piece of the page. */
+  align-self: center;
+  z-index: auto;
+  margin-bottom: 0;
+  height: calc(var(--tabstrip-height) - var(--space-3));
+  border-radius: var(--radius-pill);
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .ts-root.join .ts-tab.active:not(.leaving) .ts-flare,
+[data-style='glass'] .ts-flare {
+  display: none;
+}
+[data-style='glass'] .ts-tab.grouped::after,
+[data-style='glass'] .ts-root.join .ts-tab.active.grouped::after {
+  /* The group's colour line sits inside the capsule's curve, at the foot. */
+  top: auto;
+  bottom: var(--space-1);
+  left: var(--space-4);
+  right: var(--space-4);
+}
+[data-style='glass'] .ts-tab.selected {
+  background: var(--accent-soft);
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent),
+    var(--lg-drop);
+}
+[data-style='glass'] .ts-tab.in-split {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 55%, transparent),
+    var(--lg-edge-quiet);
+}
+[data-style='glass'] .ts-close {
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .ts-btn {
+  border-radius: var(--radius-pill);
+}
+[data-style='glass'] .ts-btn:hover,
+[data-style='glass'] .ts-next:not(:disabled):hover {
+  background: var(--lg-fill-hover);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .ts-btn.on {
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+/* Chips keep their colour: it shows through the glass. */
+[data-style='glass'] .ts-chip {
+  background: linear-gradient(color-mix(in srgb, var(--chip) 26%, transparent) 0 0), var(--lg-fill);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .ts-chip:hover {
+  background: linear-gradient(color-mix(in srgb, var(--chip) 38%, transparent) 0 0), var(--lg-fill-hover);
+}
+[data-style='glass'] .ts-pins-chip,
+[data-style='glass'] .ts-clip,
+[data-style='glass'] .ts-next {
+  background: var(--lg-fill);
+  box-shadow: var(--lg-edge-quiet);
+}
+[data-style='glass'] .ts-pins-chip:hover,
+[data-style='glass'] .ts-clip:hover {
+  background: var(--lg-fill-hover);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .ts-sep {
+  background: var(--lg-rim-soft);
+}
+
+/* ── Sidebar ──────────────────────────────────────────────────────────────────────────────────────── */
+[data-style='glass'] .sb-row {
+  border-radius: var(--radius-card);
+}
+[data-style='glass'] .sb-row.active {
+  background: linear-gradient(color-mix(in srgb, var(--space-tint) calc(var(--space-tint-strength) * 0.7), transparent) 0 0), var(--lg-fill-active);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .sb-row.active:hover {
+  background: linear-gradient(color-mix(in srgb, var(--space-tint) var(--space-tint-strength), transparent) 0 0), var(--lg-fill-active);
+}
+[data-style='glass'] .sb-row.selected {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+[data-style='glass'] .sb-fav,
+[data-style='glass'] .sb-pill {
+  background: var(--lg-fill);
+  box-shadow: var(--lg-edge-quiet);
+}
+[data-style='glass'] .sb-fav:hover,
+[data-style='glass'] .sb-fav.force-hover,
+[data-style='glass'] .sb-pill:hover {
+  background: var(--lg-fill-hover);
+  box-shadow: var(--lg-edge);
+}
+[data-style='glass'] .sb-fav.active {
+  background: var(--lg-fill-active);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .sb-pill {
+  border-radius: var(--radius-pill);
+}
+/* An open folder reads as one clear panel. */
+[data-style='glass'] .sb-folder-group:has(> .sb-folder[aria-expanded='true']):not(.in-bar) {
+  margin: var(--space-1) 0;
+  border-radius: var(--radius-card);
+  background: var(--lg-fill-quiet);
+  box-shadow:
+    inset 2px 0 0 color-mix(in srgb, var(--chip, var(--space-tint)) 80%, transparent),
+    var(--lg-edge-quiet);
+}
+[data-style='glass'] .sb-rail-btn:hover,
+[data-style='glass'] .sb-rail-btn.force-hover {
+  background: var(--lg-fill-hover);
+  box-shadow: var(--lg-edge);
+}
+
+/* ── Things that float over the page ──────────────────────────────────────────────────────────────── */
+/* Command bar and other cards: they sit on a blurred copy of the page, so they can be properly clear. */
+[data-style='glass'] .card {
+  box-shadow: var(--lg-edge), var(--lg-drop-card);
+}
+[data-style='glass'] .card.glass {
+  background: var(--lg-card);
+  backdrop-filter: var(--lg-backdrop);
+}
+[data-style='glass'] .sidebar-float-glass {
+  background:
+    linear-gradient(180deg, var(--lg-sheen) 0, transparent 26%),
+    linear-gradient(165deg, color-mix(in srgb, var(--space-tint) var(--lg-tint-top), transparent) 0%, color-mix(in srgb, var(--space-tint) var(--lg-tint-low), transparent) 100%),
+    var(--lg-float);
+}
+[data-style='glass'] .sidebar-float-glass.solid {
+  background: var(--bg);
+}
+/* Toasts, the find bar and the right panel are separate native views with the live page (not a blurred copy)
+   under them: a see-through fill would show raw page text, so they stay solid and wear the rim only. */
+[data-style='glass'] .toast,
+[data-style='glass'] .fb-card {
+  border-radius: var(--radius-pill);
+  box-shadow: var(--lg-edge), var(--lg-drop-card);
+}
+[data-style='glass'] .pn-frame {
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-rim),
+    0 0 0 1px var(--lg-rim-soft);
+}
+
+/* ── Lumen's own pages (Settings, Downloads, Trail): cards and rows wear the rim ──────────────────── */
+[data-style='glass'] .dl-row,
+[data-style='glass'] .tr-card {
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .tr-input {
+  box-shadow: var(--lg-edge-quiet);
+}
