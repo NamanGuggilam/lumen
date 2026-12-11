@@ -546,3 +546,34 @@
 .ts-clip.missing {
   color: var(--text-tertiary);
 }
+
+/* Zen: the bar is cleared down to the tab you are on, and a small marker says Zen is on (click it to leave). */
+.ts-root.zen > :not(.ts-scroll):not(.ts-drag):not(.ts-zen),
+.ts-root.zen .ts-scroll > :not(.ts-tab.active) {
+  display: none;
+}
+.ts-zen {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: calc(var(--tabstrip-height) - var(--space-4));
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+  transition: background var(--dur) var(--ease);
+}
+.ts-zen:hover {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.ts-zen:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ts-zen svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}

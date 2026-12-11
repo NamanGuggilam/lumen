@@ -41,6 +41,8 @@ export interface LiveTabCallbacks {
   /** A committed main-frame navigation (for history). */
   onVisit: (id: ID, url: string) => void
   onTitle: (id: ID, url: string, title: string) => void
+  /** Zen is on and this address rests (shared/zen.ts). */
+  zenBlocks?: (url: string) => boolean
   onOpenWindow: (openerId: ID, url: string, disposition: string) => void
   /** Shift+click ("Open link in split"). Chromium reports it as disposition 'new-window'. Falls back to onOpenWindow when absent. */
   onOpenInSplit?: (openerId: ID, url: string) => void
@@ -58,6 +60,8 @@ export interface LiveTabCallbacks {
 const MAX_NAV_ENTRIES = 50
 /** Isolated world for reading `<html lang>` (other Lumen reads use their own ids). */
 const PAGE_LANG_WORLD = 1004
+/** Zen pauses what a resting page plays (the read world: DOM only). */
+const ZEN_WORLD = 1002
 
 /** A tab that currently has a WebContentsView. Discarding destroys it; the model keeps the Tab. */
 export class LiveTab {
@@ -223,11 +227,19 @@ export class LiveTab {
     wc.on('dom-ready', () => this.set({ progress: Math.max(this.runtime.progress, 0.7) }))
     wc.on('did-stop-loading', () => {
       this.set({ ...this.navFlags(), loading: false, progress: 1 })
-      this.cb.onMeta(id, { url: wc.getURL(), navHistory: this.captureNav() })
+      // A resting tab that never loaded has no address of its own: keep the one it was asked for.
+      if (!(this.runtime.zenBlocked && !wc.getURL())) this.cb.onMeta(id, { url: wc.getURL(), navHistory: this.captureNav() })
       void this.readPageLanguage()
     })
     wc.on('did-start-navigation', (d) => {
       if (d.isMainFrame && !d.isSameDocument && this.runtime.translateFrom) this.set({ translateFrom: null })
+      // Zen: a resting site does not load (this also catches addresses typed or opened by Lumen itself).
+      if (!d.isMainFrame || d.isSameDocument) return
+      if (this.cb.zenBlocks?.(d.url)) {
+        // Stopped on the next turn: stopping a navigation from inside its own start event takes the app down.
+        setImmediate(() => !wc.isDestroyed() && wc.stop())
+        this.rest(d.url)
+      } else if (this.runtime.zenBlocked && /^https?:/i.test(d.url)) this.wake()
     })
     // Main-frame failures become an error page in wireLoadErrors (ABORTED/-3 is ignored there).
     wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
@@ -248,6 +260,10 @@ export class LiveTab {
     wc.on('before-mouse-event', (_e, m) => this.mods.onMouse(m))
     wc.on('will-navigate', (e) => {
       if (!e.isMainFrame || e.isSameDocument) return
+      if (this.cb.zenBlocks?.(e.url)) {
+        e.preventDefault()
+        return this.rest(e.url)
+      }
       if (this.cb.onPeekIntent?.(id, { kind: 'navigate', url: e.url, modifierDown: false })) e.preventDefault()
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
@@ -312,8 +328,22 @@ export class LiveTab {
     if (proceedAnyway(this.wc)) void this.wc.loadURL(e.url).catch(() => {})
   }
   /** Error page "Go back": previous page if there is one, else a blank page. */
+  /** Zen: this address rests. The card covers the page; what the page under it plays is paused and muted. */
+  rest(url: string): void {
+    if (this.internal || this.runtime.zenBlocked === url) return
+    this.wc.setAudioMuted(true)
+    void this.wc.executeJavaScriptInIsolatedWorld(ZEN_WORLD, [{ code: `document.querySelectorAll('video, audio').forEach((m) => { try { m.pause() } catch {} })` }]).catch(() => {})
+    this.set({ zenBlocked: url, loading: false })
+  }
+  /** Zen is off (or you went somewhere else): the card goes and the sound is as you left it. */
+  wake(): void {
+    if (!this.runtime.zenBlocked) return
+    this.wc.setAudioMuted(this.runtime.muted)
+    this.set({ zenBlocked: null })
+  }
   errorBack(): void {
     if (this.internal) return
+    if (this.runtime.zenBlocked) return this.wake() // back to the page that was under the card
     if (this.wc.navigationHistory.canGoBack()) this.wc.navigationHistory.goBack()
     else void this.wc.loadURL('about:blank').catch(() => {})
   }

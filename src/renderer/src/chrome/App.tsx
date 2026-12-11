@@ -1,3 +1,4 @@
+import { zenHost } from '../../../shared/zen'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { EdgeView } from '../../../shared/model'
 import { displayUrl } from '../../../shared/url'
@@ -112,7 +113,23 @@ export function App() {
         {/* The page's native view sits exactly inside this card (see contentRect in main). */}
         {!split && (
           <div className={`page-card${active && /^lumen:/i.test(active.url) ? ' internal' : ''}`}>
-            {active?.loadError && !active.crashed && (
+            {active?.zenBlocked && !active.crashed && (
+              // Zen is on and this site rests: a calm card instead of the page.
+              <div className="card-message error-card zen-card" data-testid="zen-card">
+                <div className="card-title serif">This site is resting while Zen is on</div>
+                <div className="card-sub error-host">{zenHost(active.zenBlocked) || displayUrl(active.zenBlocked)}</div>
+                <p className="error-body">It will be here when Zen is off.</p>
+                <div className="error-actions">
+                  <button className="btn btn-primary" data-testid="zen-back" onClick={() => api.invoke('tab:errorBack', {})}>
+                    Go back
+                  </button>
+                  <button className="btn btn-secondary" data-testid="zen-off" onClick={() => api.invoke('command:run', { id: 'zen.toggle' })}>
+                    Turn Zen off
+                  </button>
+                </div>
+              </div>
+            )}
+            {active?.loadError && !active.crashed && !active.zenBlocked && (
               <ErrorCard
                 error={active.loadError}
                 actions={{

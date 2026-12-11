@@ -1,5 +1,8 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { parseZenState, ZEN_DIR, ZEN_FILE, ZEN_NOTIFICATION, zenStateText, type ZenState } from '../shared/zen'
 import { memoryCipher, safeStorageCipher } from './passwords/cipher'
-import { app, BrowserWindow, components, session } from 'electron'
+import { app, BrowserWindow, components, session, systemPreferences } from 'electron'
 import { join } from 'node:path'
 import { BrowserWindowController } from './browserWindow'
 import { PaletteIndexer } from './palette/indexer'
@@ -86,6 +89,25 @@ installCertificateHandler()
 app.on('child-process-gone', (_e, details) => handleChildProcessGone(details, () => windows.forEach((w) => w.repaintAll())))
 
 const focused = () => [...windows].find((w) => w.win.isFocused()) ?? [...windows][0] ?? null
+
+/** ~/Library/Application Support/Zen/state.json (shared/zen.ts). */
+const zenFile = (): string => join(app.getPath('appData'), ZEN_DIR, ZEN_FILE)
+function readZen(): ZenState {
+  try {
+    return parseZenState(readFileSync(zenFile(), 'utf8'))
+  } catch {
+    return parseZenState(null) // no file: off
+  }
+}
+function publishZen(on: boolean): void {
+  try {
+    mkdirSync(dirname(zenFile()), { recursive: true })
+    writeFileSync(zenFile(), zenStateText(on, Date.now()))
+    if (process.platform === 'darwin') systemPreferences.postNotification(ZEN_NOTIFICATION, {}, true)
+  } catch (err) {
+    console.error('[zen] could not publish the state', err)
+  }
+}
 
 let core: AppCore
 const shortcuts = new ShortcutDispatcher(process.platform, (id) => focused()?.run(id))
@@ -180,10 +202,18 @@ void app.whenReady().then(async () => {
     // Saved passwords: the macOS Keychain in the app; tests use an in-memory key (no Keychain prompt).
     passwordCipher: process.env.LUMEN_TEST ? memoryCipher() : safeStorageCipher(),
     // Packaged: Contents/Resources/bin (extraResources); dev: <repo>/resources/bin (scripts/build-native.mjs).
+    // Zen from the browser: write the shared state file and tell the rest of the Mac (never in tests).
+    publishZen: process.env.LUMEN_TEST ? undefined : publishZen,
     calendarHelperPath: app.isPackaged ? join(process.resourcesPath, 'bin', 'lumen-calendar') : join(app.getAppPath(), 'resources', 'bin', 'lumen-calendar'),
   })
   core.launch()
   core.calendar.start()
+  // Zen: one switch for the whole Mac (the Ledge dock app owns it). Read it at launch and whenever it changes.
+  // Tests never read the real file: they call core.setZen() directly.
+  if (!process.env.LUMEN_TEST) {
+    core.setZen(readZen().on)
+    if (process.platform === 'darwin') systemPreferences.subscribeNotification(ZEN_NOTIFICATION, () => core.setZen(readZen().on))
+  }
   // Profiles (Phase 7): the real registry (SQLite-backed; Spaces point at a profile, panels use Personal).
   setProfileRegistry(core.profiles)
   // chrome.permissions.request prompts go to the active window's overlay (the UI draws the card).

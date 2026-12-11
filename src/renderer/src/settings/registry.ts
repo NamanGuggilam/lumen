@@ -17,6 +17,7 @@ export type CategoryId =
   | 'tabs'
   | 'spaces'
   | 'rightPanel'
+  | 'zen'
   | 'shortcuts'
   | 'privacy'
   | 'passwords'
@@ -30,6 +31,7 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
   { id: 'tabs', label: 'Tabs', blurb: 'Closing and restoring.' },
   { id: 'spaces', label: 'Spaces', blurb: 'Names, colours and order.' },
   { id: 'rightPanel', label: 'Right panel', blurb: 'Web panels, music and Now Playing.' },
+  { id: 'zen', label: 'Zen', blurb: 'One switch for a calm Mac: the browser goes quiet and distracting sites rest.' },
   { id: 'shortcuts', label: 'Shortcuts', blurb: 'Click a shortcut, then press the keys you want.' },
   { id: 'privacy', label: 'Privacy & security', blurb: 'Blocking, permissions and clearing data.' },
   { id: 'passwords', label: 'Passwords', blurb: 'Saved logins, kept in the macOS Keychain. No extension needed.' },
@@ -239,6 +241,11 @@ slider('edges.openMs', 'sidebars', { label: 'Open animation', description: 'How 
 slider('edges.closeMs', 'sidebars', { label: 'Close animation', description: 'How long a sidebar or the right panel takes to slide away.', keywords: ['speed', 'animation', 'duration', 'motion'] }, { step: 10, format: ms })
 slider('edges.hotZonePx', 'sidebars', { label: 'Edge hot zone', description: 'Minimum width of the trigger strip at each window edge. The whole gutter beside the page always counts.', keywords: ['trigger', 'edge', 'sensitivity'] }, { step: 1, format: px })
 toggle('edges.showHints', 'sidebars', { label: 'Edge hints', description: 'Slightly brighten the window edge where a hidden sidebar lives.', keywords: ['sliver', 'indicator', 'glow'] })
+
+// ── Zen ─────────────────────────────────────────────────────────────────────
+add('zen.sites', 'zen', { label: 'Sites that rest', description: 'While Zen is on these do not load: Lumen shows a calm card instead, and anything of theirs already playing is paused and muted. A site like youtube.com also covers its subdomains.', keywords: ['zen', 'focus', 'block', 'distracting', 'streaming', 'netflix', 'youtube', 'social'] }, { kind: 'list', placeholder: 'example.com', maxItems: 200 })
+add('zen.exceptions', 'zen', { label: 'Never rested', description: 'These stay available even when a site above covers them.', keywords: ['zen', 'allow', 'exception', 'music'] }, { kind: 'list', placeholder: 'music.youtube.com', maxItems: 200 })
+toggle('zen.hideChrome', 'zen', { label: 'Zen clears the window', description: 'Hides the sidebars and leaves only the tab you are on in the tab bar. Everything comes back when Zen goes off.', keywords: ['zen', 'focus mode', 'hide', 'sidebar', 'minimal', 'calm'] })
 
 // ── Live clippings ──────────────────────────────────────────────────────────
 slider('clippings.refreshMinutes', 'general', { label: 'Refresh live clippings every', description: 'A clipping is a piece of a page pinned to the tab bar (View, Pin Part of This Page). Its page is loaded out of sight this often; a page you have open is read every minute.', keywords: ['clipping', 'clip', 'live', 'tile', 'pin', 'widget', 'refresh'] }, { step: 5, format: (v) => `${Math.round(v)} min` })

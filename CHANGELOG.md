@@ -1,5 +1,20 @@
 # Changelog
 
+## Zen (2026-12-11)
+
+One switch for the whole Mac (it lives in the Ledge dock app); Lumen follows it and can flip it.
+
+- **The shared state:** `~/Library/Application Support/Zen/state.json` holds `{"on": bool, "since": epoch ms}` (missing or unreadable means off); the distributed notification `com.naman.zen.changed` is posted when it changes. Lumen reads the file at launch and on every notification (`systemPreferences.subscribeNotification`, `src/main/index.ts`). **View, Zen** (Ctrl+Cmd+Z, also in the command bar) flips it from the browser: Lumen writes the file and posts the notification (`systemPreferences.postNotification`).
+- **While Zen is on:**
+  - *Calm window* (setting `zen.hideChrome`, on): focus mode is turned on (sidebars and right panel away) and the tab bar is cleared down to the tab you are on, with a small "Zen" marker that turns it off. When Zen goes off, focus mode goes off again only if Zen was what turned it on.
+  - *Resting sites* do not load in tabs: Lumen's own card ("This site is resting while Zen is on", Go back, Turn Zen off) is shown instead and the site is never asked for the page. A page of theirs that was already open is covered by the card, paused and muted. When Zen goes off the cards go, the sound is as you left it, and a tab that never loaded loads.
+  - *Right panel:* a resting site does not open (a message says so); if it was open it closes, and it is paused and muted.
+- **Which sites:** Settings, Zen. `zen.sites` (default: crunchyroll.com, netflix.com, hulu.com, disneyplus.com, max.com, primevideo.com, twitch.tv, tiktok.com, instagram.com, x.com, twitter.com, facebook.com, reddit.com, youtube.com; a site covers its subdomains) and `zen.exceptions` (default: music.youtube.com, so music stays on). Settings v44.
+- Code: `src/shared/zen.ts` (pure: state parsing, `zenBlocks`), `core.zen` / `setZen` / `toggleZen` / `zenBlocks`, `LiveTab.rest` / `wake` and its navigation hooks (`will-navigate`, `did-start-navigation`), `BrowserWindow.applyZen`, tab runtime `zenBlocked`, snapshot `zen`.
+- Tests never read or write the real state file (`LUMEN_TEST`): they call `core.setZen()`. `zen.test.ts`; `zen.spec.ts` with local pages (`localhost` and its subdomains stand for the resting site).
+- Found on the way: calling `webContents.stop()` from inside `did-start-navigation` takes the whole app down; the stop is deferred one turn.
+- Limits: in split view the card is not drawn (the resting pane is blank); a resting right-panel site gets a message, not a card; requests a resting page makes from an already open tab are not cut off (it is paused, muted and hidden, not unloaded); nothing was tried on the live sites; the notification path was not exercised end to end (no other app posted it during testing).
+
 ## Liquid Glass: neutral, and Lumen's own pages are glass (2026-12-11)
 
 Owner: "it is liquid glass but still it has a green outline ... pure liquid glass ... same with settings".

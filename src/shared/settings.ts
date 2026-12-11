@@ -1,7 +1,8 @@
+import { ZEN_DEFAULT_EXCEPTIONS, ZEN_DEFAULT_SITES } from './zen'
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 43
+export const SETTINGS_VERSION = 44
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -233,6 +234,16 @@ export const SettingsSchema = z.object({
       trail: z.boolean().default(true),
       /** Days of trail kept (days you saved under a name are kept regardless). */
       trailKeepDays: z.number().min(1).max(365).default(30),
+    })
+    .prefault({}),
+  zen: z
+    .object({
+      /** Sites that rest while Zen is on (a site covers its subdomains). */
+      sites: z.array(z.string().max(253)).max(200).default(ZEN_DEFAULT_SITES),
+      /** Never rested, even when a listed site covers them. */
+      exceptions: z.array(z.string().max(253)).max(200).default(ZEN_DEFAULT_EXCEPTIONS),
+      /** Zen also hides the sidebars and clears the tab bar down to the tab you are on. */
+      hideChrome: z.boolean().default(true),
     })
     .prefault({}),
   clippings: z
@@ -472,6 +483,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   // v42 → v43 (owner, 2026-12-11: "make my browser liquid glass"): appearance.style gains 'glass', and a saved
   // style moves to it. Classic and Nebula stay selectable; a fresh profile still starts on Classic.
   42: (s) => ({ ...s, appearance: { ...((s.appearance as Record<string, unknown>) ?? {}), style: 'glass' }, version: 43 }),
+  // v43 → v44: zen.* (Zen: resting sites, exceptions, whether the chrome hides; new, defaults fill in).
+  43: (s) => ({ ...s, version: 44 }),
 }
 
 /**

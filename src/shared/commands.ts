@@ -23,6 +23,8 @@ export const COMMANDS = {
   'rightPanel.toggle': { label: 'Right Panel: Auto-hide / Pinned', menu: 'View', accelerator: 'Alt+CmdOrCtrl+S' },
   'tabs.toggleLayout': { label: 'Sidebar: List Tabs / Favorites and Folders Only', menu: 'View', accelerator: 'Alt+CmdOrCtrl+B' },
   'appearance.toggleStyle': { label: 'Window Style: Classic / Nebula / Liquid Glass', menu: 'View', accelerator: 'Ctrl+CmdOrCtrl+B' },
+  /** One switch shared with the rest of the Mac (the Ledge dock app): calm window, distracting sites rest. */
+  'zen.toggle': { label: 'Zen', menu: 'View', accelerator: 'Ctrl+CmdOrCtrl+Z' },
   'focus.toggle': { label: 'Focus Mode', menu: 'View', accelerator: 'Shift+CmdOrCtrl+F' },
   'split.open': { label: 'Open in Split View', menu: 'View', accelerator: 'Shift+CmdOrCtrl+=' },
   'split.close': { label: 'Close Split View', menu: 'View', accelerator: 'Shift+CmdOrCtrl+-' },

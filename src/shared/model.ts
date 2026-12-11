@@ -123,12 +123,14 @@ export interface TabRuntime {
   crashed: boolean
   /** Main-frame load failure shown as an error page (native view hidden). Cleared on the next good navigation. */
   loadError?: LoadErrorInfo | null
+  /** Zen is on and this address is resting: the chrome draws a calm card instead of the page (the blocked address). */
+  zenBlocked?: string | null
   /** The page's declared language (`<html lang>`) when none of yours share it: the address pill offers Translate. */
   translateFrom?: string | null
 }
 
 /** The native view is hidden and the chrome draws a card instead (crash or load error). */
-export const showsCard = (r: Pick<TabRuntime, 'crashed' | 'loadError'>): boolean => r.crashed || !!r.loadError
+export const showsCard = (r: Pick<TabRuntime, 'crashed' | 'loadError' | 'zenBlocked'>): boolean => r.crashed || !!r.loadError || !!r.zenBlocked
 
 export type TabView = Tab & TabRuntime
 
@@ -267,6 +269,8 @@ export interface BrowserSnapshot {
   folders: Folder[] // all spaces
   /** Favorites of the active Space's profile (empty for private / Quick Search Spaces), in tile order. */
   favorites?: import('./favorites').FavoriteView[]
+  /** Zen is on (the shared switch): the tab bar clears down to the tab you are on and shows a Zen marker. */
+  zen?: boolean
   /** Live clippings shown at the end of the tab bar. */
   clippings?: import('./clippings').Clipping[]
   /** Calendar Spaces: the event under way or coming up, for the end of the tab bar (absent when off or nothing soon). */

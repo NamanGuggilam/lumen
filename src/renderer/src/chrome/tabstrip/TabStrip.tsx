@@ -13,7 +13,7 @@ import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../.
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
 import { buildStrip, dropMove, groupable, tabAge, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
-import { IconCalendar, IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
+import { IconCalendar, IconChevron, IconZen, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
 import { Favicon } from '../sidebar/parts'
@@ -432,6 +432,8 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
   const [renaming, setRenaming] = useState<string | null>(null)
   const pins = snapshot.favorites ?? []
+  // Zen clears the bar down to the tab you are on (settings.zen.hideChrome).
+  const calm = !!snapshot.zen && snapshot.settings.zen.hideChrome
   // Tabs you have not been on for a while fade and narrow (the time is read when the bar is drawn).
   const fade = snapshot.settings.tabs.fadeIdle
   const now = Date.now()
@@ -533,7 +535,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   }
 
   return (
-    <div className={`ts-root${snapshot.split ? '' : ' join'}`} ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
+    <div className={`ts-root${snapshot.split ? '' : ' join'}${calm ? ' zen' : ''}`} ref={rootRef} role="tablist" aria-label="Tabs" data-testid="tab-strip" data-dragging={drag ? 'true' : undefined}>
       <button
         type="button"
         className={`ts-btn${listed ? ' on' : ''}`}
@@ -628,6 +630,13 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       </button>
       {/* Empty space at the end moves the window (an empty leaf: see dragRegions.spec). */}
       <div className="ts-drag" aria-hidden />
+      {/* Zen is on: say so, and offer the way out. (The bar is cleared down to the tab you are on while it is.) */}
+      {snapshot.zen && (
+        <button type="button" className="ts-zen" title="Zen is on: distracting sites rest. Click to turn it off." data-testid="strip-zen" onClick={() => void actions.runCommand?.('zen.toggle')}>
+          <IconZen />
+          <span>Zen</span>
+        </button>
+      )}
       {/* Live clippings: pieces of pages, kept up to date. Click opens the page; right-click refreshes or removes. */}
       {(snapshot.clippings ?? []).map((c) => (
         <button

@@ -165,6 +165,22 @@ function Panel({ theme }: { theme: 'light' | 'dark' }) {
           />
         </div>
       </Section>
+      <Section title="Zen: the card a resting site shows, and the tab bar cleared down to the tab you are on">
+        <div className="page-card" style={{ height: 'calc(var(--space-16) * 4)' }}>
+          <div className="card-message error-card zen-card">
+            <div className="card-title serif">This site is resting while Zen is on</div>
+            <div className="card-sub error-host">netflix.com</div>
+            <p className="error-body">It will be here when Zen is off.</p>
+            <div className="error-actions">
+              <button className="btn btn-primary">Go back</button>
+              <button className="btn btn-secondary">Turn Zen off</button>
+            </div>
+          </div>
+        </div>
+        <div style={{ marginTop: 'var(--space-3)', borderRadius: 'var(--radius-card)', background: 'var(--bg)', boxShadow: '0 0 0 1px var(--hairline)' }}>
+          <TabStrip snapshot={{ ...snapshot, zen: true }} actions={actions} />
+        </div>
+      </Section>
       <Section title="Window style: Liquid Glass (tabs, chips and buttons as clear capsules, over a picture standing in for the desktop)">
         <div data-style="glass" style={{ borderRadius: 'var(--radius-card)', padding: 'var(--space-3) 0', background: 'linear-gradient(120deg, var(--accent-soft), var(--hairline-strong) 45%, var(--accent) 130%)' }}>
           <TabStrip

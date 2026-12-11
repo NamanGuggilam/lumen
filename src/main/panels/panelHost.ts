@@ -96,6 +96,9 @@ export interface PanelHostOptions {
   createView(def: PanelDef, cb: PanelViewCallbacks): PanelViewHandle
   createFrame(): FrameHandle
   getSettings(): PanelSettings
+  /** Zen is on and this site rests: it does not open (the window says so). */
+  zenBlocks?(url: string): boolean
+  onZenRest?(def: PanelDef): void
   /** The user removed a music panel / re-added music in the strip: persist the new service list to settings. */
   setMusicServices?(services: MusicPreset[]): void
   platform?: string
@@ -457,6 +460,8 @@ export class PanelHost {
 
   select(id: ID): void {
     if (!this.has(id)) return
+    const resting = this.defs.find((d) => d.id === id)
+    if (resting && this.o.zenBlocks?.(resting.url)) return void this.o.onZenRest?.(resting)
     this.o.trace?.({ ev: 'panel-select', id, visible: this.visible, mode: this.mode, form: this.form?.kind ?? null, live: this.views.has(id) })
     // Picking a site leaves the add/rename form: otherwise the strip highlights the site while the form covers it.
     if (this.form) {

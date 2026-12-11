@@ -277,6 +277,7 @@ export class BrowserWindowController {
         core.recordVisit(url, core.model.getTab(id)?.title ?? '', typed)
         core.recordTrail(id, url)
       },
+      zenBlocks: (url) => core.zenBlocks(url),
       onTitle: (id, url, title) => {
         if (core.isPrivateTab(id)) return
         core.updateHistoryTitle(url, title)
@@ -357,6 +358,8 @@ export class BrowserWindowController {
       getWindow: () => this.win as unknown as Electron.BrowserWindow,
     })
     this.panels = new PanelHost({
+      zenBlocks: (url) => core.zenBlocks(url),
+      onZenRest: (def) => core.pushToast({ id: 'zen-panel', kind: 'info', text: `${def.title} is resting while Zen is on`, archivedIds: [] }),
       store: {
         load: () => (core.db.kv.getRaw('panels') as PanelDef[] | null) ?? null,
         save: (defs) => core.db.kv.setRaw('panels', defs),
@@ -540,6 +543,7 @@ export class BrowserWindowController {
     })
 
     this.unsubs.push(core.onChange(() => this.sync()))
+    this.unsubs.push(core.onZen(() => this.applyZen()))
     this.unsubs.push(core.onReadLater(() => this.panels.readLaterChanged()))
     this.unsubs.push(core.onNotes(() => this.panels.notesChanged()))
     this.unsubs.push(
@@ -549,6 +553,7 @@ export class BrowserWindowController {
         if (process.platform === 'darwin' && next.appearance.glass.macVibrancy !== prev.appearance.glass.macVibrancy) this.win.setVibrancy(next.appearance.glass.macVibrancy)
         if (process.platform === 'win32' && next.appearance.glass.winMaterial !== prev.appearance.glass.winMaterial) this.win.setBackgroundMaterial(next.appearance.glass.winMaterial)
         if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
+        if (JSON.stringify(next.zen) !== JSON.stringify(prev.zen)) this.applyZen()
         // The edge machines are seeded from the saved window session; a Settings change must still win, live.
         if (next.sidebar.side !== prev.sidebar.side) {
           // Swap the two edges' states so the tab sidebar keeps its mode/width on its new edge.
@@ -1131,6 +1136,56 @@ export class BrowserWindowController {
       .filter((s) => s.id !== tab.spaceId)
       .map((s) => ({ label: s.name, click: () => m.moveToSpace(tab.id, s.id) }))
     if (items.length) Menu.buildFromTemplate(items).popup({ window: this.win as unknown as Electron.BrowserWindow })
+  }
+
+  // ── Zen (shared/zen.ts) ──────────────────────────────────────────────────
+  /** Zen turned focus mode on (so Zen going off turns it back off, and leaves alone one you had on yourself). */
+  private zenFocus = false
+  /** Right-panel sites Zen muted. */
+  private readonly zenMutedPanels = new Set<ID>()
+
+  /**
+   * Bring the window in line with the Zen switch and its settings: the calm window (focus mode), tabs on resting
+   * sites covered by the card (paused and muted), resting right-panel sites closed and muted. Off: all of it back.
+   */
+  applyZen(): void {
+    const core = this.core
+    const on = core.zen
+    const calm = on && core.settings.zen.hideChrome
+    if (calm && !this.focusMode) {
+      this.zenFocus = true
+      this.toggleFocusMode()
+    } else if (!calm && this.zenFocus) {
+      this.zenFocus = false
+      if (this.focusMode) this.toggleFocusMode()
+    }
+    for (const id of this.views.liveIds()) {
+      const lt = this.views.get(id)
+      const tab = core.model.getTab(id)
+      if (!lt || !tab || isInternalUrl(tab.url)) continue
+      const at = lt.wc.getURL()
+      if (core.zenBlocks(at || tab.url)) lt.rest(at || tab.url)
+      else if (lt.runtime.zenBlocked) {
+        const wanted = lt.runtime.zenBlocked
+        lt.wake()
+        // A tab whose only address was the resting one never loaded: load it now.
+        if (!at || at === 'about:blank') void lt.wc.loadURL(wanted).catch(() => {})
+      }
+    }
+    for (const def of this.panels?.list() ?? []) {
+      const wcId = this.panels.webContentsIdOf(def.id)
+      const wc = wcId === null ? undefined : webContents.fromId(wcId)
+      if (core.zenBlocks(def.url)) {
+        if (this.panels.isOpen && this.panels.activeId === def.id) this.panels.close()
+        if (wc && !wc.isDestroyed()) {
+          this.zenMutedPanels.add(def.id)
+          wc.setAudioMuted(true)
+          void wc.executeJavaScriptInIsolatedWorld(LUMEN_READ_WORLD, [{ code: `document.querySelectorAll('video, audio').forEach((m) => { try { m.pause() } catch {} })` }]).catch(() => {})
+        }
+      } else if (this.zenMutedPanels.delete(def.id) && wc && !wc.isDestroyed()) wc.setAudioMuted(false)
+    }
+    this.layout()
+    this.broadcastState()
   }
 
   toggleFocusMode(): void {
@@ -2186,6 +2241,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       folders: [...m.folders],
       favorites: this.favoriteViews(),
       upNext: this.core.calendar.upNext,
+      zen: this.core.zen,
       clippings: this.core.clippings,
       tabs: m.openTabs.map((t) => ({ ...t, ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
       activeSpaceId: m.activeSpaceId ?? '',
@@ -2971,6 +3027,8 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         return void this.core.setSettings({ appearance: { style: nextWindowStyle(this.core.settings.appearance.style) } })
       case 'tabs.toggleLayout':
         return void this.core.setSettings({ tabs: { layout: this.core.settings.tabs.layout === 'horizontal' ? 'vertical' : 'horizontal' } })
+      case 'zen.toggle':
+        return this.core.toggleZen()
       case 'focus.toggle':
         return this.toggleFocusMode()
       case 'split.open':

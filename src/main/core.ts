@@ -1,3 +1,4 @@
+import { zenBlocks } from '../shared/zen'
 import { CLIPPINGS_KEY, MAX_CLIPPINGS, sanitizeClippings, type Clipping } from '../shared/clippings'
 import { CalendarSpaces } from './calendar/calendarSpaces'
 import { sanitizeTrailSaved, TRAIL_SAVED_KEY, trailDayOf, trailDayRange, trailOrigin, type TrailDay, type TrailStep } from '../shared/trail'
@@ -39,6 +40,8 @@ export interface CoreOptions {
   passwordCipher?: PasswordCipher
   /** Path of the `lumen-calendar` helper (calendar Spaces). Absent: the calendar is unavailable. */
   calendarHelperPath?: string
+  /** Zen from the browser: writes the shared state file and tells the rest of the Mac. Absent in tests: Zen then lives in memory only. */
+  publishZen?: (on: boolean) => void
 }
 
 /**
@@ -503,6 +506,34 @@ export class AppCore {
 
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
+  // ── Zen (shared/zen.ts) ────────────────────────────────────────────────────
+  private _zen = false
+  private readonly zenListeners = new Set<() => void>()
+  get zen(): boolean {
+    return this._zen
+  }
+  /** The shared switch changed (read from the state file, or set directly by a test). */
+  setZen(on: boolean): void {
+    if (on === this._zen) return
+    this._zen = on
+    for (const l of this.zenListeners) l()
+    this.emit()
+  }
+  /** The Zen command: flip it here and tell the rest of the Mac. */
+  toggleZen(): void {
+    const on = !this._zen
+    this.opts.publishZen?.(on)
+    this.setZen(on)
+  }
+  onZen(l: () => void): () => void {
+    this.zenListeners.add(l)
+    return () => this.zenListeners.delete(l)
+  }
+  /** Is this address resting right now? */
+  zenBlocks(url: string): boolean {
+    return this._zen && zenBlocks(url, this.settings.zen.sites, this.settings.zen.exceptions)
+  }
+
   // ── Live clippings (pieces of pages pinned to the tab bar) ─────────────────
   private _clippings: Clipping[] | null = null
   get clippings(): Clipping[] {
