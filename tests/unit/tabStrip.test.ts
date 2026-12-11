@@ -113,3 +113,17 @@ describe('leaving tabs (kept drawn while they shrink away)', () => {
     expect(show(['a', 'd'], [{ item: 'c', key: 'c', before: ['b', 'a'] }])).toEqual(['a', '(c)', 'd'])
   })
 })
+
+describe('tabAge', () => {
+  const DAY = 86_400_000
+  const now = 100 * DAY
+  it('is 0 until the tab has gone the set days without a visit, then rises evenly to 1 at four times that', async () => {
+    const { tabAge } = await import('../../src/shared/tabStrip')
+    expect(tabAge(now, now, 2)).toBe(0)
+    expect(tabAge(now - 2 * DAY, now, 2)).toBe(0)
+    expect(tabAge(now - 5 * DAY, now, 2)).toBeCloseTo(0.5)
+    expect(tabAge(now - 8 * DAY, now, 2)).toBe(1)
+    expect(tabAge(now - 80 * DAY, now, 2)).toBe(1)
+    expect(tabAge(now + DAY, now, 2)).toBe(0) // a clock that went back
+  })
+})

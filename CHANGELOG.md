@@ -1,5 +1,14 @@
 # Changelog
 
+## Tabs that age (2026-12-11)
+
+First of six ideas the owner picked (trail map, tabs that age, paper mode, live clippings, scenes, calendar Spaces).
+
+- A tab you have not been on for a while fades and narrows in the top bar and fades in the sidebar list. It starts after `tabs.fadeAfterDays` (default 2) and is fully faded at four times that. The pointer brings it back to full; going to it makes it fresh. Nothing is closed. The tab you are on, locked tabs and tabs playing sound never fade.
+- Pure `tabAge()` in `src/shared/tabStrip.ts` (from `lastFocusedAt`); `--age` and class `aged` on `.ts-tab` and `.sb-row`.
+- Settings v38: `tabs.fadeIdle` (on) and `tabs.fadeAfterDays`, both in Settings, Tabs.
+- Tests: `tabStrip.test.ts`, `tabStrip.spec.ts`.
+
 ## Tab selection: copy the links of all selected tabs (2026-12-06)
 
 - Right-click one of several selected tabs (Shift-click or Cmd-click, in the top bar or the sidebar list): "Copy links of these N tabs" puts every selected tab's address on the clipboard, one per line, in the order shown. Subpages and locked tabs in the selection are included. The selection stays.

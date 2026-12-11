@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 37
+export const SETTINGS_VERSION = 38
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -159,6 +159,10 @@ export const SettingsSchema = z.object({
       swipeNavigation: z.boolean().default(true),
       /** Switching away from a tab playing a video pops the video out (picture in picture); coming back puts it back. */
       autoPictureInPicture: z.boolean().default(true),
+      /** Tabs you have not been on for a while fade and narrow in the bar (and fade in the sidebar). Nothing closes. */
+      fadeIdle: z.boolean().default(true),
+      /** Days without a visit before a tab starts to fade; it is fully faded at four times this. */
+      fadeAfterDays: z.number().min(1).max(60).default(2),
     })
     .prefault({}),
   archive: z
@@ -431,6 +435,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   35: (s) => ({ ...s, version: 36 }),
   // v36 → v37: sidebar.calendar removed again (owner dropped "Up next"); a saved value is ignored on load.
   36: (s) => ({ ...s, version: 37 }),
+  // v37 → v38: tabs.fadeIdle / tabs.fadeAfterDays (new, defaults fill in).
+  37: (s) => ({ ...s, version: 38 }),
 }
 
 /**

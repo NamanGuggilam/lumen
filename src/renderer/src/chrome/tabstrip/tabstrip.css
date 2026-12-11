@@ -454,3 +454,17 @@
   color: var(--text);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
+
+/* A tab you have not been on for a while (--age, 0 to 1): it fades and narrows, and comes back under the pointer.
+   Nothing is closed; going to it makes it fresh again. */
+.ts-tab.aged:not(.locked) {
+  flex-basis: calc(var(--space-16) * (2.25 - 1.25 * var(--age)));
+  min-width: calc(var(--space-16) * (2.25 - 1.25 * var(--age)));
+  max-width: calc(var(--space-16) * (3.5 - 2.25 * var(--age)));
+  opacity: calc(1 - 0.5 * var(--age));
+}
+.ts-tab.aged:hover,
+.ts-tab.aged.selected,
+.ts-tab.aged:focus-visible {
+  opacity: 1;
+}

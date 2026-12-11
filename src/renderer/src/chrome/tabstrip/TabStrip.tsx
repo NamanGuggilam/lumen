@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../../../shared/favorites'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
-import { buildStrip, dropMove, groupable, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
+import { buildStrip, dropMove, groupable, tabAge, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
 import { IconChevron, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
 import { buildSpaceView, displayTitle, faviconFor } from '../sidebar/model'
@@ -201,6 +201,7 @@ function Tab({
   inSplit,
   selected,
   selection,
+  age,
   copyCount,
   onCopyLinks,
   onSelect,
@@ -226,6 +227,8 @@ function Tab({
   active: boolean
   actions: Actions
   groups: Folder[]
+  /** 0 to 1: how stale the tab is (it fades and narrows). */
+  age: number
   drop: 'before' | 'after' | null
   dragging: boolean
   onPointerDown(e: ReactPointerEvent<HTMLDivElement>): void
@@ -310,8 +313,9 @@ function Tab({
       data-tab-id={tab.id}
       data-locked={locked ? 'true' : undefined}
       data-group={group?.id}
-      className={['ts-tab', active && 'active', locked && 'locked', sub && 'child', !entry.family && entry.parent && 'parent', !entry.family && entry.lastChild && 'last-child', tint && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading'].filter(Boolean).join(' ') + m.cls}
-      style={tint ? ({ '--chip': tint.color ?? 'var(--text-tertiary)' } as CSSProperties) : undefined}
+      className={['ts-tab', active && 'active', locked && 'locked', sub && 'child', !entry.family && entry.parent && 'parent', !entry.family && entry.lastChild && 'last-child', tint && 'grouped', inSplit && 'in-split', selected && 'selected', dragging && 'dragging', drop && `drop-${drop}`, tab.loading && 'loading', age > 0 && 'aged'].filter(Boolean).join(' ') + m.cls}
+      style={tint || age > 0 ? ({ ...(tint ? { '--chip': tint.color ?? 'var(--text-tertiary)' } : {}), ...(age > 0 ? { '--age': age.toFixed(3) } : {}) } as CSSProperties) : undefined}
+      data-age={age > 0 ? age.toFixed(2) : undefined}
       data-family={entry.family ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       onPointerDown={onPointerDown}
@@ -427,6 +431,9 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
   const groups = useMemo(() => view.items.flatMap((it) => (it.kind === 'folder' ? [it.node.folder] : [])), [view])
   const [renaming, setRenaming] = useState<string | null>(null)
   const pins = snapshot.favorites ?? []
+  // Tabs you have not been on for a while fade and narrow (the time is read when the bar is drawn).
+  const fade = snapshot.settings.tabs.fadeIdle
+  const now = Date.now()
   // Pinned sites are a group behind an arrow. Folded away, only the one you are on is drawn (it is the active tab).
   const [pinsOpen, setPinsOpen] = useState(() => {
     try {
@@ -598,6 +605,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
               active={e.tab.id === snapshot.activeTabId}
               actions={actions}
               groups={groups}
+              age={fade && !e.locked && e.tab.id !== snapshot.activeTabId && !e.tab.audible ? tabAge(e.tab.lastFocusedAt, now, snapshot.settings.tabs.fadeAfterDays) : 0}
               dragging={drag?.id === e.tab.id}
               inSplit={!!snapshot.split?.tabIds.includes(e.tab.id)}
               selected={picked.ids.has(e.tab.id)}

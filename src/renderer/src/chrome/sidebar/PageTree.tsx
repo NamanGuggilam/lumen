@@ -5,6 +5,7 @@ import type { Folder, TabView } from '../../../../shared/model'
 import { IconChevron, IconDone, IconFolder, IconFolderSmart, IconFolderPlus, IconGrip, IconLock, IconMore, IconPin, IconPlus, IconReturn, IconSplit, IconUnlock, IconVolume, IconVolumeOff } from '../../icons'
 import { useSidebar, type MenuItem } from './context'
 import { useHold } from './menu'
+import { tabAge } from '../../../../shared/tabStrip'
 import { clearTabSelection, copyPickedLinks, pickedOf, pickTab, useTabSelection } from '../tabSelection'
 import { CLICK_DELAY_MS, canIndent, displayTitle, faviconFor, isAwayFromHome, tabCountLabel, type FolderNode, type SpaceView, type TreeNode } from './model'
 import { DEFAULT_FOLDER_NAME } from '../../../../shared/model'
@@ -43,6 +44,8 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
   const away = isAwayFromHome(tab)
   const inSplit = !!snapshot.split?.tabIds.includes(tab.id)
   const isParent = !parent && childCount > 0
+  // A tab you have not been on for a while fades (the bar narrows it too).
+  const age = snapshot.settings.tabs.fadeIdle && !active && !locked && !tab.audible ? tabAge(tab.lastFocusedAt, Date.now(), snapshot.settings.tabs.fadeAfterDays) : 0
   const folders = snapshot.folders.filter((f) => f.spaceId === tab.spaceId)
   // Multi-selection (shared with the tab bar): ⌘-click or Shift-click selects every row from the last selected one
   // (or the tab you are on) to this one. Locked tabs and subpages cannot go into a group or folder, so they are left out.
@@ -172,6 +175,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
       data-parent-index={parent?.index ?? ''}
       data-index={index}
       data-has-children={isParent}
+      style={age > 0 ? ({ '--age': age.toFixed(3) } as React.CSSProperties) : undefined}
       data-collapsed={collapsed}
       data-count={childCount}
       data-last-child={lastChildId ?? ''}
@@ -184,6 +188,7 @@ function TabRow({ tab, view, index, parent, folderId = null, topId, topIndex, ch
         locked && 'locked',
         folderId && 'in-folder',
         !tab.live && 'asleep',
+        age > 0 && 'aged',
         drag?.tabId === tab.id && 'dragging',
         doing && 'is-done',
         edge === 'before' && 'drop-before',

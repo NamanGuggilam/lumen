@@ -212,3 +212,40 @@ test('the bar moves: a new tab grows in, a closed one shrinks away, the active t
     await app.close()
   }
 })
+
+test('a tab you have not been on for days fades and narrows in the bar and fades in the sidebar; the setting turns it off', async () => {
+  const page = (t: string) => `data:text/html,${encodeURIComponent(`<title>${t}</title>${t}`)}`
+  const app = await launchLumen({ userData: freshUserData('lumen-tabage-'), startUrl: page('Home') })
+  try {
+    const ev = <T>(src: string, arg?: unknown) =>
+      app.evaluate((_e, x) => {
+        const L = (globalThis as any).__lumen
+        return new Function('w', 'core', 'arg', `return (${x.src})(w, core, arg)`)(L.focused(), L.core, x.arg)
+      }, { src, arg }) as Promise<T>
+    const chrome = <T>(js: string) => ev<T>(`(w, core, js) => w.chrome.webContents.executeJavaScript(js)`, js)
+    await expect.poll(() => ev<string>('w => w.activeLive()?.wc.getTitle() ?? ""'), { timeout: 15_000 }).toBe('Home')
+    const mk = (t: string) => ev<string>(`(w, core, u) => core.model.createTab({ url: u, activate: false, intoFolder: false }).id`, page(t))
+    const fresh = await mk('Fresh')
+    const old = await mk('Old')
+    // Old was last visited 5 days ago (fading starts after 2, full at 8): half faded. A rename pushes the change out.
+    await ev(`(w, core, id) => { core.model.getTab(id).lastFocusedAt = Date.now() - 5 * 86400000; core.model.renameTab(id, 'Old one'); return 1 }`, old)
+    const look = (id: string) => chrome<{ age: string | null; width: number; opacity: number } | null>(`(() => { const e = document.querySelector('[data-testid="strip-tab"][data-tab-id="${id}"]'); if (!e) return null; return { age: e.dataset.age ?? null, width: Math.round(e.getBoundingClientRect().width), opacity: Number(getComputedStyle(e).opacity) } })()`)
+    await expect.poll(async () => (await look(old))?.age).toBe('0.50')
+    await expect.poll(() => chrome<number>(`document.querySelector('[data-testid="tab-strip"]').getAnimations({ subtree: true }).length`)).toBe(0)
+    const [o, f] = [(await look(old))!, (await look(fresh))!]
+    expect(f.age).toBeNull()
+    expect(o.opacity).toBeCloseTo(0.75, 1)
+    expect(o.width).toBeLessThan(f.width)
+    // Going to it makes it fresh again.
+    await ev(`(w, core, id) => { w.activateTab ? w.activateTab(id) : core.model.activateTab(id); return 1 }`, old)
+    await expect.poll(async () => (await look(old))?.age ?? null).toBeNull()
+    // Off in Settings: nothing fades.
+    await ev(`(w, core, id) => { w.activateTab ? w.activateTab(id) : core.model.activateTab(id); return 1 }`, fresh)
+    await ev(`(w, core, id) => { core.model.getTab(id).lastFocusedAt = Date.now() - 30 * 86400000; core.model.renameTab(id, 'Old again'); return 1 }`, old)
+    await expect.poll(async () => (await look(old))?.age).toBe('1.00')
+    await ev(`(w, core) => { core.setSettings({ tabs: { fadeIdle: false } }); return 1 }`)
+    await expect.poll(async () => (await look(old))?.age ?? null).toBeNull()
+  } finally {
+    await app.close()
+  }
+})

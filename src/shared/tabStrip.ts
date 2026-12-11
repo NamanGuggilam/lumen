@@ -201,3 +201,18 @@ export function withLeaving<T>(now: readonly T[], leaving: readonly Leaving<T>[]
   }
   return out
 }
+
+const DAY_MS = 86_400_000
+/** A fully faded tab is this many times older than one that has just started to fade. */
+export const TAB_AGE_FULL_FACTOR = 4
+
+/**
+ * How stale a tab is, 0 (fresh) to 1 (fully faded): 0 until it has gone `afterDays` without a visit, then rising
+ * evenly to 1 at four times that. `lastFocusedAt` is when you last left it (or opened it).
+ */
+export function tabAge(lastFocusedAt: number, now: number, afterDays: number): number {
+  const start = afterDays * DAY_MS
+  const idle = now - lastFocusedAt
+  if (!(idle > start) || start <= 0) return 0
+  return Math.min(1, (idle - start) / (start * (TAB_AGE_FULL_FACTOR - 1)))
+}

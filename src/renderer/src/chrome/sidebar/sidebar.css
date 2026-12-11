@@ -1981,3 +1981,13 @@ button.sb-space-name:not(:disabled):hover .sb-name-text {
 .sb-np[data-playing='true'] .sb-np-toggle {
   color: var(--accent-text);
 }
+
+/* A tab you have not been on for a while (--age, 0 to 1) fades; the pointer brings it back. */
+.sb-row.aged {
+  opacity: calc(1 - 0.5 * var(--age));
+}
+.sb-row.aged:hover,
+.sb-row.aged.selected,
+.sb-row.aged:focus-visible {
+  opacity: 1;
+}
