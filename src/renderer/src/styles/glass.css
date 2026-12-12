@@ -34,8 +34,8 @@
   --lg-drop-card: 0 2px 6px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.4)), 0 14px 36px light-dark(rgb(31 30 28 / 0.12), rgb(0 0 0 / 0.42));
   --lg-backdrop: blur(var(--blur)) saturate(1.85);
   /* The window: how much of Lumen's own colour lies over the system blur, and the sheen across the top. */
-  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.3), rgb(from var(--bg) r g b / 0.24));
-  --lg-sheen: light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07));
+  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.56), rgb(from var(--bg) r g b / 0.52));
+  --lg-sheen: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04));
   /* Cards that float over a blurred copy of the page (command bar, floating sidebar). */
   /* (The page under them can be any colour, light or dark: these stay solid enough for AA text on either.) */
   --lg-card: light-dark(rgb(from var(--surface) r g b / 0.66), rgb(from var(--surface) r g b / 0.72));
