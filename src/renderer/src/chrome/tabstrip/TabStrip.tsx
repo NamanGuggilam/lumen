@@ -12,6 +12,7 @@ import { upNextWhen } from '../../../../shared/calendarSpaces'
 import { badgeText, favoriteLabel, homeDomain, type FavoriteView } from '../../../../shared/favorites'
 import { DEFAULT_FOLDER_NAME, SPACE_PALETTE, type BrowserSnapshot, type Folder } from '../../../../shared/model'
 import type { MenuSpec } from '../../../../shared/ipc'
+import { zenClock } from '../../../../shared/zen'
 import { buildStrip, dropMove, groupable, tabAge, type DropAt, type StripChip, type StripEntry, type StripFamily, type StripTab } from '../../../../shared/tabStrip'
 import { IconCalendar, IconChevron, IconZen, IconClose as IconX, IconFolder, IconPin, IconPanelLeft, IconPlus, IconSubpage, IconVolume } from '../../icons'
 import type { SidebarActions } from '../sidebar/actions'
@@ -636,6 +637,7 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
         <button type="button" className="ts-zen" title={snapshot.zenTask ? `Zen for “${snapshot.zenTask}”: only its tabs and sites are open. Click to turn it off.` : 'Zen is on: distracting sites rest. Click to turn it off.'} data-testid="strip-zen" onClick={() => void actions.runCommand?.('zen.toggle')}>
           <IconZen />
           <span className="ts-zen-name">{snapshot.zenTask ? `Zen: ${snapshot.zenTask}` : 'Zen'}</span>
+          <ZenMinutes clock={snapshot.zenClock ?? null} />
         </button>
       )}
       {/* Live clippings: pieces of pages, kept up to date. Click opens the page; right-click refreshes or removes. */}
@@ -680,4 +682,21 @@ export function TabStrip({ snapshot, actions }: { snapshot: BrowserSnapshot; act
       )}
     </div>
   )
+}
+
+/** The Zen session's minutes (left in a timed session, else in), refreshed a few times a minute. */
+function ZenMinutes({ clock }: { clock: { since: number; until: number | null } | null }): React.ReactElement | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!clock) return
+    setNow(Date.now())
+    const t = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(t)
+  }, [clock])
+  const text = clock ? zenClock(clock.since, clock.until, now) : ''
+  return text ? (
+    <span className="ts-zen-time" data-testid="strip-zen-time">
+      {text}
+    </span>
+  ) : null
 }

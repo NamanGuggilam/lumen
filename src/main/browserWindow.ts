@@ -280,6 +280,7 @@ export class BrowserWindowController {
         core.recordTrail(id, url)
       },
       zenBlocks: (url) => core.zenBlocks(url),
+      onZenPull: (url) => core.zenPull(url),
       onTitle: (id, url, title) => {
         if (core.isPrivateTab(id)) return
         core.updateHistoryTitle(url, title)
@@ -2281,6 +2282,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       upNext: this.core.calendar.upNext,
       zen: this.core.zen,
       zenTask: this.core.zenTask,
+      zenClock: this.core.zenClock,
       clippings: this.core.clippings,
       tabs: m.openTabs
         .filter((t) => !parked.has(t.id))
@@ -2981,6 +2983,25 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
     this.views.get(tabId)?.navigate(url)
   }
 
+  /**
+   * Free memory by hand: unload every page that is not on screen, not playing sound and not in picture-in-picture.
+   * The tabs stay where they are and load again (same scroll position) when opened. Never run automatically.
+   */
+  unloadOtherTabs(): number {
+    const active = this.core.model.activeTabId
+    const playing = new Set(this.audibleTabIds())
+    const ids = this.views.liveIds().filter((id) => id !== active && !playing.has(id) && !this.pipTabs.has(id) && !this.views.isAttached(id))
+    for (const id of ids) {
+      this.media.remove({ kind: 'tab', id })
+      this.runtime.delete(id)
+      this.livePartition.delete(id)
+      void this.views.discard(id, { saveScroll: true })
+    }
+    this.core.pushToast({ id: `unload-${Date.now()}`, kind: 'info', text: ids.length ? `Unloaded ${ids.length} ${ids.length === 1 ? 'tab' : 'tabs'}. They load again when you open them` : 'Nothing to unload', archivedIds: [] })
+    if (ids.length) this.broadcastState()
+    return ids.length
+  }
+
   setMuted(tabId: ID, muted: boolean): void {
     this.views.get(tabId)?.setMuted(muted)
   }
@@ -3016,6 +3037,9 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
         if (t) this.saveReadLater(t.id)
         return
       }
+      case 'tabs.unloadOthers':
+        this.unloadOtherTabs()
+        return
       case 'tab.lock': {
         const t = this.activeTab()
         if (t) t.pinned ? model.unlockTab(t.id) : model.lockTab(t.id)

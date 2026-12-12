@@ -151,7 +151,7 @@ test('task Zen: only the task\'s tabs stay, the rest are parked and come back; p
     expect(await model()).toBe(before)
     expect([wiley, notes]).toContain(await ev<string>('(w, core) => core.model.activeTabId'))
     expect(await ev<boolean>('w => w.focusMode')).toBe(false)
-    await expect.poll(() => chrome<string | null>(`document.querySelector('[data-testid="strip-zen"]')?.textContent ?? null`)).toBe('Zen: ACT prep')
+    await expect.poll(() => chrome<string | null>(`document.querySelector('[data-testid="strip-zen"] .ts-zen-name')?.textContent ?? null`)).toBe('Zen: ACT prep')
     await expect.poll(() => chrome<number>(`document.querySelectorAll('[data-testid="strip-tab"]').length`)).toBe(2)
     // Applying the same state again changes nothing (the notification can arrive twice).
     await ev(`(w, core) => { core.setZen({ on: true, task: 'ACT prep', allow: ['notes.localhost'] }); w.applyZen(); return 1 }`)

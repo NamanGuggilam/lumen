@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { parseZenState, ZEN_DIR, ZEN_FILE, ZEN_NOTIFICATION, zenStateText, type ZenState } from '../shared/zen'
+import { parseZenState, ZEN_DIR, ZEN_FILE, ZEN_NOTIFICATION, ZEN_PULLS_FILE, zenPullLine, zenStateText, type ZenState } from '../shared/zen'
 import { memoryCipher, safeStorageCipher } from './passwords/cipher'
 import { app, BrowserWindow, components, session, systemPreferences } from 'electron'
 import { join } from 'node:path'
@@ -109,6 +109,15 @@ function publishZen(on: boolean): void {
   }
 }
 
+function logZenPull(what: string, now: number): void {
+  try {
+    mkdirSync(dirname(zenFile()), { recursive: true })
+    appendFileSync(join(dirname(zenFile()), ZEN_PULLS_FILE), zenPullLine(now, what))
+  } catch (err) {
+    console.error('[zen] could not log a pull', err)
+  }
+}
+
 let core: AppCore
 const shortcuts = new ShortcutDispatcher(process.platform, (id) => focused()?.run(id))
 shortcuts.setHoldHandler((id, phase, repeat) => focused()?.edgeKey(id, phase, repeat))
@@ -204,6 +213,7 @@ void app.whenReady().then(async () => {
     // Packaged: Contents/Resources/bin (extraResources); dev: <repo>/resources/bin (scripts/build-native.mjs).
     // Zen from the browser: write the shared state file and tell the rest of the Mac (never in tests).
     publishZen: process.env.LUMEN_TEST ? undefined : publishZen,
+    logZenPull: process.env.LUMEN_TEST ? undefined : logZenPull,
     calendarHelperPath: app.isPackaged ? join(process.resourcesPath, 'bin', 'lumen-calendar') : join(app.getAppPath(), 'resources', 'bin', 'lumen-calendar'),
   })
   core.launch()

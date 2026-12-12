@@ -1,5 +1,12 @@
 # Changelog
 
+## Zen clock and pulls, glass icons, Free Memory (2026-12-12)
+
+- **Zen contract v3** (shared with Ledge and NotchPad): the state may carry `until` (a timed session; Ledge and NotchPad end it). The Zen marker in the tab bar shows the minutes (left in a timed session, else in). A page Zen turns back because you tried to go there (not a tab already open when Zen began) is one line in `DeskZen/pulls.jsonl`; NotchPad shows the count when Zen ends. Never written in tests (`logZenPull` is absent under `LUMEN_TEST`).
+- **Liquid Glass icons** (owner: "make the icons glassier"): a site's icon in the sidebar and the tab bar sits in a glass bead with light across its top half; the Space rail's and tab bar's icon buttons are beads at rest.
+- **Free Memory** (`tabs.unloadOthers`, ⌥⇧⌘U, Window menu): by hand only. Unloads every page that is not on screen, not playing sound and not in picture-in-picture; the tabs stay and load again at the same scroll position when opened. Idle tabs are still never put to sleep automatically (owner's rule of 2026-11-21 stands).
+- Measured and not shipped: turning off Chromium's spare page process made no difference here (4 renderers, about 450 MB, either way).
+
 ## Liquid Glass, clearer (2026-12-12)
 
 - **The window** carries about half as much of Lumen's own tone over the system blur (`--lg-window` 0.5/0.42 to 0.26/0.2, light/dark), so more of what is behind the window shows.

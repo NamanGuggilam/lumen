@@ -8,13 +8,17 @@
  * parked (out of the bar and the sidebar, not closed) until Zen ends. Pages may open only on the sites of the kept
  * tabs, on the sites suggested for the task, and on the search engine; anything else shows the card.
  *
- * The shared state (contract v2, written by Ledge): ~/Library/Application Support/DeskZen/state.json holds
- * {"on": bool, "since": epoch ms, "task"?: string, "allow"?: [bare domains], "music"?: bool}. A missing or
+ * The shared state (contract v3; Ledge, NotchPad and Lumen can each write it): ~/Library/Application
+ * Support/DeskZen/state.json holds {"on": bool, "since": epoch ms, "task"?: string, "until"?: epoch ms (a timed
+ * session; Ledge and NotchPad end it), "allow"?: [bare domains], "music"?: bool}. Beside it, pulls.jsonl gets one
+ * line per distraction turned back while Zen is on ({"t": epoch ms, "app": "Lumen", "what": "youtube.com"});
+ * NotchPad shows the count when Zen ends. A missing or
  * unreadable file means off. The distributed notification below is posted whenever it changes (also mid-session,
  * when "allow" is filled in a few seconds after the start): re-read the file each time.
  */
 export const ZEN_DIR = 'DeskZen'
 export const ZEN_FILE = 'state.json'
+export const ZEN_PULLS_FILE = 'pulls.jsonl'
 export const ZEN_NOTIFICATION = 'com.naman.zen.changed'
 
 export const ZEN_DEFAULT_SITES = ['crunchyroll.com', 'netflix.com', 'hulu.com', 'disneyplus.com', 'max.com', 'primevideo.com', 'twitch.tv', 'tiktok.com', 'instagram.com', 'x.com', 'twitter.com', 'facebook.com', 'reddit.com', 'youtube.com']
@@ -31,6 +35,20 @@ export interface ZenState {
   allow?: string[]
   /** Start your music when Zen turns on. */
   music?: boolean
+  /** A timed session: when it ends (epoch ms). */
+  until?: number
+}
+
+/** One line of the shared log: a distraction was turned back. */
+export function zenPullLine(now: number, what: string): string {
+  return JSON.stringify({ t: now, app: 'Lumen', what: what.slice(0, 120) }) + '\n'
+}
+
+/** The session's clock for the marker: minutes left in a timed session ("31 min left"), else minutes in ("12 min"). */
+export function zenClock(since: number, until: number | null | undefined, now: number): string {
+  if (until && until > 0) return `${Math.max(0, Math.ceil((until - now) / 60_000))} min left`
+  const minutes = since > 0 ? Math.floor((now - since) / 60_000) : 0
+  return minutes >= 1 ? `${minutes} min` : '' // nothing to say in the first minute
 }
 
 export const MAX_ZEN_TASK = 80
@@ -40,7 +58,7 @@ export const MAX_ZEN_ALLOW = 50
 export function parseZenState(text: string | null | undefined): ZenState {
   if (!text) return { on: false, since: 0 }
   try {
-    const o = JSON.parse(text) as { on?: unknown; since?: unknown; task?: unknown; allow?: unknown; music?: unknown }
+    const o = JSON.parse(text) as { on?: unknown; since?: unknown; task?: unknown; allow?: unknown; music?: unknown; until?: unknown }
     if (!o || typeof o !== 'object' || Array.isArray(o)) return { on: false, since: 0 }
     const task = typeof o.task === 'string' ? o.task.replace(/\s+/g, ' ').trim().slice(0, MAX_ZEN_TASK) : ''
     const allow = Array.isArray(o.allow) ? [...new Set(o.allow.filter((a): a is string => typeof a === 'string').map(zenHost).filter(Boolean))].slice(0, MAX_ZEN_ALLOW) : []
@@ -50,6 +68,7 @@ export function parseZenState(text: string | null | undefined): ZenState {
       ...(task ? { task } : {}),
       ...(allow.length ? { allow } : {}),
       ...(o.music === true ? { music: true } : {}),
+      ...(o.on === true && typeof o.until === 'number' && Number.isFinite(o.until) && o.until > 0 ? { until: o.until } : {}),
     }
   } catch {
     return { on: false, since: 0 }

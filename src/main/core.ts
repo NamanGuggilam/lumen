@@ -42,6 +42,8 @@ export interface CoreOptions {
   calendarHelperPath?: string
   /** Zen from the browser: writes the shared state file and tells the rest of the Mac. Absent in tests: Zen then lives in memory only. */
   publishZen?: (on: boolean) => void
+  /** Zen: append one line to the shared log of pulls turned back (absent in tests). */
+  logZenPull?: (what: string, now: number) => void
 }
 
 /**
@@ -508,7 +510,8 @@ export class AppCore {
   private historyListeners = new Set<() => void>()
   /** History rows changed (visits, titles, clearing) — the palette index refreshes its history slice. */
   // ── Zen (shared/zen.ts) ────────────────────────────────────────────────────
-  private _zen: { on: boolean; task: string | null; allow: string[]; music: boolean } = { on: false, task: null, allow: [], music: false }
+  private _zen: { on: boolean; task: string | null; allow: string[]; music: boolean; since: number; until: number | null } = { on: false, task: null, allow: [], music: false, since: 0, until: null }
+  private lastZenPull = { what: '', at: 0 }
   private readonly zenListeners = new Set<() => void>()
   /** Task Zen: the tabs that were open when it began (tabs opened during it are never parked). */
   private zenStartIds: Set<ID> | null = null
@@ -526,6 +529,24 @@ export class AppCore {
   get zenTask(): string | null {
     return this._zen.on ? this._zen.task : null
   }
+  /** When the session began and (a timed one) when it ends, epoch ms; null when off. */
+  get zenClock(): { since: number; until: number | null } | null {
+    return this._zen.on ? { since: this._zen.since, until: this._zen.until } : null
+  }
+  /** A page was turned back (a resting site, or one outside the task): one line in the shared log. */
+  zenPull(url: string, now = Date.now()): void {
+    if (!this._zen.on) return
+    let what = url
+    try {
+      what = new URL(url).hostname.replace(/^www\./, '')
+    } catch {
+      /* keep it as written */
+    }
+    // One attempt can pass several checks (the navigation, then its redirect): count it once.
+    if (what === this.lastZenPull.what && now - this.lastZenPull.at < 2000) return
+    this.lastZenPull = { what, at: now }
+    this.opts.logZenPull?.(what, now)
+  }
   /** The state asks for your music to start. */
   get zenMusic(): boolean {
     return this._zen.on && this._zen.music
@@ -534,10 +555,10 @@ export class AppCore {
    * The shared switch changed (read from the state file, or set directly by a test). Safe to call again with the
    * same state, and picks up a changed list of suggested sites mid-session.
    */
-  setZen(next: boolean | { on: boolean; task?: string | null; allow?: readonly string[]; music?: boolean }): void {
+  setZen(next: boolean | { on: boolean; task?: string | null; allow?: readonly string[]; music?: boolean; since?: number; until?: number | null }): void {
     const n = typeof next === 'boolean' ? { on: next } : next
     const task = n.on && n.task?.trim() ? n.task.trim() : null
-    const state = { on: n.on, task, allow: n.on && task ? [...(n.allow ?? [])] : [], music: n.on && n.music === true }
+    const state = { on: n.on, task, allow: n.on && task ? [...(n.allow ?? [])] : [], music: n.on && n.music === true, since: n.on ? (n.since || (this._zen.on ? this._zen.since : Date.now())) : 0, until: n.on && n.until ? n.until : null }
     if (JSON.stringify(state) === JSON.stringify(this._zen)) return
     this._zen = state
     this.planZenTask()

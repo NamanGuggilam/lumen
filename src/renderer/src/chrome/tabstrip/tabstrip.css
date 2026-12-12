@@ -582,6 +582,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.ts-zen-time {
+  flex: none;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .ts-zen svg {
   flex: none;
   width: var(--space-3);

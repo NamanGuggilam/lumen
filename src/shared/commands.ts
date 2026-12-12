@@ -38,6 +38,9 @@ export const COMMANDS = {
   'tab.favorite': { label: 'Pin / Unpin Tab', menu: 'File', accelerator: 'CmdOrCtrl+D' },
   'tab.readLater': { label: 'Save to Read Later', menu: 'File', accelerator: 'Shift+CmdOrCtrl+D' },
   'tab.lock': { label: 'Lock / Unlock Tab', menu: 'File', accelerator: 'Alt+CmdOrCtrl+L' },
+  /** By hand only (idle tabs are never put to sleep automatically): pages you are not looking at are unloaded and
+   * load again, at the same scroll position, when you open them. */
+  'tabs.unloadOthers': { label: 'Free Memory (Unload Other Tabs)', menu: 'Window', accelerator: 'Alt+Shift+CmdOrCtrl+U' },
   /** ⌥⌘H is macOS "Hide Others"; Snooze uses ⌥⇧⌘H. */
   'tab.snooze': { label: 'Snooze Tab…', menu: 'File', accelerator: 'Alt+Shift+CmdOrCtrl+H' },
   'peek.expand': { label: 'Open Peek as Tab', menu: 'View', accelerator: 'CmdOrCtrl+Enter' },

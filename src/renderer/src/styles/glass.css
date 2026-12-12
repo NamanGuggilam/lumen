@@ -228,6 +228,44 @@
   box-shadow: var(--lg-edge);
 }
 
+/* ── Icons ────────────────────────────────────────────────────────────────────────────────────────── */
+/* A site's icon sits in a glass bead (owner, 2026-12-12: the icons should be glass too): a clear round piece behind
+   it with the same rim as every other piece, and light across its top half in front of it. */
+[data-style='glass'] .sb-row .sb-favicon,
+[data-style='glass'] .ts-tab .sb-favicon,
+[data-style='glass'] .sb-fav .sb-favicon {
+  position: relative;
+  isolation: isolate;
+}
+[data-style='glass'] .sb-row .sb-favicon::before,
+[data-style='glass'] .ts-tab .sb-favicon::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-1) * -1);
+  z-index: -1;
+  border-radius: var(--radius-pill);
+  background: var(--lg-fill);
+  box-shadow: var(--lg-edge), var(--lg-drop);
+}
+[data-style='glass'] .sb-row .sb-favicon::after,
+[data-style='glass'] .ts-tab .sb-favicon::after,
+[data-style='glass'] .sb-fav .sb-favicon::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-1) * -1);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--lg-glow) 0, transparent 52%);
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* The buttons that are only an icon (the Space rail, the tab bar's buttons) are beads at rest too. */
+[data-style='glass'] .sb-rail-btn,
+[data-style='glass'] .ts-btn {
+  border-radius: var(--radius-pill);
+  background: var(--lg-fill-quiet);
+  box-shadow: var(--lg-edge-quiet);
+}
+
 /* ── Things that float over the page ──────────────────────────────────────────────────────────────── */
 /* Command bar and other cards: they sit on a blurred copy of the page, so they can be properly clear. */
 [data-style='glass'] .card {

@@ -273,6 +273,8 @@ export interface BrowserSnapshot {
   zen?: boolean
   /** Task Zen: the task's name (the marker and the resting card show it). Tabs parked for it are not in `tabs`. */
   zenTask?: string | null
+  /** Zen: when the session began and (a timed one) when it ends, epoch ms. The marker shows the minutes. */
+  zenClock?: { since: number; until: number | null } | null
   /** Live clippings shown at the end of the tab bar. */
   clippings?: import('./clippings').Clipping[]
   /** Calendar Spaces: the event under way or coming up, for the end of the tab bar (absent when off or nothing soon). */

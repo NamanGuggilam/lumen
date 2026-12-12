@@ -43,6 +43,8 @@ export interface LiveTabCallbacks {
   onTitle: (id: ID, url: string, title: string) => void
   /** Zen is on and this address rests (shared/zen.ts). */
   zenBlocks?: (url: string) => boolean
+  /** Zen turned a page back because you tried to go there (not a tab that was already open when Zen began). */
+  onZenPull?: (url: string) => void
   onOpenWindow: (openerId: ID, url: string, disposition: string) => void
   /** Shift+click ("Open link in split"). Chromium reports it as disposition 'new-window'. Falls back to onOpenWindow when absent. */
   onOpenInSplit?: (openerId: ID, url: string) => void
@@ -238,6 +240,7 @@ export class LiveTab {
       // Zen: a resting site does not load (this also catches addresses typed or opened by Lumen itself).
       if (!d.isMainFrame || d.isSameDocument) return
       if (this.cb.zenBlocks?.(d.url)) {
+        this.cb.onZenPull?.(d.url)
         // Stopped on the next turn: stopping a navigation from inside its own start event takes the app down.
         setImmediate(() => !wc.isDestroyed() && wc.stop())
         this.rest(d.url)
@@ -264,6 +267,7 @@ export class LiveTab {
       if (!e.isMainFrame || e.isSameDocument) return
       if (this.cb.zenBlocks?.(e.url)) {
         e.preventDefault()
+        this.cb.onZenPull?.(e.url)
         return this.rest(e.url)
       }
       if (this.cb.onPeekIntent?.(id, { kind: 'navigate', url: e.url, modifierDown: false })) e.preventDefault()
@@ -272,6 +276,7 @@ export class LiveTab {
     wc.on('will-redirect', (e) => {
       if (!e.isMainFrame || !this.cb.zenBlocks?.(e.url)) return
       e.preventDefault()
+      this.cb.onZenPull?.(e.url)
       this.rest(e.url)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
@@ -306,7 +311,10 @@ export class LiveTab {
 
   navigate(url: string): void {
     if (this.internal) return // internal pages never navigate (privileged view)
-    if (this.cb.zenBlocks?.(url)) return this.rest(url) // Zen: never asked for
+    if (this.cb.zenBlocks?.(url)) {
+      this.cb.onZenPull?.(url)
+      return this.rest(url) // Zen: never asked for
+    }
     void this.wc.loadURL(url).catch(() => {})
   }
   back(): void {

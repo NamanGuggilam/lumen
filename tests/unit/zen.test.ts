@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, loadSettings } from '../../src/shared/settings'
-import { parseZenState, ZEN_DEFAULT_SITES, ZEN_DIR, zenBlocks, zenHost, zenSite, zenStateText, zenTabMatches, zenTaskAllows, zenTaskPlan, zenTaskWords } from '../../src/shared/zen'
+import { zenClock, zenPullLine, parseZenState, ZEN_DEFAULT_SITES, ZEN_DIR, zenBlocks, zenHost, zenSite, zenStateText, zenTabMatches, zenTaskAllows, zenTaskPlan, zenTaskWords } from '../../src/shared/zen'
 
 describe('zen', () => {
   it('reads the shared state file: missing, empty or malformed means off', () => {
@@ -83,5 +83,23 @@ describe('task Zen', () => {
     const allows = (u: string) => zenTaskAllows(u, ['wiley.com', 'act.org'], 'https://www.google.com/search?q=%s')
     for (const u of ['https://www.wiley.com/x', 'https://learn.wiley.com/', 'https://act.org/', 'https://www.google.com/search?q=act', 'https://www.google.com/', 'lumen://settings', 'about:blank']) expect(allows(u), u).toBe(true)
     for (const u of ['https://www.youtube.com/', 'https://notwiley.com/', 'https://wiley.com.evil.example/', 'https://mail.google.com/', 'https://en.wikipedia.org/wiki/ACT_(test)']) expect(allows(u), u).toBe(false)
+  })
+})
+
+describe('zen contract v3: timed sessions and the shared log', () => {
+  it('reads until only while on, and ignores a bad one', () => {
+    expect(parseZenState('{"on": true, "since": 10, "until": 99}')).toEqual({ on: true, since: 10, until: 99 })
+    expect(parseZenState('{"on": false, "since": 10, "until": 99}')).toEqual({ on: false, since: 10 })
+    expect(parseZenState('{"on": true, "since": 10, "until": "soon"}')).toEqual({ on: true, since: 10 })
+  })
+  it('the clock counts down a timed session and up an open one', () => {
+    expect(zenClock(0, 25 * 60_000, 60_000)).toBe('24 min left')
+    expect(zenClock(1_000_000, null, 1_000_000 + 12.5 * 60_000)).toBe('12 min')
+    expect(zenClock(0, null, 5)).toBe('')
+  })
+  it('a pull is one JSON line naming Lumen', () => {
+    const line = zenPullLine(7, 'youtube.com')
+    expect(line.endsWith('\n')).toBe(true)
+    expect(JSON.parse(line)).toEqual({ t: 7, app: 'Lumen', what: 'youtube.com' })
   })
 })

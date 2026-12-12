@@ -147,6 +147,11 @@ export class ViewManager {
    * ignored) and mark it suspended. If the tab is shown again while capturing, it is left alone.
    * Without options this is synchronous work (the returned promise is already resolved).
    */
+  /** On screen now (the page you are on, or one side of a split). */
+  isAttached(id: ID): boolean {
+    return this.attached.has(id)
+  }
+
   async discard(id: ID, opts?: { saveScroll?: boolean }): Promise<void> {
     const lt = this.live.get(id)
     if (!lt) return
