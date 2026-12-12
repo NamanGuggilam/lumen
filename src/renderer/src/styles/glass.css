@@ -258,11 +258,16 @@
   opacity: 0.5;
   pointer-events: none;
 }
-/* A tab's bead reaches past the icon, so the tab gives it the same room on the left as it has above and below,
-   and the title keeps clear of it (owner, 2026-12-12: the icon sat against the tab's left edge). */
+/* A tab is a pill and its icon's bead is round, so the bead sits in the pill's left end like a ball in a socket:
+   the same gap to the left as above and below (owner, 2026-12-12, twice: the icon was not properly to the left).
+   The bead is the icon plus --space-1 all round; the tab's height is set above. No drop shadow here: it spilled
+   out past the tab's edge. */
 [data-style='glass'] .ts-tab {
-  padding-left: calc(var(--space-2) + var(--space-1));
+  padding-left: calc((var(--tabstrip-height) - var(--space-3) - var(--favicon)) / 2);
   gap: var(--space-3);
+}
+[data-style='glass'] .ts-tab .sb-favicon::before {
+  box-shadow: var(--lg-edge);
 }
 /* The buttons that are only an icon (the Space rail, the tab bar's buttons) are beads at rest too. */
 [data-style='glass'] .sb-rail-btn,
