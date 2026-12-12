@@ -20,11 +20,11 @@
   --lg-fill: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.08));
   --lg-fill-hover: light-dark(rgb(255 255 255 / 0.46), rgb(255 255 255 / 0.13));
   --lg-fill-active: light-dark(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.18));
-  --lg-rim: light-dark(rgb(255 255 255 / 1), rgb(255 255 255 / 0.46)); /* the bright top edge */
+  --lg-rim: light-dark(rgb(255 255 255 / 0.94), rgb(255 255 255 / 0.41)); /* the bright top edge */
   --lg-rim-soft: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.12)); /* all round */
   --lg-rim-low: light-dark(rgb(31 30 28 / 0.1), rgb(0 0 0 / 0.4)); /* the foot */
   /* The light caught under the top edge and along the foot: what makes a clear piece read as thick glass. */
-  --lg-glow: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.16));
+  --lg-glow: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.14));
   --lg-glow-low: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07));
   --lg-edge:
     inset 0 1px 0 0 var(--lg-rim), inset 0 0 0 1px var(--lg-rim-soft), inset 0 -1px 0 0 var(--lg-rim-low),
@@ -32,9 +32,9 @@
   --lg-edge-quiet: inset 0 1px 0 0 var(--lg-rim-soft), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06));
   --lg-drop: 0 1px 2px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.35)), 0 4px 14px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.28));
   --lg-drop-card: 0 2px 6px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.4)), 0 14px 36px light-dark(rgb(31 30 28 / 0.12), rgb(0 0 0 / 0.42));
-  --lg-backdrop: blur(var(--blur)) saturate(2);
+  --lg-backdrop: blur(var(--blur)) saturate(1.85);
   /* The window: how much of Lumen's own colour lies over the system blur, and the sheen across the top. */
-  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.26), rgb(from var(--bg) r g b / 0.2));
+  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.3), rgb(from var(--bg) r g b / 0.24));
   --lg-sheen: light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07));
   /* Cards that float over a blurred copy of the page (command bar, floating sidebar). */
   /* (The page under them can be any colour, light or dark: these stay solid enough for AA text on either.) */
@@ -257,6 +257,12 @@
   background: linear-gradient(180deg, var(--lg-glow) 0, transparent 52%);
   opacity: 0.5;
   pointer-events: none;
+}
+/* A tab's bead reaches past the icon, so the tab gives it the same room on the left as it has above and below,
+   and the title keeps clear of it (owner, 2026-12-12: the icon sat against the tab's left edge). */
+[data-style='glass'] .ts-tab {
+  padding-left: calc(var(--space-2) + var(--space-1));
+  gap: var(--space-3);
 }
 /* The buttons that are only an icon (the Space rail, the tab bar's buttons) are beads at rest too. */
 [data-style='glass'] .sb-rail-btn,
