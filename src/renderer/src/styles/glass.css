@@ -358,10 +358,10 @@
    is a card too. Nothing blurs what is behind a piece here (the system blur belonged to the window), so the
    pieces carry more of Lumen's own tone ("smoked" glass) to keep their words readable over anything. */
 [data-style='glass'][data-frame='none'][data-style][data-style] {
-  --lg-fill-quiet: light-dark(rgb(from var(--bg) r g b / 0.7), rgb(from var(--bg) r g b / 0.62));
-  --lg-fill: light-dark(rgb(from var(--bg) r g b / 0.76), rgb(from var(--bg) r g b / 0.7));
-  --lg-fill-hover: light-dark(rgb(from var(--surface) r g b / 0.86), rgb(from var(--surface) r g b / 0.82));
-  --lg-fill-active: light-dark(rgb(from var(--surface) r g b / 0.96), rgb(from var(--surface) r g b / 0.94));
+  --lg-fill-quiet: light-dark(rgb(from var(--bg) r g b / 0.88), rgb(from var(--bg) r g b / 0.84));
+  --lg-fill: light-dark(rgb(from var(--bg) r g b / 0.92), rgb(from var(--bg) r g b / 0.9));
+  --lg-fill-hover: light-dark(rgb(from var(--surface) r g b / 0.95), rgb(from var(--surface) r g b / 0.94));
+  --lg-fill-active: light-dark(rgb(from var(--surface) r g b / 0.99), rgb(from var(--surface) r g b / 0.98));
   --lg-window: transparent;
   --lg-sheen: transparent;
   /* A piece hovers: a soft shadow under it at rest, a deeper one and a small lift under the pointer. */

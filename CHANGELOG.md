@@ -4,6 +4,7 @@
 
 - **Window frame: Floating** (`appearance.glass.frame`, Settings → Appearance; owner: "the encompassed outline will be removed and the top bar will just be hovering tabs"). Liquid Glass on macOS only. The window is created see-through with no material and no shadow (`transparent`, no `vibrancy`), so there is no frame round everything: each tab, chip and button hovers over the desktop as its own piece, the page is a card of its own, and a sidebar kept in the window is a card too. Pieces lift a little under the pointer and the active tab stands on a soft accent light.
 - Nothing blurs what is behind a piece in this look (the system blur belonged to the window, and Electron has no per-piece material), so the pieces carry more of Lumen's tone to stay readable (`--lg-fill*` retuned under `[data-frame='none']`).
+- Later the same day (owner: "still a bit too transparent"): the floating pieces' fills raised to 0.84–0.98, so they read as nearly solid.
 - Read when a window is created: changing the setting applies to new windows (restart). Settings v44 → v45; a profile already on Liquid Glass moves to Floating, others stay Framed.
 - Dev tool: `node scripts/float-shot.mjs <out.png> [light|dark]` photographs a real window in the look (temporary profile).
 
