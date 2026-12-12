@@ -351,3 +351,61 @@
 [data-style='glass'] .tr-card {
   box-shadow: var(--lg-edge), var(--lg-drop);
 }
+
+/* ── Floating frame (appearance.glass.frame = 'none', macOS) ──────────────────────────────────────── */
+/* The window has no material and no tone of its own: it is see-through, and what is drawn is all there is. Every
+   tab, chip and button hovers over the desktop as its own piece; the page is a card of its own; a pinned sidebar
+   is a card too. Nothing blurs what is behind a piece here (the system blur belonged to the window), so the
+   pieces carry more of Lumen's own tone ("smoked" glass) to keep their words readable over anything. */
+[data-style='glass'][data-frame='none'][data-style][data-style] {
+  --lg-fill-quiet: light-dark(rgb(from var(--bg) r g b / 0.7), rgb(from var(--bg) r g b / 0.62));
+  --lg-fill: light-dark(rgb(from var(--bg) r g b / 0.76), rgb(from var(--bg) r g b / 0.7));
+  --lg-fill-hover: light-dark(rgb(from var(--surface) r g b / 0.86), rgb(from var(--surface) r g b / 0.82));
+  --lg-fill-active: light-dark(rgb(from var(--surface) r g b / 0.96), rgb(from var(--surface) r g b / 0.94));
+  --lg-window: transparent;
+  --lg-sheen: transparent;
+  /* A piece hovers: a soft shadow under it at rest, a deeper one and a small lift under the pointer. */
+  --lg-hover-drop: 0 var(--space-1) var(--space-3) light-dark(rgb(31 30 28 / 0.18), rgb(0 0 0 / 0.5));
+  --lg-hover-lift: calc(var(--space-1) / -4);
+  /* The tab you are on stands on a little of the accent's light. */
+  --lg-halo: 0 var(--space-2) var(--space-5) calc(var(--space-2) * -1) color-mix(in srgb, var(--accent) 70%, transparent);
+}
+[data-style='glass'][data-frame='none'] .window-glass {
+  background: none;
+}
+/* Every piece on the bar hovers. */
+[data-style='glass'][data-frame='none'] .ts-tab,
+[data-style='glass'][data-frame='none'] .ts-btn,
+[data-style='glass'][data-frame='none'] .ts-chip,
+[data-style='glass'][data-frame='none'] .sb-rail-btn {
+  box-shadow: var(--lg-edge-quiet), var(--lg-drop);
+  transition:
+    translate var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+[data-style='glass'][data-frame='none'] .ts-tab:hover,
+[data-style='glass'][data-frame='none'] .ts-btn:hover,
+[data-style='glass'][data-frame='none'] .ts-chip:hover,
+[data-style='glass'][data-frame='none'] .sb-rail-btn:hover {
+  translate: 0 var(--lg-hover-lift);
+  box-shadow: var(--lg-edge), var(--lg-hover-drop);
+}
+[data-style='glass'][data-frame='none'] .ts-tab.active,
+[data-style='glass'][data-frame='none'] .ts-root.join .ts-tab.active {
+  box-shadow: var(--lg-edge), var(--lg-drop), var(--lg-halo);
+}
+/* The page is a card of its own, hovering. */
+[data-style='glass'][data-frame='none'] .page-card {
+  box-shadow:
+    0 0 0 1px var(--lg-rim-soft),
+    var(--lg-drop-card);
+}
+/* A sidebar that is kept in the window is a card of its own as well (there is no window behind it any more). */
+[data-style='glass'][data-frame='none'] .dock .sb-root,
+[data-style='glass'][data-frame='none'] .rail-strip .sb-root {
+  margin: var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--lg-float);
+  box-shadow: var(--lg-edge-quiet), var(--lg-drop-card);
+}

@@ -125,9 +125,25 @@ function rendererEntry(view: WebContentsView, page: 'chrome' | 'overlay'): void 
   else void view.webContents.loadFile(join(__dirname, `../renderer/${page}.html`))
 }
 
+/** The floating Liquid Glass look (appearance.glass.frame = 'none'): macOS only, and only with the glass style. */
+export function floatingFrame(s: Settings): boolean {
+  return process.platform === 'darwin' && s.appearance.style === 'glass' && s.appearance.glass.frame === 'none'
+}
+
 function platformWindowOptions(s: Settings): BaseWindowConstructorOptions {
   switch (process.platform) {
     case 'darwin':
+      // Liquid Glass, floating: no window material and no window shadow, a fully see-through window. What is
+      // drawn (tabs, buttons, the page card) is all there is, each piece hovering over the desktop.
+      if (floatingFrame(s)) {
+        return {
+          titleBarStyle: 'hiddenInset',
+          trafficLightPosition: { x: 16, y: 20 },
+          transparent: true,
+          hasShadow: false,
+          backgroundColor: '#00000000',
+        }
+      }
       return {
         titleBarStyle: 'hiddenInset',
         trafficLightPosition: { x: 16, y: 20 }, // centred on the 52px sidebar header row
@@ -155,6 +171,8 @@ export interface WindowDeps {
 
 export class BrowserWindowController {
   readonly win: BaseWindow
+  /** This window was created see-through with no material (the floating Liquid Glass look). */
+  private readonly floating: boolean
   readonly chrome: WebContentsView
   readonly overlay: WebContentsView
   readonly overlayHost: OverlayHost
@@ -212,6 +230,7 @@ export class BrowserWindowController {
     nativeTheme.themeSource = s.appearance.theme
 
     const b = core.session.bounds
+    this.floating = floatingFrame(s)
     this.win = new BaseWindow({
       width: b?.width ?? 1320,
       height: b?.height ?? 860,
@@ -553,7 +572,7 @@ export class BrowserWindowController {
       core.onSettings((next, prev) => {
         if (next.appearance.theme !== prev.appearance.theme) nativeTheme.themeSource = next.appearance.theme
         // Window material was only read when the window was created: re-apply it live.
-        if (process.platform === 'darwin' && next.appearance.glass.macVibrancy !== prev.appearance.glass.macVibrancy) this.win.setVibrancy(next.appearance.glass.macVibrancy)
+        if (process.platform === 'darwin' && !this.floating && next.appearance.glass.macVibrancy !== prev.appearance.glass.macVibrancy) this.win.setVibrancy(next.appearance.glass.macVibrancy)
         if (process.platform === 'win32' && next.appearance.glass.winMaterial !== prev.appearance.glass.winMaterial) this.win.setBackgroundMaterial(next.appearance.glass.winMaterial)
         if (JSON.stringify(next.panels) !== JSON.stringify(prev.panels)) this.panels.syncSettings()
         if (JSON.stringify(next.zen) !== JSON.stringify(prev.zen)) this.applyZen()

@@ -2,7 +2,7 @@ import { ZEN_DEFAULT_EXCEPTIONS, ZEN_DEFAULT_SITES } from './zen'
 import { z } from 'zod'
 import { COMMAND_IDS, DEFAULT_SHORTCUTS, type CommandId } from './commands'
 
-export const SETTINGS_VERSION = 44
+export const SETTINGS_VERSION = 45
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -51,6 +51,12 @@ export const SettingsSchema = z.object({
           blur: z.number().min(0).max(40).default(24),
           tintOpacity: z.number().min(0).max(1).default(0.14),
           macVibrancy: z.enum(['sidebar', 'under-window']).default('sidebar'),
+          /**
+           * Liquid Glass on macOS: 'window' keeps the window's own blurred frame round everything; 'none' takes
+           * it away, so the tabs, buttons and the page each hover over the desktop as pieces of their own. Read
+           * when a window is created (a see-through window cannot be switched on later): applies to new windows.
+           */
+          frame: z.enum(['window', 'none']).default('window'),
           winMaterial: z.enum(['mica', 'acrylic']).default('acrylic'),
           /** 'glass' = blurred page snapshot behind overlays, 'solid' = opaque card. */
           overlayStyle: z.enum(['glass', 'solid']).default('glass'),
@@ -485,6 +491,14 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   42: (s) => ({ ...s, appearance: { ...((s.appearance as Record<string, unknown>) ?? {}), style: 'glass' }, version: 43 }),
   // v43 → v44: zen.* (Zen: resting sites, exceptions, whether the chrome hides; new, defaults fill in).
   43: (s) => ({ ...s, version: 44 }),
+  // v44 → v45 (owner, 2026-12-12: "the encompassed outline will be removed and the top bar will just be hovering
+  // tabs"): appearance.glass.frame (new). A profile already on Liquid Glass moves to the floating look; others
+  // keep the framed window.
+  44: (s) => {
+    const a = (s.appearance as Record<string, unknown>) ?? {}
+    if (a.style !== 'glass') return { ...s, version: 45 }
+    return { ...s, appearance: { ...a, glass: { ...((a.glass as Record<string, unknown>) ?? {}), frame: 'none' } }, version: 45 }
+  },
 }
 
 /**
