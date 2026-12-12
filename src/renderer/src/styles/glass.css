@@ -16,25 +16,30 @@
  */
 [data-style='glass'][data-style][data-style] {
   /* The pieces */
-  --lg-fill-quiet: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.05));
-  --lg-fill: light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.09));
-  --lg-fill-hover: light-dark(rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.14));
-  --lg-fill-active: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.2));
-  --lg-rim: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.34)); /* the bright top edge */
+  --lg-fill-quiet: light-dark(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04));
+  --lg-fill: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.08));
+  --lg-fill-hover: light-dark(rgb(255 255 255 / 0.46), rgb(255 255 255 / 0.13));
+  --lg-fill-active: light-dark(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.18));
+  --lg-rim: light-dark(rgb(255 255 255 / 1), rgb(255 255 255 / 0.46)); /* the bright top edge */
   --lg-rim-soft: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.12)); /* all round */
   --lg-rim-low: light-dark(rgb(31 30 28 / 0.1), rgb(0 0 0 / 0.4)); /* the foot */
-  --lg-edge: inset 0 1px 0 0 var(--lg-rim), inset 0 0 0 1px var(--lg-rim-soft), inset 0 -1px 0 0 var(--lg-rim-low);
+  /* The light caught under the top edge and along the foot: what makes a clear piece read as thick glass. */
+  --lg-glow: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.16));
+  --lg-glow-low: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07));
+  --lg-edge:
+    inset 0 1px 0 0 var(--lg-rim), inset 0 0 0 1px var(--lg-rim-soft), inset 0 -1px 0 0 var(--lg-rim-low),
+    inset 0 7px 8px -7px var(--lg-glow), inset 0 -7px 8px -8px var(--lg-glow-low);
   --lg-edge-quiet: inset 0 1px 0 0 var(--lg-rim-soft), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06));
   --lg-drop: 0 1px 2px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.35)), 0 4px 14px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.28));
   --lg-drop-card: 0 2px 6px light-dark(rgb(31 30 28 / 0.08), rgb(0 0 0 / 0.4)), 0 14px 36px light-dark(rgb(31 30 28 / 0.12), rgb(0 0 0 / 0.42));
-  --lg-backdrop: blur(var(--blur)) saturate(1.8);
+  --lg-backdrop: blur(var(--blur)) saturate(2);
   /* The window: how much of Lumen's own colour lies over the system blur, and the sheen across the top. */
-  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.5), rgb(from var(--bg) r g b / 0.42));
+  --lg-window: light-dark(rgb(from var(--bg) r g b / 0.26), rgb(from var(--bg) r g b / 0.2));
   --lg-sheen: light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.07));
   /* Cards that float over a blurred copy of the page (command bar, floating sidebar). */
   /* (The page under them can be any colour, light or dark: these stay solid enough for AA text on either.) */
-  --lg-card: light-dark(rgb(from var(--surface) r g b / 0.76), rgb(from var(--surface) r g b / 0.84));
-  --lg-float: light-dark(rgb(from var(--bg) r g b / 0.8), rgb(from var(--bg) r g b / 0.82));
+  --lg-card: light-dark(rgb(from var(--surface) r g b / 0.66), rgb(from var(--surface) r g b / 0.72));
+  --lg-float: light-dark(rgb(from var(--bg) r g b / 0.68), rgb(from var(--bg) r g b / 0.72));
 
   /* Existing tokens, retuned: rows and tiles everywhere pick the glass up through these. */
   --hover: light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07));

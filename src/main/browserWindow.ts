@@ -2285,7 +2285,7 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
       tabs: m.openTabs
         .filter((t) => !parked.has(t.id))
         .map((t) => ({ ...t, ...(t.parentId && parked.has(t.parentId) ? { parentId: null } : {}), ...(this.runtime.get(t.id) ?? IDLE_RUNTIME) })),
-      activeSpaceId: m.activeSpaceId ?? '',
+      activeSpaceId: this.traceSpace(m.activeSpaceId ?? ''),
       rail: { width: SPACE_RAIL_PX, keptVisible: this.railKept },
       activeTabId: m.activeTabId,
       activeTabBySpace: m.activeTabsBySpace(),
@@ -2350,6 +2350,16 @@ ${page.text.trim() || '(The page has no readable text; it may be a PDF or an ima
   edgeHold(side: EdgeSide, reason: string, on: boolean): void {
     this.edges.hold(side, reason, on)
   }
+  private tracedSpace = ''
+  /** Diagnostics: one `space` line whenever the Space shown to the window changes (a stuck switch shows as a gap). */
+  private traceSpace(id: string): string {
+    if (id !== this.tracedSpace) {
+      this.edgeTrace?.({ ev: 'space', from: this.tracedSpace, to: id })
+      this.tracedSpace = id
+    }
+    return id
+  }
+
   /**
    * Opt-in diagnostics (launch with LUMEN_EDGE_TRACE=1): every pointer sample, hover/hold report and edge decision with
    * the machine's state, appended to <userData>/edge-trace.log (rotated at 8MB). Off by default; nothing is recorded.

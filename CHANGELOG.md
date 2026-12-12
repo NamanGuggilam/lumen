@@ -1,5 +1,12 @@
 # Changelog
 
+## Liquid Glass, clearer (2026-12-12)
+
+- **The window** carries about half as much of Lumen's own tone over the system blur (`--lg-window` 0.5/0.42 to 0.26/0.2, light/dark), so more of what is behind the window shows.
+- **The pieces** (tabs, chips, tiles, rows) have lighter fills, a brighter top rim, and light caught under the top edge and along the foot (`--lg-glow`, part of `--lg-edge`).
+- **Floating cards** (command bar, floating sidebar) are clearer over their blurred page copy (`--lg-card` 0.66/0.72, `--lg-float` 0.68/0.72).
+- **Diagnostics:** the edge trace writes a `space` line whenever the Space shown to the window changes (owner saw the sidebar refuse a Space switch for about a second; the trace had no record of switches).
+
 ## Task Zen, and the Zen state file moved (2026-12-11)
 
 - **Contract v2.** The shared state is now `~/Library/Application Support/DeskZen/state.json` (the `Zen/` folder belongs to the Zen Browser; Lumen no longer reads or writes there and deletes nothing in it). JSON: `{"on", "since", "task"?, "allow"?: [bare domains], "music"?}`. The notification is unchanged and may arrive again mid-session (when `allow` is filled in): `core.setZen()` is idempotent and re-plans on a changed list. Lumen's own Zen command writes on / off only, so turning Zen off from Lumen clears the task.
