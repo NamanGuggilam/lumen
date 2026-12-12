@@ -1,5 +1,11 @@
 # Changelog
 
+## Glass turned down a touch; tab icon seated (2026-12-12)
+
+- **Liquid Glass, slightly less** (owner: "decrease the liquid glass by the tiniest bit"): `--lg-rim` 0.94/0.41, `--lg-glow` 0.5/0.14, `--lg-backdrop` saturate 1.85, `--lg-window` 0.3/0.24.
+- **Tab icon** (glass style): the icon bead sits in the pill's left end with equal gaps left, top and bottom (padding derived from `--tabstrip-height` and `--favicon`), and its drop shadow is gone so it no longer spills onto the pill. Measured in the gallery: 2 px left, top and bottom.
+- **Default browser:** Lumen is now this Mac's default browser (owner's choice, made through the system prompt). No code change. Ledge's `desk open` and NotchPad's plan links open pages in it.
+
 ## Zen clock and pulls, glass icons, Free Memory (2026-12-12)
 
 - **Zen contract v3** (shared with Ledge and NotchPad): the state may carry `until` (a timed session; Ledge and NotchPad end it). The Zen marker in the tab bar shows the minutes (left in a timed session, else in). A page Zen turns back because you tried to go there (not a tab already open when Zen began) is one line in `DeskZen/pulls.jsonl`; NotchPad shows the count when Zen ends. Never written in tests (`logZenPull` is absent under `LUMEN_TEST`).
