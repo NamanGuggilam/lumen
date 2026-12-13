@@ -7,3 +7,9 @@ test-results/
 playwright-report/
 .claude/
 resources/bin/
+
+# Working notes kept on this Mac only
+/CLAUDE.md
+/docs/HANDOFF.md
+/docs/references/
+/docs/research/sigmaos/
